@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { db, getConfig, requireWalletCurrency, tx } from './db.ts';
-import { get, RetryAfterError, secret } from './wallet.ts';
+import { get, post, RetryAfterError, secret } from './wallet.ts';
 import { runPipeline } from './pipeline.ts';
 import { fetchCryptoQuotes, fetchEtfMarket, rateToEur, saveHoldingQuotes, type Quotes } from './holdings.ts';
 import { toDelete } from './reconcile.ts';
 import { toCents } from '../../shared/src/money.ts';
 import { athensDay } from '../../shared/src/month.ts';
 import type { SyncJob } from '../../shared/src/sync-job.ts';
-import type { SyncController } from './runtime.ts';
+import { runtimeEnv, type SyncController } from './runtime.ts';
 
 type Stage = 'accounts' | 'categories' | 'records' | 'edited' | 'deletions' | 'crypto' | 'etf' | 'pipeline';
 type Cursor = {
@@ -98,6 +98,61 @@ export function insertApiRecord(r: any): 'inserted' | 'updated' | 'same' {
     paymentType(r), r.note ?? '', r.counterParty ?? '', new Date(r.recordDate).toISOString(), JSON.stringify(r),
   ).changes;
   return !changes ? 'same' : had ? 'updated' : 'inserted';
+}
+
+// ATM withdrawals not yet paired as a Wallet transfer to Cash, from either side of the pair.
+export const UNPAIRED_ATM = `source='api' AND grp='Cash withdrawal' AND type='Expenses' AND is_dup=0 AND account<>'Cash'
+  AND json_extract(raw_json, '$.transfer') IS NULL
+  AND ext_id NOT IN (SELECT json_extract(raw_json, '$.transfer.mirrorRecord.id') FROM records WHERE json_extract(raw_json, '$.transfer') IS NOT NULL)`;
+// Pending records can still change or vanish, so nothing acts on them. No state (not from the API) counts as settled.
+export const SETTLED = `COALESCE(json_extract(raw_json, '$.recordState'), 'cleared') IN ('cleared','reconciled')`;
+export const cashAccount = () => db.prepare("SELECT id, currency FROM accounts WHERE name='Cash'").get() as { id: string; currency: string } | undefined;
+
+type Withdrawal = { extId: string; cents: number; dateUtc: string };
+const adding = new Set<string>();
+
+/** Creates the Cash side of the transfer in Wallet, paired to the existing ATM record. */
+export async function createCashSide(w: Withdrawal, accountId: string): Promise<{ extId: string } | { error: string }> {
+  if (adding.has(w.extId)) return { error: 'already being added' };
+  adding.add(w.extId);
+  try {
+    // claimed before the await: the automatic step never tries a withdrawal twice, nor recreates what the user deleted
+    db.prepare('INSERT OR IGNORE INTO cash_topups (ext_id) VALUES (?)').run(w.extId);
+    const payload = { accountId, amount: { value: -w.cents / 100, currencyCode: 'EUR' }, recordDate: w.dateUtc, transfer: { pairingMode: 'existing', recordId: w.extId } };
+    let result: any;
+    try {
+      result = (await post('/v1/api/records', [payload])).results?.[0];
+    } catch (e) {
+      return { error: (e as Error).message };
+    }
+    if (!result?.success || !result.record) return { error: String(result?.error ?? 'no result').slice(0, 120) };
+    insertApiRecord(result.record);
+    // the Cash side is Income in Wallet; keep it out of income and spending
+    db.prepare("UPDATE records SET created_in_app=1, group_override='Cash withdrawal' WHERE ext_id=?").run(result.record.id);
+    runPipeline();
+    return { extId: result.record.id };
+  } finally {
+    adding.delete(w.extId);
+  }
+}
+
+// Recent withdrawals only, so old history is not mass-created. Skipped when the Cash side looks already entered by hand.
+async function autoCashTopups(): Promise<number> {
+  const cash = cashAccount();
+  if (runtimeEnv().DEMO === '1' || getConfig().currency !== 'EUR' || cash?.currency !== 'EUR') return 0;
+  const rows = db.prepare(
+    `SELECT ext_id AS extId, amount_cents AS cents, date_utc AS dateUtc FROM records AS w WHERE ${UNPAIRED_ATM} AND ${SETTLED} AND date_utc>=?
+       AND NOT EXISTS (SELECT 1 FROM records d WHERE d.dup_of=w.id AND json_extract(d.raw_json, '$.transfer') IS NOT NULL)
+       AND NOT EXISTS (SELECT 1 FROM records c WHERE c.account='Cash' AND c.type='Income' AND c.amount_cents=-w.amount_cents
+         AND abs(julianday(c.date_utc) - julianday(w.date_utc)) <= 3 AND json_extract(c.raw_json, '$.transfer') IS NULL
+         AND c.ext_id NOT IN (SELECT json_extract(raw_json, '$.transfer.mirrorRecord.id') FROM records WHERE json_extract(raw_json, '$.transfer') IS NOT NULL))`,
+  ).all(new Date(Date.now() - 7 * 864e5).toISOString()) as Withdrawal[];
+  let failed = 0;
+  for (const w of rows) {
+    if (db.prepare('SELECT 1 FROM cash_topups WHERE ext_id=?').get(w.extId)) continue;
+    if ('error' in await createCashSide(w, cash.id)) failed++;
+  }
+  return failed;
 }
 
 export const beginSync = (full = false): SyncJob => {
@@ -281,6 +336,14 @@ export async function runSyncStep({ maxRequests = 20 }: { maxRequests?: number }
       if (cursor.inserted || cursor.updated || cursor.deleted || state('pipeline_sig') !== sig) {
         runPipeline();
         putState('pipeline_sig', sig);
+      }
+      try {
+        if (await autoCashTopups()) throw new Error('Wallet did not confirm');
+      } catch (error) {
+        // never fails the sync; no error detail, which could echo record data
+        const message = 'adding ATM cash to Cash failed, check the Inbox';
+        console.error(message);
+        (cursor.warnings ??= []).push(message);
       }
       const done: SyncJob = { status: 'succeeded', inserted: cursor.inserted, updated: cursor.updated, deleted: cursor.deleted, ...(cursor.warnings && { warnings: cursor.warnings }) };
       tx(() => { putState('last_sync', new Date().toISOString()); deleteState('sync_cursor'); writeJob(done); });

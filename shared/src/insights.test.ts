@@ -45,20 +45,19 @@ const closeCfg = () => {
   cfg.allocation.investmentAccounts = ['Broker'];
   Object.assign(g.emergency, { target: 100000, accounts: ['Emerg'], depositTo: 'Emerg', perMonth: 0 });
   Object.assign(g.sinking, { target: 50000, accounts: ['Sink'], depositTo: 'Sink', perMonth: 20000 });
-  Object.assign(g.business, { target: 30000, accounts: ['Biz'], depositTo: 'Biz', perMonth: 0 });
   return cfg;
 };
 const by = (items: ReturnType<typeof monthClose>) => Object.fromEntries(items.map((i) => [i.key, i.cents]));
 
 test('monthClose: priority order, each step capped by gap, perMonth and what is left', () => {
   const cfg = closeCfg();
-  const items = monthClose(cfg, { Main: 150000, Emerg: 40000, Sink: 0, Biz: 0 }, { investingSoFar: 99999 });
-  assert.deepEqual(items.map((i) => i.key), ['emergency', 'sinking', 'business', 'invest']);
+  const items = monthClose(cfg, { Main: 150000, Emerg: 40000, Sink: 0 }, { investingSoFar: 99999 });
+  assert.deepEqual(items.map((i) => i.key), ['emergency', 'sinking', 'invest']);
   assert.equal(items.every((i) => i.from === 'Main'), true);
-  assert.deepEqual(by(items), { emergency: 60000, sinking: 20000, business: 30000, invest: 40000 });
-  assert.deepEqual(items.map((i) => i.gap).slice(0, 3), [60000, 50000, 30000]);
+  assert.deepEqual(by(items), { emergency: 60000, sinking: 20000, invest: 70000 });
+  assert.deepEqual(items.map((i) => i.gap).slice(0, 2), [60000, 50000]);
   assert.ok(items.reduce((s, i) => s + i.cents, 0) <= 150000);
-  assert.equal(items[3].to, 'Broker');
+  assert.equal(items[2].to, 'Broker');
 });
 
 test('monthClose: payroll balance 0 gives zero transfers', () => {
@@ -68,8 +67,8 @@ test('monthClose: payroll balance 0 gives zero transfers', () => {
 
 test('monthClose: met goal is 0, negative investingSoFar gives 0 invest, no payroll gives none', () => {
   const cfg = closeCfg();
-  const r = by(monthClose(cfg, { Main: 100000, Emerg: 100000, Sink: 60000, Biz: 30000 }, { investingSoFar: -5 }));
-  assert.deepEqual(r, { emergency: 0, sinking: 0, business: 0, invest: 0 });
+  const r = by(monthClose(cfg, { Main: 100000, Emerg: 100000, Sink: 60000 }, { investingSoFar: -5 }));
+  assert.deepEqual(r, { emergency: 0, sinking: 0, invest: 0 });
   cfg.allocation.payrollAccount = null;
   assert.deepEqual(monthClose(cfg, { Main: 1 }, { investingSoFar: 1 }), []);
 });
@@ -78,7 +77,7 @@ test('monthClose: step into the payroll account is skipped', () => {
   const cfg = closeCfg();
   cfg.allocation.goals.emergency.depositTo = 'Main';
   const items = monthClose(cfg, { Main: 100000 }, { investingSoFar: 1 });
-  assert.deepEqual(items.map((i) => i.key), ['sinking', 'business', 'invest']);
+  assert.deepEqual(items.map((i) => i.key), ['sinking', 'invest']);
 });
 
 test('yearReview: totals, deltas, best and worst month', () => {

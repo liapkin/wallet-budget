@@ -1,7 +1,8 @@
 import { Component, computed, effect, inject, resource, signal } from '@angular/core';
-import { Api, type Row } from './api';
-import { dayLabel, fmt, groupColor, groupDot, HOLLOW } from './format';
+import { Api, type CashSplit, type Row } from './api';
+import { currencySymbol, dayLabel, fmt, groupColor, groupDot, HOLLOW, parseMoney } from './format';
 import { Combo, type ComboOption } from './ui/combo';
+import { MoneyInput } from './ui/money-input';
 import { Pip } from './ui/pip';
 import { Refresh } from './ui/refresh';
 import { Toast } from './ui/toast';
@@ -12,12 +13,12 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
 
 @Component({
   selector: 'app-inbox',
-  imports: [Combo, Pip],
+  imports: [Combo, MoneyInput, Pip],
   template: `
     <div class="page-head"><h1>Inbox</h1></div>
     <div class="seg" role="group" aria-label="Inbox">
       <button type="button" [class.on]="tab() === 'dups'" (click)="tab.set('dups')">Possible duplicates ({{ dups.value()?.length ?? 0 }})</button>
-      <button type="button" [class.on]="tab() === 'cash'" (click)="tab.set('cash')">Cash top-ups ({{ cash.value()?.items?.length ?? 0 }})</button>
+      <button type="button" [class.on]="tab() === 'cash'" (click)="tab.set('cash')">Cash ({{ (cash.value()?.items?.length ?? 0) + (splits.value()?.items?.length ?? 0) }})</button>
       <button type="button" [class.on]="tab() === 'unc'" (click)="tab.set('unc')">Unclassified ({{ unc.value()?.length ?? 0 }})</button>
     </div>
 
@@ -54,13 +55,13 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
         }
       }
     } @else if (tab() === 'cash') {
-      @if (cash.error()) {
-        <p class="err">Failed to load cash top-ups.</p>
-      } @else if (!cash.hasValue()) {
+      @if (cash.error() || splits.error()) {
+        <p class="err">Failed to load cash withdrawals.</p>
+      } @else if (!cash.hasValue() || !splits.hasValue()) {
         <div class="skeleton" style="height: 10rem"></div>
       } @else if (!cash.value()!.cashAccountId) {
         <div class="empty"><strong>No Wallet account named Cash</strong></div>
-      } @else if (!cash.value()!.items.length) {
+      } @else if (!cash.value()!.items.length && !splits.value()!.items.length) {
         <div class="empty"><app-pip scene="all-clear" /><strong>All clear</strong><span>Every ATM withdrawal is a transfer to Cash.</span></div>
       } @else {
         @for (r of cash.value()!.items; track r.id) {
@@ -75,6 +76,37 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
               <dt>Note</dt><dd>{{ r.note || '—' }}</dd>
               <dt>Amount</dt><dd class="strong">{{ amount(r) }}</dd>
             </dl>
+          </section>
+        }
+        @for (r of splits.value()!.items; track r.id) {
+          <section class="card">
+            <div class="card-head">
+              <span class="muted">What did the {{ fmt(abs(r)) }} of {{ day(r.dateUtc) }} from {{ r.account }} pay?</span>
+              <div class="actions">
+                <button class="ghost" [disabled]="adding() !== null" (click)="skip(r)">Skip</button>
+                @if (confirm() === r.id) {
+                  <button class="ghost" (click)="confirm.set(null)">Cancel</button>
+                  <button class="primary" [disabled]="adding() !== null || !canSplit(r)" (click)="split(r)">Confirm</button>
+                } @else {
+                  <button class="primary" [disabled]="adding() !== null || !canSplit(r)" (click)="confirm.set(r.id)">Create in Wallet</button>
+                }
+              </div>
+            </div>
+            <div class="split">
+              @for (p of r.parts; track p.key) {
+                <label class="field">{{ p.label }}<span class="affix" [attr.data-pre]="currencySymbol()"><input class="in-affix" appMoney type="text" [value]="entered(r, p.key, p.cents)" (input)="enter(r, p.key, $event)" /></span></label>
+              }
+              @if (splits.value()!.emergency; as name) {
+                <label class="field">{{ name }}<span class="affix" [attr.data-pre]="currencySymbol()"><input class="in-affix" appMoney type="text" [value]="entered(r, EMERGENCY, 0)" (input)="enter(r, EMERGENCY, $event)" /></span></label>
+              }
+            </div>
+            @if (!r.paired) {
+              <p class="muted">Add to Cash first.</p>
+            } @else if (left(r) < 0) {
+              <p class="err">{{ fmt(-left(r)) }} more than was withdrawn.</p>
+            } @else {
+              <p class="muted">Creates in Wallet, account Cash: {{ preview(r) || 'nothing yet' }}. Rest {{ fmt(left(r)) }} stays in Cash.</p>
+            }
           </section>
         }
       }
@@ -147,6 +179,9 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
     .rec { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0; }
     .rec dt { color: var(--muted); }
     .rec dd { margin: 0; overflow-wrap: anywhere; }
+    .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--sp-3); }
+    .split .affix { display: flex; }
+    .split input { flex: 1; width: 100%; }
     .sm { font-size: var(--fs-xs); }
     .gcell { position: relative; white-space: nowrap; }
     .popover { white-space: normal; min-width: 18rem; max-width: calc(100vw - 2rem); }
@@ -176,6 +211,12 @@ export class Inbox {
   protected abs = (r: Row) => Math.abs(r.amountCents);
   protected diff = (a: Row, b: Row) => Math.abs(Math.abs(a.amountCents) - Math.abs(b.amountCents));
 
+  protected currencySymbol = currencySymbol;
+  protected readonly EMERGENCY = 'emergency:';
+  protected confirm = signal<number | null>(null);
+  // typed amounts by "record:line"; untouched inputs keep the server's suggestion
+  private typed = signal<Record<string, string>>({});
+
   protected tab = signal<'dups' | 'cash' | 'unc'>('dups');
   protected sel = signal<Set<number>>(new Set());
   protected bulkGroup = signal<string | null>(null);
@@ -184,6 +225,7 @@ export class Inbox {
   protected meta = resource({ params: () => this.refresh.tick(), loader: () => this.api.meta() });
   protected dups = resource({ params: () => this.refresh.tick(), loader: () => this.api.possibleDuplicates() });
   protected cash = resource({ params: () => this.refresh.tick(), loader: () => this.api.cashTopups() });
+  protected splits = resource({ params: () => this.refresh.tick(), loader: () => this.api.cashSplits() });
   protected unc = resource({ params: () => this.refresh.tick(), loader: () => this.api.unclassified() });
 
   protected groupOptions = computed<ComboOption[]>(() =>
@@ -233,6 +275,49 @@ export class Inbox {
     if (this.adding() !== null) return;
     this.adding.set(r.id);
     await this.run(() => this.api.cashTopUp(r.id), 'Transfer to Cash added');
+    this.adding.set(null);
+  }
+
+  protected entered(r: CashSplit, key: string, suggested: number) {
+    return this.typed()[`${r.id}:${key}`] ?? (suggested ? String(suggested / 100) : '');
+  }
+  protected enter(r: CashSplit, key: string, e: Event) {
+    this.typed.update((t) => ({ ...t, [`${r.id}:${key}`]: (e.target as HTMLInputElement).value }));
+    this.confirm.set(null);
+  }
+  private parts(r: CashSplit) {
+    return r.parts
+      .map((p) => ({ key: p.key, label: p.label, cents: parseMoney(this.entered(r, p.key, p.cents)) ?? 0 }))
+      .filter((p) => p.cents > 0);
+  }
+  private emergencyCents(r: CashSplit) {
+    return this.splits.value()?.emergency ? (parseMoney(this.entered(r, this.EMERGENCY, 0)) ?? 0) : 0;
+  }
+  protected left(r: CashSplit) {
+    return this.abs(r) - this.parts(r).reduce((s, p) => s + p.cents, this.emergencyCents(r));
+  }
+  protected preview(r: CashSplit) {
+    const rest = this.emergencyCents(r);
+    const items = this.parts(r).map((p) => `${p.label} ${fmt(p.cents)}`);
+    if (rest) items.push(`transfer to ${this.splits.value()!.emergency} ${fmt(rest)}`);
+    return items.join(', ');
+  }
+  protected canSplit(r: CashSplit) {
+    return r.paired && this.left(r) >= 0 && this.left(r) < this.abs(r);
+  }
+  protected async split(r: CashSplit) {
+    if (this.adding() !== null) return;
+    this.adding.set(r.id);
+    const parts = this.parts(r).map(({ key, cents }) => ({ key, cents }));
+    // a failed write may still have created records: reload so the card reflects what the server decided
+    if (!(await this.run(() => this.api.cashSplit(r.id, parts, this.emergencyCents(r)), 'Added to Wallet'))) this.refresh.tick.update((n) => n + 1);
+    this.confirm.set(null);
+    this.adding.set(null);
+  }
+  protected async skip(r: CashSplit) {
+    if (this.adding() !== null) return;
+    this.adding.set(r.id);
+    await this.run(() => this.api.skipCashSplit(r.id), 'Skipped');
     this.adding.set(null);
   }
 

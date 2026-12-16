@@ -107,13 +107,16 @@ const SECTIONS = [
               }
             </div>
             <p><label class="switch"><input type="checkbox" [checked]="c.income.bonusesGoToInvesting" (change)="check('income.bonusesGoToInvesting', $event)" /> Bonuses go to investing</label></p>
+            <label class="field">Salary advance keywords (comma separated; from day 20 they count for the next month)
+              <input [value]="(c.income.advanceKeywords ?? []).join(', ')" (change)="words('income.advanceKeywords', $event)" />
+            </label>
           </section>
 
           <section class="card" id="core">
             <h2>Core lines</h2>
             <div class="scroll" style="box-shadow:none">
               <table class="stack">
-                <thead><tr><th>Label</th><th>Plan</th><th>Source</th><th>Standing</th><th>In plan</th><th>Note</th><th></th></tr></thead>
+                <thead><tr><th>Label</th><th>Plan</th><th>Source</th><th>Standing</th><th>Paid in cash</th><th>In plan</th><th>Note</th><th></th></tr></thead>
                 <tbody>
                   @for (l of c.coreExpenses; track $index; let i = $index) {
                     <tr>
@@ -123,13 +126,14 @@ const SECTIONS = [
                         <app-combo [options]="sourceOptions(l.source)" [value]="l.source" ariaLabel="Source" (changed)="set('coreExpenses.' + i + '.source', $event)" />
                       </td>
                       <td data-label="Standing"><label class="switch"><input type="checkbox" aria-label="Standing" [checked]="l.standing !== false" (change)="check('coreExpenses.' + i + '.standing', $event)" /></label></td>
+                      <td data-label="Paid in cash"><label class="switch" title="Offered when splitting a payroll cash withdrawal; needs a Records source"><input type="checkbox" aria-label="Paid in cash" [checked]="l.cash" [disabled]="!l.cash && !l.source.startsWith('wallet:')" (change)="check('coreExpenses.' + i + '.cash', $event)" /></label></td>
                       <td data-label="In plan"><label class="switch"><input type="checkbox" aria-label="In plan" [checked]="l.inPlan !== false" (change)="check('coreExpenses.' + i + '.inPlan', $event)" /></label></td>
                       <td data-label="Note"><input [value]="l.note ?? ''" (change)="plain('coreExpenses.' + i + '.note', $event, true)" /></td>
                       <td class="del"><button class="icon danger" aria-label="Delete line" (click)="remove('coreExpenses', i)"><app-icon name="trash" /></button></td>
                     </tr>
                   }
                 </tbody>
-                <tfoot><tr><td>Total in plan</td><td colspan="6">{{ fmt(core()) }}</td></tr></tfoot>
+                <tfoot><tr><td>Total in plan</td><td colspan="7">{{ fmt(core()) }}</td></tr></tfoot>
               </table>
             </div>
             <p><button (click)="addLine()"><app-icon name="plus" [size]="14" /> Add line</button></p>
@@ -298,6 +302,7 @@ export class BudgetEdit {
     this.set(path, cents);
   }
   protected plain = (path: string, e: Event, text = false) => this.set(path, text ? val(e) : num(e));
+  protected words = (path: string, e: Event) => this.set(path, val(e).split(',').map((w) => w.trim()).filter(Boolean));
   protected check = (path: string, e: Event) => this.set(path, (e.target as HTMLInputElement).checked);
   protected flip(path: string, item: string, on?: boolean) {
     this.edit((c) => {

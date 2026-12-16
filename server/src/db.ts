@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS crypto_snapshots (ts TEXT, symbol TEXT, amount REAL, 
 CREATE TABLE IF NOT EXISTS dup_decisions (a INTEGER, b INTEGER, decision TEXT CHECK(decision IN ('dup','not')), PRIMARY KEY(a, b));
 CREATE TABLE IF NOT EXISTS month_close (month TEXT PRIMARY KEY, json TEXT);
 CREATE TABLE IF NOT EXISTS habit_log (day TEXT, habit TEXT, PRIMARY KEY(day, habit));
+CREATE TABLE IF NOT EXISTS cash_splits (record_id INTEGER PRIMARY KEY, decision TEXT);
+CREATE TABLE IF NOT EXISTS cash_topups (ext_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, json TEXT);
 CREATE INDEX IF NOT EXISTS records_month ON records(month);
 CREATE INDEX IF NOT EXISTS records_source_date ON records(source, date_utc);

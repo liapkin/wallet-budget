@@ -10,7 +10,6 @@ type Key = keyof Config['allocation']['goals'];
 const GOALS: { key: Key; label: string }[] = [
   { key: 'emergency', label: 'Emergency fund' },
   { key: 'sinking', label: 'Sinking fund' },
-  { key: 'business', label: 'Business account' },
 ];
 
 @Component({

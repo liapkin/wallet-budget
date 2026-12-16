@@ -27,6 +27,8 @@ export type Meta = {
   groups: string[]; excludedGroups: string[]; accounts: string[]; months: string[]; demo?: boolean; lastSync?: string | null; completeFrom?: string | null;
   currency?: Currency; currencyLocked?: boolean;
 };
+export type CashSplit = Row & { paired: boolean; parts: { key: string; label: string; cents: number }[] };
+export type CashSplits = { cashAccountId: string | null; emergency: string | null; items: CashSplit[] };
 export type MonthClose = { transfers: { key: string; label: string; from: string; to: string; cents: number; gap?: number }[]; done: string[] };
 export type Unclassified = Row & { suggestion: { group: string; confidence: number } | null };
 export type Account = { id: string; name: string; balanceCents: number | null; currency: string; updatedAt: string };
@@ -73,6 +75,10 @@ export class Api {
     this.write(this.http.post<void>('/api/possible-duplicates', { a, b, decision }));
   cashTopups = () => firstValueFrom(this.http.get<{ cashAccountId: string | null; items: Row[] }>('/api/cash-topups'));
   cashTopUp = (id: number) => this.write(this.http.post<Row>(`/api/cash-topups/${id}`, {}));
+  cashSplits = () => firstValueFrom(this.http.get<CashSplits>('/api/cash-splits'));
+  cashSplit = (id: number, parts: { key: string; cents: number }[], emergencyCents: number) =>
+    this.write(this.http.post<{ created: number }>(`/api/cash-splits/${id}`, { parts, emergencyCents }));
+  skipCashSplit = (id: number) => this.write(this.http.post<void>(`/api/cash-splits/${id}/skip`, {}));
   unclassified = () => firstValueFrom(this.http.get<Unclassified[]>('/api/unclassified'));
   bulkGroup = (ids: number[], group: string) => this.write(this.http.post<void>('/api/records/bulk-group', { ids, group }));
   monthClose = (month: string) => firstValueFrom(this.http.get<MonthClose>(`/api/month-close/${month}`));

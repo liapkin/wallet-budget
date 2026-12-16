@@ -47,7 +47,7 @@ export class App {
   private count = (url: string) => firstValueFrom(this.http.get<unknown[] | { items: unknown[] }>(url)).then((l) => (Array.isArray(l) ? l : l.items).length, () => 0);
   protected inbox = resource({
     params: () => this.refresh.tick(),
-    loader: async () => (await Promise.all([this.count('/api/possible-duplicates'), this.count('/api/unclassified'), this.count('/api/cash-topups')])).reduce((n, c) => n + c, 0),
+    loader: async () => (await Promise.all([this.count('/api/possible-duplicates'), this.count('/api/unclassified'), this.count('/api/cash-topups'), this.count('/api/cash-splits')])).reduce((n, c) => n + c, 0),
   });
   protected narrow = narrow;
   protected menuOpen = signal(false);

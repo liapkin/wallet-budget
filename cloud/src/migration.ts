@@ -14,6 +14,8 @@ export const TABLES = {
   dup_decisions: ['a', 'b', 'decision'],
   month_close: ['month', 'json'],
   habit_log: ['day', 'habit'],
+  cash_splits: ['record_id', 'decision'],
+  cash_topups: ['ext_id'],
 } as const;
 
 export type TableName = keyof typeof TABLES;

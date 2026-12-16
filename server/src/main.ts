@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { db, getConfig, setConfig, currencyLocked, tx } from './db.ts';
 import { memo } from './memo.ts';
 import { activeSource, runPipeline, spendSummary, toRec } from './pipeline.ts';
-import { insertApiRecord, lastSync, localSyncController } from './sync.ts';
+import { CATEGORY_ALIAS, SETTLED, UNPAIRED_ATM, cashAccount, createCashSide, insertApiRecord, lastSync, localSyncController } from './sync.ts';
 import { del, post } from './wallet.ts';
 import { startScheduler } from './scheduler.ts';
 import { importCrypto, refreshHoldings } from './holdings.ts';
@@ -11,7 +11,7 @@ import { walletPayload } from './wallet-payload.ts';
 import { dietConfigError } from './diet-config.ts';
 import { habitsConfigError } from './habits-config.ts';
 import { athensDay, athensLocalToUtc, athensMonth } from '../../shared/src/month.ts';
-import { capsFor, monthStatus } from '../../shared/src/budget.ts';
+import { capsFor, cashLines, monthStatus, suggestSplit } from '../../shared/src/budget.ts';
 import { monthClose, pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
 import { toCents } from '../../shared/src/money.ts';
 import { holdingsHistory, holdingsSummary, type CryptoQuotes } from '../../shared/src/crypto.ts';
@@ -349,16 +349,10 @@ const liveRows = (since: string, extra = ''): any[] =>
   memo(`live:${athensDay()}:${since.slice(0, 10)}:${extra}`, () =>
     (db.prepare(`${SELECT} WHERE is_dup=0 AND type='Expenses' AND source IN (?, 'manual') AND date_utc>=? ${extra}`).all(activeSource(), since) as any[]).map(present));
 
-// ATM withdrawals not yet paired as a Wallet transfer to Cash, from either side of the pair.
-const UNPAIRED_ATM = `source='api' AND grp='Cash withdrawal' AND type='Expenses' AND is_dup=0 AND account<>'Cash'
-  AND json_extract(raw_json, '$.transfer') IS NULL
-  AND ext_id NOT IN (SELECT json_extract(raw_json, '$.transfer.mirrorRecord.id') FROM records WHERE json_extract(raw_json, '$.transfer') IS NOT NULL)`;
-const cashAccount = () => db.prepare("SELECT id, currency FROM accounts WHERE name='Cash'").get() as { id: string; currency: string } | undefined;
-
 app.get('/api/cash-topups', (req, res) => {
   // ponytail: 60-day window so old history does not flood the inbox.
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
-  const items = memo(`topups:${athensDay()}`, () => db.prepare(`${SELECT} WHERE ${UNPAIRED_ATM} AND date_utc>=? ORDER BY date_utc DESC`).all(since).map(present));
+  const items = memo(`topups:${athensDay()}`, () => db.prepare(`${SELECT} WHERE ${UNPAIRED_ATM} AND ${SETTLED} AND date_utc>=? ORDER BY date_utc DESC`).all(since).map(present));
   res.json({ cashAccountId: cashAccount()?.id ?? null, items });
 });
 
@@ -366,28 +360,129 @@ app.get('/api/cash-topups', (req, res) => {
 app.post('/api/cash-topups/:id', async (req, res, next) => {
   try {
     if (isDemo()) bad('Disabled in demo mode');
-    const w = db.prepare(`SELECT ext_id AS extId, amount_cents AS cents, date_utc AS dateUtc FROM records WHERE id=? AND ${UNPAIRED_ATM}`).get(Number(req.params.id)) as
+    const w = db.prepare(`SELECT ext_id AS extId, amount_cents AS cents, date_utc AS dateUtc FROM records WHERE id=? AND ${UNPAIRED_ATM} AND ${SETTLED}`).get(Number(req.params.id)) as
       | { extId: string; cents: number; dateUtc: string }
       | undefined;
     if (!w) return void res.status(404).json({ error: 'not an unpaired ATM withdrawal' });
     const acc = cashAccount();
     if (!acc) bad('No Wallet account named Cash');
     if (acc!.currency !== 'EUR') bad('only EUR accounts are supported');
-    const payload = { accountId: acc!.id, amount: { value: -w.cents / 100, currencyCode: 'EUR' }, recordDate: w.dateUtc, transfer: { pairingMode: 'existing', recordId: w.extId } };
-    let result: any;
+    const made = await createCashSide(w, acc!.id);
+    if ('error' in made) return void res.status(502).json({ error: `Wallet rejected the transfer: ${made.error}` });
+    res.status(201).json(present(db.prepare(`${SELECT} WHERE ext_id=?`).get(made.extId)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+// Payroll cash pays the cash core lines: split a withdrawal into Cash expenses, once.
+const PAYROLL_ATM = `source='api' AND grp='Cash withdrawal' AND type='Expenses' AND is_dup=0 AND account=? AND account<>'Cash' AND ${SETTLED}`;
+const decided = (id: number) => !!db.prepare('SELECT 1 FROM cash_splits WHERE record_id=?').get(id);
+const openWithdrawal = (id: number) =>
+  db.prepare(`SELECT id, ext_id AS extId, amount_cents AS cents, date_utc AS dateUtc FROM records WHERE id=? AND ${PAYROLL_ATM}`)
+    .get(id, getConfig().allocation.payrollAccount ?? '') as { id: number; extId: string; cents: number; dateUtc: string } | undefined;
+const emergencyAccount = () => {
+  const name = getConfig().allocation.goals.emergency.depositTo;
+  if (name === 'Cash') return;
+  const a = db.prepare('SELECT id, currency FROM accounts WHERE name=?').get(name) as { id: string; currency: string } | undefined;
+  return a?.currency === 'EUR' ? { id: a.id, name } : undefined;
+};
+
+app.get('/api/cash-splits', (req, res) => {
+  const cfg = getConfig();
+  const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
+  const unpaired = new Set((db.prepare(`SELECT id FROM records WHERE ${UNPAIRED_ATM}`).all() as { id: number }[]).map((r) => r.id));
+  const items = (db.prepare(`${SELECT} WHERE ${PAYROLL_ATM} AND date_utc>=? AND id NOT IN (SELECT record_id FROM cash_splits) ORDER BY date_utc DESC`)
+    .all(cfg.allocation.payrollAccount ?? '', since) as any[])
+    .map((r) => ({ ...present(r), paired: !unpaired.has(r.id), parts: suggestSplit(cfg, monthGroupSpend(r.month), monthTyped(r.month), -r.amountCents) }));
+  res.json({ cashAccountId: cashAccount()?.id ?? null, emergency: emergencyAccount()?.name ?? null, items });
+});
+
+app.post('/api/cash-splits/:id/skip', (req, res) => {
+  if (isDemo()) bad('Disabled in demo mode');
+  const w = openWithdrawal(Number(req.params.id));
+  if (!w) return void res.status(404).json({ error: 'not a payroll cash withdrawal' });
+  db.prepare("INSERT OR IGNORE INTO cash_splits (record_id, decision) VALUES (?, 'skip')").run(w.id);
+  res.status(204).end();
+});
+
+app.post('/api/cash-splits/:id', async (req, res, next) => {
+  try {
+    if (isDemo()) bad('Disabled in demo mode');
+    const cfg = getConfig();
+    if (cfg.currency !== 'EUR') bad('Wallet sync, import and writes support EUR databases only');
+    const parts: unknown = req.body?.parts;
+    const emergencyCents: unknown = req.body?.emergencyCents ?? 0;
+    const lines = new Map(cashLines(cfg).map((l) => [l.key, l]));
+    if (!Array.isArray(parts)) bad('parts must be an array');
+    const seen = new Set<string>();
+    for (const p of parts as any[]) {
+      if (!lines.has(p?.key) || seen.has(p.key)) bad('parts must name distinct cash lines');
+      if (!Number.isSafeInteger(p.cents) || p.cents <= 0) bad('cents must be a positive integer');
+      seen.add(p.key);
+    }
+    if (!Number.isSafeInteger(emergencyCents) || (emergencyCents as number) < 0) bad('emergencyCents must be a non-negative integer');
+    const rest = emergencyCents as number;
+    if (!seen.size && !rest) bad('nothing to split');
+
+    const w = openWithdrawal(Number(req.params.id));
+    if (!w) return void res.status(404).json({ error: 'not a payroll cash withdrawal' });
+    if (decided(w.id)) return void res.status(409).json({ error: 'this withdrawal is already decided' });
+    if ((parts as { cents: number }[]).reduce((s, p) => s + p.cents, rest) > -w.cents) bad('parts exceed the withdrawal');
+    const cash = cashAccount();
+    if (!cash) bad('No Wallet account named Cash');
+    if (cash!.currency !== 'EUR') bad('only EUR accounts are supported');
+    if (db.prepare(`SELECT 1 FROM records WHERE id=? AND ${UNPAIRED_ATM}`).get(w.id)) return void res.status(409).json({ error: 'Add to Cash first' });
+    const target = rest ? emergencyAccount() : undefined;
+    if (rest && !target) bad('the emergency deposit account must be a EUR Wallet account other than Cash');
+
+    const categories = db.prepare('SELECT id, name FROM categories').all() as { id: string; name: string }[];
+    const categoryFor = (group: string) =>
+      cfg.wallet.categoryMap.filter((m) => m.group === group)
+        .map((m) => categories.find((c) => (CATEGORY_ALIAS[c.name] ?? c.name) === m.walletCategory)?.id)
+        .find(Boolean);
+    const item = (label: string, group: string, cents: number, extra: object) => ({
+      label,
+      group,
+      payload: { accountId: cash!.id, amount: { value: -cents / 100, currencyCode: 'EUR' }, recordDate: w.dateUtc, note: label.slice(0, 255), ...extra },
+    });
+    const items = (parts as { key: string; cents: number }[]).map((p) => {
+      const line = lines.get(p.key)!;
+      const group = line.source.slice('wallet:'.length).split('+')[0]!;
+      const categoryId = categoryFor(group);
+      return item(line.label, group, p.cents, categoryId ? { categoryId } : {});
+    });
+    if (target) items.push(item(target.name, 'Transfer', rest, { transfer: { pairingMode: 'new', accountId: target.id } }));
+
+    // Claimed before the first await: a second submit, or a retry after a half-written post, cannot create records twice.
+    db.prepare("INSERT INTO cash_splits (record_id, decision) VALUES (?, 'split')").run(w.id);
+    const release = () => db.prepare('DELETE FROM cash_splits WHERE record_id=?').run(w.id);
+    let results: any[];
     try {
-      result = (await post('/v1/api/records', [payload])).results?.[0];
+      results = (await post('/v1/api/records', items.map((i) => i.payload))).results ?? [];
     } catch (e) {
-      return void res.status(502).json({ error: `Wallet rejected the transfer: ${(e as Error).message}` });
+      const msg = (e as Error).message;
+      // a 4xx, rate limit or missing token means nothing was written; anything else might have been
+      if (/failed: (4\d\d|rate limited)|WALLET_API_TOKEN/.test(msg)) {
+        release();
+        return void res.status(502).json({ error: `Wallet rejected the split: ${msg}` });
+      }
+      return void res.status(502).json({ error: `No clear answer from Wallet (${msg}). Check the Cash account in Wallet before adding anything again` });
     }
-    if (!result?.success || !result.record) {
-      return void res.status(502).json({ error: `Wallet rejected the transfer: ${String(result?.error ?? 'no result').slice(0, 120)}` });
-    }
-    insertApiRecord(result.record);
-    // the Cash side is Income in Wallet; keep it out of income and spending
-    db.prepare("UPDATE records SET created_in_app=1, group_override='Cash withdrawal' WHERE ext_id=?").run(result.record.id);
+    const resultAt = (i: number) => results.find((r, n) => (r.inputIndex ?? n) === i);
+    const problems: string[] = [];
+    items.forEach(({ label, group, payload }, i) => {
+      const r = resultAt(i);
+      if (!r?.success) return void problems.push(`${label} not created (${String(r?.error ?? 'no result').slice(0, 120)})`);
+      if ('transfer' in payload && !r.createdMirrorRecordId) problems.push(`${label}: receiving side not created`);
+      if (!r.record) return;
+      insertApiRecord(r.record);
+      db.prepare('UPDATE records SET created_in_app=1, group_override=? WHERE ext_id=?').run(group, r.record.id);
+    });
+    if (items.every((_, i) => resultAt(i)?.success === false)) release();
     runPipeline();
-    res.status(201).json(present(db.prepare(`${SELECT} WHERE ext_id=?`).get(result.record.id)));
+    if (problems.length) return void res.status(502).json({ error: `Wallet: ${problems.join('; ')}. Fix the rest in Wallet` });
+    res.status(201).json({ created: items.length });
   } catch (e) {
     next(e);
   }

@@ -373,7 +373,6 @@ export class Month {
     const goals = [
       { key: 'emergency', label: 'Emergency fund', ...sav.emergency, ...g.emergency },
       { key: 'sinking', label: 'Sinking fund', ...sav.sinking, ...g.sinking },
-      { key: 'business', label: 'Business', have: g.business.accounts.reduce((s, n) => s + (byName[n] ?? 0), 0), ...g.business },
     ].map((x) => ({ ...x, set: x.target > 0 && x.accounts.length > 0, met: x.target > 0 && x.have >= x.target, pct: pct(x.have, x.target), eta: goalEta(x.target - x.have, x.perMonth) }));
     const alloc = allocation(cfg);
     const budget = alloc.core + alloc.fun;

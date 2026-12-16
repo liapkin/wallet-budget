@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { allocation, annualInvesting, capsFor, coreActuals, goalEta, monthStatus, plannedGroups, savings, savingsAccounts } from './budget.ts';
+import { allocation, annualInvesting, capsFor, coreActuals, goalEta, monthStatus, plannedGroups, savings, savingsAccounts, suggestSplit } from './budget.ts';
 import { seedToConfig } from './seed.ts';
 
 const seed = () => seedToConfig(JSON.parse(readFileSync(new URL('../../config/seed-config.example.json', import.meta.url), 'utf8')));
@@ -36,10 +36,9 @@ test('savings: fallback, goal accounts, per-goal have/target', () => {
   const c = seed();
   c.allocation.goals.emergency.accounts = ['A'];
   c.allocation.goals.sinking.accounts = ['B'];
-  c.allocation.goals.business.accounts = ['A', 'C'];
   c.allocation.cashSavings = 1000;
   const s = savings(c, { A: 5000, B: 700, C: 9, D: 3 });
-  assert.equal(s.total, 5000 + 700 + 9 + 1000);
+  assert.equal(s.total, 5000 + 700 + 1000);
   assert.deepEqual(s.emergency, { have: 5000, target: 400000 });
   assert.deepEqual(s.sinking, { have: 700, target: 300000 });
 });
@@ -47,7 +46,7 @@ test('savings: fallback, goal accounts, per-goal have/target', () => {
 test('savingsAccounts: union of goal accounts', () => {
   const c = seed();
   c.allocation.goals.emergency.accounts = ['A', 'B'];
-  c.allocation.goals.business.accounts = ['B', 'C'];
+  c.allocation.goals.sinking.accounts = ['B', 'C'];
   assert.deepEqual(savingsAccounts(c), ['A', 'B', 'C']);
 });
 
@@ -89,4 +88,19 @@ test('plannedGroups: everything outside it is unplanned', () => {
   for (const g of [...real.allocation.funGroups, ...real.wallet.excludedGroups, 'Income']) assert.ok(p.has(g));
   assert.equal(p.has('Never planned'), false);
   assert.equal(monthStatus(real, { 'Never planned': 700 }, {}).unplanned, 700);
+});
+
+test('cash split fills unpaid cash lines in order, capped by the withdrawal', () => {
+  const c = seed();
+  c.coreExpenses = [
+    { key: 'rent', label: 'Rent', plan: 40000, source: 'wallet:Rent', cash: true },
+    { key: 'gym', label: 'Gym', plan: 4000, source: 'wallet:Sport', cash: true },
+    { key: 'cleaner', label: 'Cleaner', plan: 5000, source: 'wallet:Cleaning', cash: true },
+    { key: 'extra', label: 'Extra', plan: 6000, source: 'wallet:Extra', cash: true, standing: false },
+    // not fed by records, so a split could not pay it
+    { key: 'hand', label: 'Hand', plan: 6000, source: 'manual', cash: true },
+  ];
+  const cents = (withdrawal: number) => suggestSplit(c, { Sport: 1000 }, {}, withdrawal).map((p) => [p.key, p.cents]);
+  assert.deepEqual(cents(100000), [['rent', 40000], ['gym', 3000], ['cleaner', 5000], ['extra', 0]]);
+  assert.deepEqual(cents(41000), [['rent', 40000], ['gym', 1000], ['cleaner', 0], ['extra', 0]]);
 });

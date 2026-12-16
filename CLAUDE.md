@@ -40,7 +40,7 @@ Use pnpm only. Never npm or npx; use `pnpm dlx` for one-off tools.
 - **Secrets and personal files never enter source control or frontend bundles.** Local Wallet credentials come from `.env` (`WALLET_API_TOKEN`); hosted credentials use Cloudflare secrets. Personal data may be migrated only into the owner's protected hosted database. Never print tokens or transaction payloads.
 - **Local server binds to localhost only.** Hosted access must fail closed, require Cloudflare Access restricted to the owner, validate signed identity, and reject cross-origin writes. No public budget API.
 - **Free cloud tier only.** Never enable paid billing or chargeable services without explicit authorization. Do not run the frontend dev server or frontend builds in the workspace; production builds run in Cloudflare's build pipeline.
-- **Wallet writes: create a record (toggle "Also add to Wallet" + preview) and delete a record this app created (confirm). Nothing else.**
+- **Wallet writes: create a record (toggle "Also add to Wallet" + preview) and delete a record this app created (confirm); automatically create the Cash side of a transfer for a recent ATM withdrawal after sync; split a payroll cash withdrawal into Cash expenses/transfer after the user confirms. Nothing else.**
 - **Payee data is sensitive.** The Wallet `payee` field holds names and IBANs. Store it if needed for matching, never log it, never show it in the UI.
 - **Money is integer cents.** No floats in storage or arithmetic. Format at the edge.
 - **Time zone is Europe/Athens.** Month boundaries are local, not UTC.

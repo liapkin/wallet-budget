@@ -29,6 +29,7 @@ async function setup(narrow: boolean, inbox = 0) {
   http.match('/api/possible-duplicates').forEach((r) => r.flush(Array(inbox).fill({})));
   http.match('/api/unclassified').forEach((r) => r.flush([]));
   http.match('/api/cash-topups').forEach((r) => r.flush({ cashAccountId: null, items: [] }));
+  http.match('/api/cash-splits').forEach((r) => r.flush({ cashAccountId: null, emergency: null, items: [] }));
   await fixture.whenStable();
   fixture.detectChanges();
   return fixture;

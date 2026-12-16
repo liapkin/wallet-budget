@@ -1,9 +1,20 @@
+import type { Config, Rec } from './types.ts';
+
 const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Athens', year: 'numeric', month: '2-digit' });
 
 export const athensMonth = (isoUtc: string): string => {
   const p = f.formatToParts(new Date(isoUtc));
   return `${p.find((x) => x.type === 'year')!.value}-${p.find((x) => x.type === 'month')!.value}`;
 };
+
+/** Month a record counts in: a salary advance paid near month end belongs to the next month. */
+export function recordMonth(rec: Pick<Rec, 'type' | 'note' | 'dateUtc'>, cfg: Config): string {
+  const note = rec.note.toLowerCase();
+  const advance = rec.type === 'Income' && cfg.income.advanceKeywords?.some((k) => k && note.includes(k.toLowerCase()));
+  if (!advance || Number(athensDay(rec.dateUtc).slice(8)) < 20) return athensMonth(rec.dateUtc);
+  const [y, m] = athensMonth(rec.dateUtc).split('-').map(Number) as [number, number];
+  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+}
 
 const full = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Europe/Athens', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',

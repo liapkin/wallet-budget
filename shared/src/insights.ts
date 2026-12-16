@@ -55,7 +55,7 @@ export function suggestGroup(rec: Rec, classified: { note: string; group: string
 
 // ---- month-end close
 
-export type Transfer = { key: 'emergency' | 'sinking' | 'business' | 'invest'; label: string; from: string; to: string; cents: number; gap?: number };
+export type Transfer = { key: 'emergency' | 'sinking' | 'invest'; label: string; from: string; to: string; cents: number; gap?: number };
 
 // Priority order; each step is capped by its gap, its monthly cap and what is left on the payroll account.
 export function monthClose(cfg: Config, balances: Record<string, number>, status: { investingSoFar: number }): Transfer[] {
@@ -69,14 +69,13 @@ export function monthClose(cfg: Config, balances: Record<string, number>, status
     left -= cents;
     out.push({ key, label, from, to, cents, ...(gap === undefined ? {} : { gap }) });
   };
-  const goal = (key: 'emergency' | 'sinking' | 'business', label: string) => {
+  const goal = (key: 'emergency' | 'sinking', label: string) => {
     const g = goals[key];
     const gap = Math.max(0, g.target - g.accounts.reduce((s, n) => s + (balances[n] ?? 0), 0));
     step(key, label, g.depositTo, Math.min(gap, g.perMonth || Infinity), gap);
   };
   goal('emergency', 'Emergency fund');
   goal('sinking', 'Sinking fund');
-  goal('business', 'Business account');
   step('invest', 'Invest the remainder', investmentAccounts[0] ?? '', status.investingSoFar);
   return out;
 }

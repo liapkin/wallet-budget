@@ -58,7 +58,7 @@ const GROUP_TOKEN: Record<string, string> = {
   'Gifts & charity': 'c8-l', Entertainment: 'c4-l', Subscriptions: 'c4-d', Sport: 'c5-l', Travel: 'c3-l', Education: 'c3-d',
   'Fees & services': 'c1-d', 'Taxes & insurance': 'c8-d', Income: 'c-income', Other: 'c-other',
 };
-export const HOLLOW = new Set(['Investing', 'Transfer', 'Cash withdrawal', 'Loan', 'Business tax']);
+export const HOLLOW = new Set(['Investing', 'Transfer', 'Cash withdrawal', 'Loan']);
 const TOKENS = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((n) => [`c${n}`, `c${n}-l`, `c${n}-d`]);
 const hash = (s: string) => [...s].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
 

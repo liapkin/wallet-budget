@@ -191,7 +191,7 @@ describe('Settings', () => {
     Object.assign(stored, {
       income: { netSalaryPerMonth: 123400, bonusMonths: {}, bonusesGoToInvesting: false },
       coreExpenses: [],
-      allocation: { funPerMonth: 0, bankSavings: 0, cashSavings: 0, annualIrregulars: 0, goals: { emergency: goal, sinking: goal, business: goal }, funGroups: [], coveredByCoreGroups: [] },
+      allocation: { funPerMonth: 0, bankSavings: 0, cashSavings: 0, annualIrregulars: 0, goals: { emergency: goal, sinking: goal }, funGroups: [], coveredByCoreGroups: [] },
       caps: { applyFrom: '2026-01-01', bufferMonth: null, takeoutPerMonth: 0, kioskPerMonth: 0 },
       wallet: { groups: ['Other'], excludedGroups: [], merchantKeywords: [], categoryMap: [] },
     });

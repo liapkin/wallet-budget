@@ -45,11 +45,21 @@ Wallet exports `.xls` with a `Records` sheet and these columns, in order:
 
 A record is a duplicate when its `payment_type` is `MOBILE_PAYMENT` and a `TRANSFER` record with the same amount exists dated from 1 day before to 7 days after it. Keep the `TRANSFER` record. Each `TRANSFER` absorbs at most one `MOBILE_PAYMENT`. Duplicates are flagged, never deleted, and excluded from every total.
 
-### Cash top-ups
+### Cash
 
-An ATM withdrawal (Wallet record, group `Cash withdrawal`, expense, not a duplicate, account other than `Cash`, last 60 days) is unpaired when neither it nor any record mirroring it is a Wallet transfer. The Inbox lists unpaired withdrawals; "Add to Cash" creates, after the user confirms, the `Cash` side of the transfer in Wallet, paired to the existing withdrawal. That side is grouped `Cash withdrawal`, so it counts as neither income nor spending.
+An ATM withdrawal (Wallet record, group `Cash withdrawal`, expense, not a duplicate, account other than `Cash`, last 60 days) is unpaired when neither it nor any record mirroring it is a Wallet transfer. The Inbox "Cash" segment lists unpaired withdrawals; "Add to Cash" creates, after the user confirms, the `Cash` side of the transfer in Wallet, paired to the existing withdrawal. That side is grouped `Cash withdrawal`, so it counts as neither income nor spending.
+
+Both this and cash splits act only on settled records (Wallet `recordState` `cleared` or `reconciled`); pending ones are not listed and cannot be posted.
+
+After each successful API sync (local or hosted; never in demo; EUR database and EUR `Cash` account only) the app creates the `Cash` side itself, without confirmation, for unpaired withdrawals dated within the last 7 days; older ones keep the button. Each withdrawal gets one automatic attempt, claimed before the request (also claimed by the button), so a failed or unclear answer is not retried and a record the user deletes is not recreated. A pending withdrawal uses no attempt and is picked up by the sync that sees it cleared. It is skipped when `Cash` already has an unpaired income record of the same amount dated within 3 days of the withdrawal, or a duplicate of the withdrawal is already a transfer. A failure adds a sync warning and does not fail the sync. Splitting stays manual.
+
+### Cash splits
+
+Core lines marked "Paid in cash" and fed by records (`wallet:` source) can be paid from payroll cash. The Inbox lists `Cash withdrawal` expenses of the payroll account from the last 60 days that are not yet decided. It suggests, in line order, each cash line's unpaid amount for that month (plan minus actual, nothing for a non-standing line with no value), capped by the withdrawal. After the user confirms, and only once the withdrawal is a transfer to `Cash`, each part becomes a Wallet expense in `Cash`, dated like the withdrawal and grouped as the line's first group. An optional amount becomes a new Wallet transfer from `Cash` to the emergency goal's deposit account, grouped `Transfer` on both sides. The parts never exceed the withdrawal. A withdrawal is decided once (split or skip); an unclear or partial Wallet answer also counts as decided, so nothing is created twice.
 
 ### Groups
+
+A paired Wallet transfer (`transfer.type` `paired`) is grouped `Transfer`, so it is neither spending nor income, unless a manual override is set or the rules below already give another excluded group. Unpaired transfers follow the rules below.
 
 Precedence, first match wins:
 
@@ -66,7 +76,7 @@ Keywords, the category map, the group list, the excluded groups and the income g
 
 ### Months
 
-A record belongs to the month of its date in Europe/Athens. Counts ("orders", "visits") are the number of non-duplicate records in the group.
+A record belongs to the month of its date in Europe/Athens. Exception: an income record whose note contains one of `income.advanceKeywords` (a salary advance) and is dated day 20 or later belongs to the next month. Counts ("orders", "visits") are the number of non-duplicate records in the group.
 
 ## 4. Budget model
 
@@ -75,8 +85,8 @@ Fixed amounts in the database currency, not percentages.
 - Net income per year = salary × 12 + bonuses. Bonuses are fractions of a salary in configured months; they can go entirely to investing.
 - Monthly allocation: core expenses (sum of the lines marked in plan), fun, sinking-goal monthly cap (`goals.sinking.perMonth`), and investing = salary − core − fun − sinking. The four sum to the salary.
 - Annual investing = monthly investing × 12 + bonuses (when they go to investing).
-- Goals: emergency, sinking and business each have a fixed target (cents), the accounts that count toward it, a deposit-into account, and a monthly cap (0 = no cap). Progress = sum of the goal's account balances against its target. Savings accounts = union of the three goals' accounts. Savings total = their balances plus cash savings, or the manual bank-savings fallback when there are none.
-- Month-end transfers all leave the payroll account (none when it is unset). In order emergency, sinking, business: amount = min(gap, monthly cap if set, payroll balance left). Invest comes last: min(investing so far floored at 0, balance left) into the first investment account. Steps whose deposit account is the payroll account are skipped. Transfers never sum to more than the payroll balance.
+- Goals: emergency and sinking each have a fixed target (cents), the accounts that count toward it, a deposit-into account, and a monthly cap (0 = no cap). Progress = sum of the goal's account balances against its target. Savings accounts = union of the goals' accounts. Savings total = their balances plus cash savings, or the manual bank-savings fallback when there are none.
+- Month-end transfers all leave the payroll account (none when it is unset). In order emergency, sinking: amount = min(gap, monthly cap if set, payroll balance left). Invest comes last: min(investing so far floored at 0, balance left) into the first investment account. Steps whose deposit account is the payroll account are skipped. Transfers never sum to more than the payroll balance.
 - Core actuals per month: each core line has an actual. Lines whose source is `wallet:Group+Group` are read from the groups, plus any typed amount; the rest are typed; a standing, in-plan typed line with no value yet counts at its plan and is marked assumed (a typed 0 overrides). Non-standing lines show only in months where a value is typed.
 - Month status: fun = sum of the fun groups; unplanned = spend in groups that are not fed to a core line, fun, covered by core, excluded, or income; investing so far = salary − core actuals − fun − unplanned − sinking monthly cap.
 - Caps: takeout and kiosk have monthly caps from the `applyFrom` date. Both sit inside fun. An optional buffer month (nullable) has no target.

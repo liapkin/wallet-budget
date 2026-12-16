@@ -28,7 +28,7 @@ export class RetryAfterError extends Error {
   }
 }
 
-// GET for sync; POST only for user-confirmed record creation; DELETE only for records this app created. Errors carry status, path and the API's short error code, never headers or bodies.
+// GET for sync; POST only for user-confirmed record creation and the automatic Cash side of a recent ATM withdrawal; DELETE only for records this app created. Errors carry status, path and the API's short error code, never headers or bodies.
 async function call<T>(method: 'GET' | 'POST' | 'DELETE', url: string, path: string, body?: unknown): Promise<T> {
   requireWalletCurrency();
   const token = secret('WALLET_API_TOKEN');

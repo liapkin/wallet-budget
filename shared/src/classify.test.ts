@@ -47,3 +47,11 @@ test('income classification', () => {
   assert.equal(classify(inc({ note: 'unknown' }), cfg), 'Income');
   assert.notEqual(classify(rec({ note: 'ACME PAYROLL', category: 'Fuel' }), cfg), 'Salary');
 });
+
+test('a paired transfer between own accounts is never spending or income', () => {
+  const paired = (o: Partial<Rec>) => classify(rec({ pairedTransfer: true, ...o }), cfg);
+  assert.equal(paired({ note: 'efood' }), 'Transfer');
+  assert.equal(paired({ type: 'Income', note: 'ACME PAYROLL', category: 'Other' }), 'Transfer');
+  assert.equal(paired({ note: 'ATM NB1 ' }), 'Cash withdrawal');
+  assert.equal(paired({ note: 'efood', groupOverride: 'Car' }), 'Car');
+});

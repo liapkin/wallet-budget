@@ -2,6 +2,12 @@ import type { Config, Rec } from './types.ts';
 
 export function classify(rec: Rec, cfg: Config): string {
   if (rec.groupOverride) return rec.groupOverride;
+  const group = byRules(rec, cfg);
+  // money moved between own accounts is neither spending nor income
+  return rec.pairedTransfer && !cfg.wallet.excludedGroups.includes(group) ? 'Transfer' : group;
+}
+
+function byRules(rec: Rec, cfg: Config): string {
   const note = rec.note.toLowerCase();
   const hits = cfg.wallet.merchantKeywords.filter((k) => note.includes(k.keyword.toLowerCase()));
   // non-spending keywords win over Income so own-account transfers are not counted as income

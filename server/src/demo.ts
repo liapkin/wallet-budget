@@ -32,7 +32,6 @@ cfg.allocation.funPerMonth = 60000;
 cfg.allocation.goals = {
   emergency: { target: 1500000, accounts: ['Savings'], depositTo: 'Savings', perMonth: 0 },
   sinking: { target: 900000, accounts: ['Savings'], depositTo: 'Savings', perMonth: 50000 },
-  business: { target: 0, accounts: [], depositTo: '', perMonth: 0 },
 };
 cfg.allocation.bankSavings = 2400000;
 cfg.allocation.annualIrregulars = 400000;

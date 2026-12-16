@@ -51,6 +51,22 @@ export function coreActuals(cfg: Config, groupSpend: Cents, typed: Cents) {
     });
 }
 
+/** Cash-paid lines fed by Wallet records; only those pick up what a split writes. */
+export const cashLines = (cfg: Config) => cfg.coreExpenses.filter((l) => l.cash && walletGroups(l.source));
+
+/** What a cash withdrawal most likely pays: each cash line's unpaid part, in line order. */
+export function suggestSplit(cfg: Config, groupSpend: Cents, typed: Cents, cents: number) {
+  const actuals = coreActuals(cfg, groupSpend, typed);
+  let left = cents;
+  return cashLines(cfg).map((l) => {
+    const a = actuals.find((x) => x.key === l.key);
+    // absent = a non-standing line with nothing typed: not expected this month
+    const part = a ? Math.max(0, Math.min(l.plan - (a.actual ?? 0), left)) : 0;
+    left -= part;
+    return { key: l.key, label: l.label, cents: part };
+  });
+}
+
 /** Groups accounted for by the plan (core-fed, fun, covered by core) or not spending at all; spend anywhere else is unplanned. */
 export function plannedGroups(cfg: Config): Set<string> {
   const a = cfg.allocation;

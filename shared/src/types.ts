@@ -10,6 +10,7 @@ export type Rec = {
   note: string;
   dateUtc: string;
   groupOverride: string | null;
+  pairedTransfer?: boolean;
 };
 
 export type Currency = 'EUR' | 'USD';
@@ -28,6 +29,7 @@ export type Config = {
     salariesPerYear: number;
     bonusMonths: Record<string, number>;
     bonusesGoToInvesting: boolean;
+    advanceKeywords?: string[]; // income notes that, from day 20, count for the next month
   };
   coreExpenses: {
     key: string;
@@ -37,6 +39,7 @@ export type Config = {
     note?: string;
     standing?: boolean;
     inPlan?: boolean;
+    cash?: boolean; // paid in cash, offered when splitting a payroll withdrawal
   }[];
   allocation: {
     funPerMonth: number;
@@ -49,7 +52,7 @@ export type Config = {
     annualIrregulars: number;
     funGroups: string[];
     coveredByCoreGroups: string[];
-    goals: { emergency: Goal; sinking: Goal; business: Goal };
+    goals: { emergency: Goal; sinking: Goal };
   };
   caps: {
     applyFrom: string;

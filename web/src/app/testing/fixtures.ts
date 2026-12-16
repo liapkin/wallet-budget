@@ -37,6 +37,7 @@ export const responses = (): Record<string, unknown> => ({
   '/api/records': [row(1), row(2)],
   '/api/possible-duplicates': [],
   '/api/cash-topups': { cashAccountId: null, items: [] },
+  '/api/cash-splits': { cashAccountId: null, emergency: null, items: [] },
   '/api/unclassified': [],
   [`/api/month-close/${month}`]: { transfers: [], done: [] },
   '/api/balances/history': [],

@@ -2,13 +2,14 @@ import { db, getConfig, tx } from './db.ts';
 import { memo } from './memo.ts';
 import { dedupe } from '../../shared/src/dedupe.ts';
 import { classify } from '../../shared/src/classify.ts';
-import { athensMonth } from '../../shared/src/month.ts';
+import { recordMonth } from '../../shared/src/month.ts';
 import { summarize, type Summary } from '../../shared/src/summary.ts';
 import type { Rec } from '../../shared/src/types.ts';
 
 export const toRec = (r: Record<string, any>): Rec => ({
   id: r.id, source: r.source, account: r.account, category: r.category, parentCategory: r.parentCategory ?? undefined, amountCents: r.amountCents,
   type: r.type, paymentType: r.paymentType, note: r.note, dateUtc: r.dateUtc, groupOverride: r.groupOverride,
+  pairedTransfer: !!r.pairedTransfer,
 });
 
 export const activeSource = (): 'api' | 'import' => memo('activeSource', () => (db.prepare("SELECT 1 FROM records WHERE source='api' LIMIT 1").get() ? 'api' : 'import'));
@@ -17,14 +18,18 @@ export function runPipeline(): void {
   const cfg = getConfig();
   const active = activeSource();
   const inactive = active === 'api' ? 'import' : 'api';
-  const recs = (
-    db
+  const rows = db
       .prepare(
         `SELECT id, source, account, category, amount_cents AS amountCents, type, payment_type AS paymentType, note, date_utc AS dateUtc,
-           group_override AS groupOverride, json_extract(raw_json, '$.category.group.name') AS parentCategory FROM records`,
+           group_override AS groupOverride, json_extract(raw_json, '$.category.group.name') AS parentCategory,
+           json_extract(raw_json, '$.transfer.type') = 'paired' AS pairedTransfer,
+           ext_id AS extId, created_in_app AS createdInApp, json_extract(raw_json, '$.transfer.mirrorRecord.id') AS mirrorId FROM records`,
       )
-      .all() as Record<string, any>[]
-  ).map(toRec);
+      .all() as Record<string, any>[];
+  const recs = rows.map(toRec);
+  // the receiving side of a transfer this app created is never income, whatever Wallet categorizes it as
+  const sent = new Set(rows.filter((r) => r.createdInApp && r.groupOverride === 'Transfer').map((r) => r.extId));
+  const mirrors = new Set(rows.filter((r) => sent.has(r.mirrorId)).map((r) => r.id));
   // the inactive source must not pair with the active one
   const dups = dedupe(recs.filter((r) => r.source !== inactive));
   // confirmed duplicate pairs: keep the bank-synced record, else the later one
@@ -39,7 +44,7 @@ export function runPipeline(): void {
     AND (is_dup IS NOT ? OR dup_of IS NOT ? OR grp IS NOT ? OR month IS NOT ?)`);
   tx(() => {
     for (const r of recs) {
-      const derived = [dups.has(r.id) ? 1 : 0, dups.get(r.id) ?? null, classify(r, cfg), athensMonth(r.dateUtc)] as const;
+      const derived = [dups.has(r.id) ? 1 : 0, dups.get(r.id) ?? null, !r.groupOverride && mirrors.has(r.id) ? 'Transfer' : classify(r, cfg), recordMonth(r, cfg)] as const;
       upd.run(...derived, r.id, ...derived);
     }
   });
