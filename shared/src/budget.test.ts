@@ -130,9 +130,14 @@ test('linked: a fun record moves to core and clears the assumed plan', () => {
   assert.equal(s.investingSoFar, c.income.netSalaryPerMonth - s.core - s.fun - s.unplanned - c.allocation.goals.sinking.perMonth);
 });
 
-test('linked: from a fed line to another, added to typed', () => {
+test('linked: from a fed line to a typed one, replacing the typed amount', () => {
   const s = monthStatus(linkCfg(), spent, { cleaner: 500 }, { cleaner: { Groceries: 2000 } });
-  assert.deepEqual(s.lines.map((l) => [l.key, l.actual, l.linked]), [['cleaner', 2500, 2000], ['gym', 1000, 0], ['food', 1000, 0]]);
+  assert.deepEqual(s.lines.map((l) => [l.key, l.actual, l.linked]), [['cleaner', 2000, 2000], ['gym', 1000, 0], ['food', 1000, 0]]);
+});
+
+test('linked: a fed line keeps its typed cash on top', () => {
+  const s = monthStatus(linkCfg(), spent, { food: 500 }, { food: { Fun: 2000 } });
+  assert.equal(s.lines.find((l) => l.key === 'food')!.actual, 3000 + 500 + 2000);
 });
 
 test('linked: a group never counted only adds to the line; non-standing shows', () => {

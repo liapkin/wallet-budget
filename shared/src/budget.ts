@@ -62,7 +62,8 @@ export function coreActuals(cfg: Config, groupSpend: Cents, typed: Cents, linked
       // a hand-entered line nobody has typed yet counts at its plan, so the month is not overstated until it is entered
       const assumed = !groups && t === undefined && !links && l.inPlan !== false;
       const own = groups ? groups.reduce((s, g) => s + (spend[g] ?? 0), t ?? 0) : (t ?? (assumed ? l.plan : null));
-      const actual = links ? (own ?? 0) + sum : own;
+      // on a hand-entered line the real payments replace the typed or assumed amount; on a fed line the typed part is extra cash
+      const actual = !links ? own : groups ? (own ?? 0) + sum : sum;
       return { key: l.key, label: l.label, plan: l.plan, wallet: !!groups, actual, assumed, linked: sum };
     });
 }

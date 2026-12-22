@@ -20,11 +20,15 @@ const errMsg = (e: any, fallback: string) => e?.error?.error ?? fallback;
     <dialog #dlg aria-labelledby="core-link-title" (close)="closed.emit()" (click)="$event.target === dlg && dlg.close()">
       <h2 #title id="core-link-title" tabindex="-1">{{ line().label }}, {{ monthLabel(month()) }}</h2>
       <p class="total"><strong [class.err]="(actual() ?? 0) > line().plan">{{ fmt(actual() ?? 0) }}</strong>&ngsp;<span class="muted">of {{ fmt(line().plan) }}</span></p>
-      <p class="muted help">A linked transaction counts here and nowhere else.</p>
+      <p class="muted help">
+        @if (line().wallet) { A linked transaction counts here and nowhere else. }
+        @else { Linked transactions replace the fixed amount, and count nowhere else. }
+      </p>
+      @if (replaced()) { <p class="muted help replaced">{{ fmt(typedCents()!) }} typed by hand is not counted while transactions are linked.</p> }
 
       @if (double(); as d) {
         <div class="notice" [class.twice]="d.twice" role="status">
-          <span>You also typed {{ fmt(typedCents()!) }} for this month, {{ d.twice ? 'the same as the linked transactions, so it is probably counted twice.' : 'so it is counted on top.' }}</span>
+          <span>You also typed {{ fmt(typedCents()!) }} of cash for this month, {{ d.twice ? 'the same as the linked transactions, so it is probably counted twice.' : 'so it is counted on top.' }}</span>
           <button type="button" [class.primary]="d.twice" [disabled]="busy()" (click)="clearTyped()">Clear typed amount</button>
         </div>
       }
@@ -135,11 +139,12 @@ export class CoreLink {
     return all.filter((s) => s.total);
   });
 
-  /** Set when a typed amount is added on top of linked transactions. */
+  protected replaced = computed(() => !this.line().wallet && !!this.typedCents() && !!this.data()?.linked.length);
+  /** Set when typed cash on a fed line is added on top of linked transactions. */
   protected double = computed(() => {
     const linked = this.data()?.linked ?? [];
     const typed = this.typedCents() ?? 0;
-    return typed > 0 && linked.length ? { twice: typed === -linked.reduce((s, r) => s + r.amountCents, 0) } : null;
+    return this.line().wallet && typed > 0 && linked.length ? { twice: typed === -linked.reduce((s, r) => s + r.amountCents, 0) } : null;
   });
 
   constructor() {

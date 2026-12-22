@@ -34,9 +34,9 @@ describe('core link dialog', () => {
   });
   afterEach(() => hidden.set(false));
 
-  async function open(typed?: number) {
+  async function open(typed?: number, wallet = false) {
     const fixture = TestBed.createComponent(CoreLink);
-    fixture.componentRef.setInput('line', { key: 'cleaner', label: 'Cleaner', wallet: false, plan: 8000 });
+    fixture.componentRef.setInput('line', { key: 'cleaner', label: 'Cleaner', wallet, plan: 8000 });
     fixture.componentRef.setInput('month', '2026-12');
     fixture.componentRef.setInput('actual', 4000);
     fixture.componentRef.setInput('typedCents', typed);
@@ -69,7 +69,7 @@ describe('core link dialog', () => {
     expect(el.querySelector('dialog')!.open).toBe(true);
     expect(el.querySelector('h2')!.textContent).toBe('Cleaner, December 2026');
     expect(el.querySelector('.total')!.textContent).toContain(`${fmt(4000)} of ${fmt(8000)}`);
-    expect(el.textContent).toContain('A linked transaction counts here and nowhere else.');
+    expect(el.textContent).toContain('Linked transactions replace the fixed amount, and count nowhere else.');
     expect(section('linked')).toBeNull();
     expect(section('fed')).toBeNull();
     expect(section('suggested')!.textContent).toContain('Kiosk');
@@ -153,14 +153,22 @@ describe('core link dialog', () => {
     expect(button('Show more')).toBeUndefined();
   });
 
-  it('warns about a typed amount only next to linked records and clears it', async () => {
-    const none = await open(4000);
+  it('says a typed amount is replaced once something is linked', async () => {
+    const { el, click } = await open(4000);
+    expect(el.querySelector('.replaced')).toBeNull();
+    await click('Link');
+    expect(el.querySelector('.replaced')!.textContent).toContain(`${fmt(4000)} typed by hand is not counted`);
+    expect(el.querySelector('.notice')).toBeNull();
+  });
+
+  it('warns about typed cash on a fed line only next to linked records and clears it', async () => {
+    const none = await open(4000, true);
     expect(none.el.querySelector('.notice')).toBeNull();
     await none.click('Link');
     expect(none.el.querySelector('.notice')!.textContent).toContain('probably counted twice');
     none.fixture.componentRef.setInput('typedCents', 1000);
     await none.settle();
-    expect(none.el.querySelector('.notice')!.textContent).toContain(`You also typed ${fmt(1000)} for this month, so it is counted on top.`);
+    expect(none.el.querySelector('.notice')!.textContent).toContain(`You also typed ${fmt(1000)} of cash for this month, so it is counted on top.`);
     await none.click('Clear typed amount');
     expect(api.setActual).toHaveBeenCalledWith('2026-12', 'cleaner', null);
     expect(none.changed).toHaveBeenCalledTimes(2);

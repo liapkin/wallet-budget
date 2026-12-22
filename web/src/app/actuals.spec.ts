@@ -37,13 +37,15 @@ describe('core actuals', () => {
     expect(rent!.querySelector('.big')!.textContent).toBe(fmt(50700));
     expect(rent!.textContent).not.toContain('from linked transactions');
     expect(cleaner!.querySelector('.big')!.textContent).toBe(fmt(6000));
-    expect(cleaner!.textContent).toContain(`${fmt(6000)} from linked transactions`);
+    expect(cleaner!.textContent).toContain('From linked transactions');
+    expect(cleaner!.querySelector('input')).toBeNull();
 
     const cells = [...el.querySelectorAll('tr.cur td')].slice(1);
     // the typed 7.00 stays in the input and is not in the sum
     expect(cells[0]!.querySelector('.wsum')!.textContent).toBe(fmt(50000));
     expect(cells[0]!.querySelector('input')!.value).toBe('7');
     expect(cells[1]!.querySelector('.wsum')!.textContent).toBe(fmt(6000));
+    expect(cells[1]!.querySelector('input')).toBeNull();
     expect(cells[2]!.querySelector('.wsum')).toBeNull();
   });
 

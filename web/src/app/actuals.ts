@@ -51,14 +51,18 @@ const latest = <T>(res: Resource<T | undefined>) =>
               @if (a.assumed) { <span class="muted sm">assumed</span> }
             </div>
             <div class="progress"><i [class.over]="over(a)" [style.width.%]="pct(a)"></i></div>
-            <label class="entry">
-              <span class="muted sm">{{ a.wallet ? '+ cash' : 'Actual' }}</span>
-              <span class="affix" [attr.data-pre]="currencySymbol()">
-                <input appMoney type="text" [placeholder]="a.wallet ? '0' : a.assumed ? eur(a.plan) : ''" [value]="eur(typed()[month()]?.[a.key])" (change)="save(month(), a.key, $event)" (keydown.enter)="blur($event)" />
-              </span>
-              @if (saved() === month() + a.key) { <span class="ok"><app-icon name="check" [size]="14" /> saved</span> }
-            </label>
-            @if (a.linked) { <span class="muted sm">{{ fmt(a.linked) }} from linked transactions</span> }
+            @if (a.linked && !a.wallet) {
+              <span class="muted sm">From linked transactions{{ typed()[month()]?.[a.key] ? ', instead of ' + fmt(typed()[month()]![a.key]!) + ' typed' : '' }}</span>
+            } @else {
+              <label class="entry">
+                <span class="muted sm">{{ a.wallet ? '+ cash' : 'Actual' }}</span>
+                <span class="affix" [attr.data-pre]="currencySymbol()">
+                  <input appMoney type="text" [placeholder]="a.wallet ? '0' : a.assumed ? eur(a.plan) : ''" [value]="eur(typed()[month()]?.[a.key])" (change)="save(month(), a.key, $event)" (keydown.enter)="blur($event)" />
+                </span>
+                @if (saved() === month() + a.key) { <span class="ok"><app-icon name="check" [size]="14" /> saved</span> }
+              </label>
+              @if (a.linked) { <span class="muted sm">{{ fmt(a.linked) }} from linked transactions</span> }
+            }
             <button type="button" class="tx" [attr.aria-label]="'Transactions for ' + a.label" (click)="openLine(a, $event)">Transactions</button>
           </div>
         } @empty {
@@ -92,7 +96,9 @@ const latest = <T>(res: Resource<T | undefined>) =>
                   <td class="num" [class.walletcell]="wallet(l.source)">
                     @if (cellSums()[m]?.[l.key]; as sum) { <span class="wsum">{{ fmt(sum) }}</span> }
                     @else if (wallet(l.source)) { <span class="wsum">{{ fmt(0) }}</span> }
-                    <input class="cell" [placeholder]="wallet(l.source) ? '+ cash' : ''" [value]="eur(typed()[m]?.[l.key])" (change)="save(m, l.key, $event)" (keydown.enter)="blur($event)" [attr.aria-label]="l.label + ' ' + m" />
+                    @if (wallet(l.source) || !cellSums()[m]?.[l.key]) {
+                      <input class="cell" [placeholder]="wallet(l.source) ? '+ cash' : ''" [value]="eur(typed()[m]?.[l.key])" (change)="save(m, l.key, $event)" (keydown.enter)="blur($event)" [attr.aria-label]="l.label + ' ' + m" />
+                    }
                     @if (saved() === m + l.key) { <app-icon name="check" [size]="12" /> }
                   </td>
                 }

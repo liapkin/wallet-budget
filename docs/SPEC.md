@@ -178,7 +178,7 @@ Fifteen years, yearly steps. Contribution in year n = annual investing × (1 + s
 
 A record can be linked to one core line (table `core_links`, one row per record). Only non-duplicate expenses that are not split withdrawals can be linked; key `null` unlinks. `PUT /api/records/:id/core` sets or clears the link; `GET /api/core-candidates?month=&key=` lists a month's records for a line as linked, suggested (same merchant as an earlier link to that line in the last 12 months, or a word of 4+ letters from its label), others, and fed (records in a group that feeds the line).
 
-- A linked record counts only in its line: its amount is added to the line's actual and taken out of its group for the fun, unplanned and feeding-line sums.
+- A linked record counts only in its line: its amount is taken out of its group for the fun, unplanned and feeding-line sums. On a hand-entered line the linked records replace the typed or assumed amount, which counts again when the last one is unlinked. On a line fed by groups they are added to the group spend and the typed cash.
 - Spend by group totals are unchanged.
 - When a record becomes a duplicate, its link moves to the record that stays (`dup_of`). Removing a record from Wallet removes its link.
 
