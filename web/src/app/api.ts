@@ -6,6 +6,8 @@ import type { Config, Currency, YearlyBill } from '../../../shared/src/types.ts'
 import type { CryptoSummary } from '../../../shared/src/crypto.ts';
 import type { RecurringItem } from '../../../shared/src/recurring.ts';
 import type { Forecast } from '../../../shared/src/forecast.ts';
+import type { CashCount } from '../../../shared/src/cash.ts';
+import type { PaydayPlan } from '../../../shared/src/payday.ts';
 import type { Notice } from '../../../shared/src/notices.ts';
 import type { Summary } from '../../../shared/src/summary.ts';
 import type { SyncJob } from '../../../shared/src/sync-job.ts';
@@ -36,6 +38,8 @@ export type Meta = {
   currency?: Currency; currencyLocked?: boolean;
 };
 export type CashSplit = Row & { paired: boolean; parts: { key: string; label: string; cents: number }[] };
+export type Village = { months: string[]; items: string[]; newest: string | null };
+export type Cash = { hasAccount: boolean; walletCents: number | null; count: CashCount | null; pocketCents: number | null; records: Row[] };
 export type CashSplits = { cashAccountId: string | null; emergency: string | null; items: CashSplit[] };
 export type MonthClose = { transfers: { key: string; label: string; from: string; to: string; cents: number; gap?: number }[]; done: string[] };
 export type Unclassified = Row & { suggestion: { group: string; confidence: number } | null };
@@ -82,6 +86,11 @@ export class Api {
   recurring = () => firstValueFrom(this.http.get<RecurringData>('/api/recurring'));
   forecast = () => firstValueFrom(this.http.get<{ account: string | null; forecast: Forecast | null }>('/api/forecast'));
   notices = () => firstValueFrom(this.http.get<Notice[]>('/api/notices'));
+  payday = () => firstValueFrom(this.http.get<{ account: string | null; plan: PaydayPlan | null }>('/api/payday'));
+  village = () => firstValueFrom(this.http.get<Village>('/api/village'));
+  villageSeen = () => this.write(this.http.post<void>('/api/village/seen', {}));
+  cash = () => firstValueFrom(this.http.get<Cash>('/api/cash'));
+  countCash = (cents: number) => this.write(this.http.put<Cash & { gapCents: number | null }>('/api/cash/count', { cents }));
   dismissNotice = (key: string) => this.write(this.http.post<void>('/api/notices/dismiss', { key }));
   suggest = (note: string) =>
     firstValueFrom(this.http.get<{ group: string | null; category: string | null }>('/api/suggest', { params: { note } }));
