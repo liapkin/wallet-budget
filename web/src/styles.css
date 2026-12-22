@@ -216,8 +216,9 @@ label.switch input:checked::after { transform: translateX(1rem); }
 /* Skeleton and empty */
 .skeleton { display: block; min-height: 1em; border-radius: var(--r); background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }
 @keyframes shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; } }
+/* `.motion` on <html> is the "Always animate" switch (ui/viewport.ts) */
+@media (prefers-reduced-motion: reduce) { :root:not(.motion), :root:not(.motion) *, :root:not(.motion) *::before, :root:not(.motion) *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { :root:not(.motion)::view-transition-group(*), :root:not(.motion)::view-transition-old(*), :root:not(.motion)::view-transition-new(*) { animation: none; } }
 .empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-6) var(--sp-4); text-align: center; color: var(--muted); }
 .empty strong { color: var(--text); font-size: var(--fs-lg); }
 

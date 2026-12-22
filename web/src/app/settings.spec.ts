@@ -1,3 +1,4 @@
+import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
@@ -12,6 +13,8 @@ import { hidden, togglePrivacy } from './ui/privacy';
 import { Refresh } from './ui/refresh';
 import { setTheme, theme } from './ui/theme';
 import { Toast } from './ui/toast';
+import { PipLive } from './ui/pip';
+import { alwaysAnimate, deviceReducedMotion, reducedMotion, setAlwaysAnimate } from './ui/viewport';
 
 describe('Settings', () => {
   let stored: Config;
@@ -165,7 +168,7 @@ describe('Settings', () => {
     expect(fixture.nativeElement.querySelector('#theme').value).toBe('light');
     expect(checkbox.checked).toBe(false);
     shell.detectChanges();
-    shell.nativeElement.querySelector('.topbar .eye').click();
+    shell.nativeElement.querySelector('.brand .eye').click(); // theme: in the menu, not the top bar
     shell.nativeElement.querySelector('.topbar .eye[aria-pressed]').click();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('#theme').value).toBe('dark');
@@ -237,5 +240,37 @@ describe('Settings', () => {
     const { fixture } = await mount();
     expect(weeklyBox(fixture.nativeElement).disabled).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('Available in the hosted app only.');
+  });
+
+  it('keeps animating on a device with animations turned off only while Always animate is on', async () => {
+    const device = (on: boolean) => (deviceReducedMotion as WritableSignal<boolean>).set(on);
+    const html = document.documentElement;
+    try {
+      const el: HTMLElement = (await mount()).fixture.nativeElement;
+      const box = [...el.querySelectorAll('label.switch')].find((l) => l.textContent!.includes('Always animate'))!.querySelector('input')!;
+      expect(el.textContent).toContain('Keeps rain, clouds and Pip moving when this device has animations turned off.');
+      device(true);
+      expect(box.checked).toBe(false);
+      expect(reducedMotion()).toBe(true);
+      expect(html.classList).not.toContain('motion');
+      box.click();
+      expect(alwaysAnimate()).toBe(true);
+      expect(reducedMotion()).toBe(false);
+      expect(html.classList).toContain('motion');
+      expect(localStorage.getItem('motion')).toBe('1');
+      box.click();
+      expect(reducedMotion()).toBe(true);
+      expect(html.classList).not.toContain('motion');
+      expect(localStorage.getItem('motion')).toBe('0');
+    } finally {
+      setAlwaysAnimate(false);
+      device(false);
+    }
+  });
+
+  it('limits component reduced-motion rules to pages without the motion class', () => {
+    TestBed.createComponent(PipLive).detectChanges();
+    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
+    expect(css).toMatch(/html:not\(\.motion\)\s+\[_nghost-[\w-]+\]\s+\.zed\[_ngcontent-[\w-]+\]/);
   });
 });

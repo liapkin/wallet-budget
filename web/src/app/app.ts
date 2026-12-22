@@ -17,6 +17,17 @@ import { Access } from './access';
 import { NAV } from './nav';
 import { narrow } from './ui/viewport';
 
+const TAB_BAR = new Set(['month', 'records', 'inbox']);
+/** How often each menu screen was opened on this device. */
+const readVisits = (): Record<string, number> => {
+  try {
+    const v = JSON.parse(localStorage.getItem('nav-counts') ?? '{}');
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
+};
+
 @Component({
   imports: [RouterOutlet, RouterLink, RouterLinkActive, NgTemplateOutlet, Brand, Icon, Palette, Pip, Toasts],
   selector: 'app-root',
@@ -36,6 +47,16 @@ export class App {
     loader: async () => (await Promise.all([this.count('/api/possible-duplicates'), this.count('/api/unclassified'), this.count('/api/cash-topups'), this.count('/api/cash-splits')])).reduce((n, c) => n + c, 0),
   });
   protected narrow = narrow;
+  private visits = signal(readVisits());
+  private lastPath = '';
+  protected mostUsed = computed(() => {
+    const visits = this.visits();
+    const count = (path: string) => Number(visits[path]) || 0;
+    return NAV.flatMap((g) => g.items)
+      .filter((i) => !TAB_BAR.has(i.path) && count(i.path) > 0)
+      .sort((a, b) => count(b.path) - count(a.path))
+      .slice(0, 4);
+  });
   protected menuOpen = signal(false);
   /** Top bar title on the narrow shell; empty (brand shown) for pages outside the menu. */
   protected title = signal('');
@@ -67,7 +88,12 @@ export class App {
     const labels = new Map(NAV.flatMap((g) => g.items.map((i) => [i.path, i.label] as const)));
     router.events.subscribe((e) => {
       this.closeMenu();
-      if (e instanceof NavigationEnd) this.title.set(labels.get(e.urlAfterRedirects.split(/[/?#]/)[1]) ?? '');
+      if (!(e instanceof NavigationEnd)) return;
+      const path = e.urlAfterRedirects.split(/[/?#]/)[1];
+      this.title.set(labels.get(path) ?? '');
+      // a query change on the same screen is not another visit
+      if (labels.has(path) && path !== this.lastPath) this.countVisit(path);
+      this.lastPath = path;
     });
     effect(() => {
       document.documentElement.classList.toggle('has-tabbar', this.narrow());
@@ -92,6 +118,11 @@ export class App {
         this.ready.set(true);
       }
     });
+  }
+
+  private countVisit(path: string) {
+    this.visits.update((v) => ({ ...v, [path]: (Number(v[path]) || 0) + 1 }));
+    try { localStorage.setItem('nav-counts', JSON.stringify(this.visits())); } catch { /* storage unavailable: counts last for this session */ }
   }
 
   protected openMenu() {

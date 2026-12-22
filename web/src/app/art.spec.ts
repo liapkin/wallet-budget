@@ -7,7 +7,7 @@ import { config, mount } from './testing/fixtures';
 import { HabitsComponent } from './habits';
 import { jarLevel } from './ui/jar';
 import { plantStage } from './ui/plant';
-import { reducedMotion } from './ui/viewport';
+import { deviceReducedMotion } from './ui/viewport';
 
 Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration: async () => undefined }, configurable: true });
 
@@ -28,7 +28,7 @@ describe('habits burst', () => {
   let burst: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
     // spec files share one environment, and some fake matchMedia before viewport.ts loads
-    (reducedMotion as WritableSignal<boolean>).set(false);
+    (deviceReducedMotion as WritableSignal<boolean>).set(false);
     Element.prototype.animate = () => ({ finished: Promise.resolve() }) as unknown as Animation;
     burst = vi.spyOn(document.body, 'append');
   });

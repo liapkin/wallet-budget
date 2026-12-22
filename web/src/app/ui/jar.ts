@@ -23,8 +23,7 @@ export const jarLevel = (pct: number) => (pct <= 0 ? 0 : pct >= 100 ? MAX : Math
     :host { display: block; flex: none; position: relative; width: calc(20 * var(--px)); height: calc(26 * var(--px)); }
     app-px { position: absolute; top: 0; left: 0; }
     .coin { left: calc(var(--x) * var(--px)); top: calc(var(--y) * var(--px)); animation: drop 0.4s steps(6) backwards; animation-delay: calc(var(--i) * 90ms); }
-    @keyframes drop { from { transform: translateY(calc((-4 - var(--y)) * var(--px))); opacity: 0; } 30% { opacity: 1; } }
-    @media (prefers-reduced-motion: reduce) { .coin { animation: none; } }`,
+    @keyframes drop { from { transform: translateY(calc((-4 - var(--y)) * var(--px))); opacity: 0; } 30% { opacity: 1; } }`,
 })
 export class Jar {
   pct = input.required<number>();

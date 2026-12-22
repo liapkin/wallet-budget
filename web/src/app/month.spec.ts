@@ -2,7 +2,7 @@ import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { athensDay } from '../../../shared/src/month.ts';
-import { Month } from './month';
+import { Month, monthTab } from './month';
 import { config, mount, month, row, summary } from './testing/fixtures';
 import { hidden } from './ui/privacy';
 import { phone } from './ui/viewport';
@@ -25,6 +25,7 @@ describe('month', () => {
   afterEach(() => {
     hidden.set(false);
     setPhone(false);
+    monthTab.set('spending');
   });
 
   const long = () => {
@@ -37,7 +38,7 @@ describe('month', () => {
       '/api/recurring': { items: [item('A', 1), item('B', 2), item('C', 3), item('D', 4), item('E', 5)], totalCents: 0 },
     };
   };
-  const counts = (el: HTMLElement) => [el.querySelectorAll('.cols a.row[href^="/analysis/"]').length, el.querySelectorAll('.core .row').length, el.querySelectorAll('.due li').length];
+  const counts = (el: HTMLElement) => [el.querySelectorAll('a.row[href^="/analysis/"]').length, el.querySelectorAll('.core .row').length, el.querySelectorAll('.due li').length];
 
   it('shows the whole group, core and due lists on the desktop without a button', async () => {
     const el = await show(long());
@@ -45,16 +46,97 @@ describe('month', () => {
     expect(el.querySelector('.more')).toBeNull();
   });
 
+  const tab = (el: HTMLElement, name: string) => {
+    [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent!.trim() === name)!.click();
+    TestBed.tick();
+  };
+  const titles = (el: HTMLElement) => [...el.querySelectorAll('h2, .kpi .label')].map((x) => x.textContent!.trim()).filter((t) => t !== 'Pip noticed');
+  const expand = (el: HTMLElement) => {
+    const b = el.querySelector<HTMLButtonElement>('[role="tabpanel"] .more')!;
+    expect(b.getAttribute('aria-expanded')).toBe('false');
+    b.click();
+    TestBed.tick();
+    expect(b.getAttribute('aria-expanded')).toBe('true');
+  };
+
   it('shortens the lists on a phone until Show all is pressed', async () => {
     setPhone(true);
     const el = await show(long());
-    expect(counts(el)).toEqual([6, 5, 3]);
-    const buttons = [...el.querySelectorAll<HTMLButtonElement>('.more')];
-    expect(buttons.map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
-    buttons.forEach((b) => b.click());
+    expect(counts(el)).toEqual([6, 0, 3]);
+    expand(el);
+    expect(counts(el)).toEqual([8, 0, 3]);
+    tab(el, 'Plan');
+    expect(counts(el)).toEqual([0, 5, 3]);
+    expand(el);
+    expect(counts(el)).toEqual([0, 7, 3]);
+  });
+
+  const full = () => ({
+    ...long(),
+    '/api/forecast': { account: 'Main', forecast },
+    '/api/records': [row(1, { grp: 'Takeout', account: 'Main' })],
+  });
+
+  it('keeps the phone head short and shows only the chosen tab', async () => {
+    setPhone(true);
+    const el = await show(full());
+    const head = ['Spend this month', 'Fun left', 'Safe to spend', 'Coming up'];
+    expect(titles(el)).toEqual([...head, expect.any(String), 'Spend by group', 'Discretionary spend vs pace', 'Spend by account', 'Latest records']);
+    expect(el.querySelector('.due .safe')).toBeNull();
+    const safe = el.querySelector('a.kpi')!;
+    expect(safe.getAttribute('href')).toBe('/forecast');
+    expect(safe.textContent).toContain('€42.00');
+    expect(safe.textContent).toContain('until payday, Mon 28 Dec');
+    tab(el, 'Plan');
+    expect(titles(el)).toEqual([...head, 'Core lines', 'Takeout', 'Investing remainder so far']);
+    tab(el, 'Money');
+    expect(titles(el)).toEqual([...head, 'Money & goals']);
+  });
+
+  it('moves between tabs with the arrow keys and remembers the tab', async () => {
+    setPhone(true);
+    const el = await show(full());
+    document.body.append(el);
+    const tabs = () => [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const selected = () => tabs().map((t) => t.getAttribute('aria-selected'));
+    const press = (key: string) => {
+      el.querySelector('[role="tablist"]')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      TestBed.tick();
+    };
+    expect(selected()).toEqual(['true', 'false', 'false']);
+    press('ArrowLeft');
+    expect(selected()).toEqual(['false', 'false', 'true']);
+    expect(document.activeElement).toBe(tabs()[2]);
+    press('ArrowRight');
+    press('ArrowRight');
+    expect(selected()).toEqual(['false', 'true', 'false']);
+    expect(tabs().map((t) => t.tabIndex)).toEqual([-1, 0, -1]);
+    el.remove();
+    TestBed.resetTestingModule();
+    const again = await show(full());
+    expect(again.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim()).toBe('Plan');
+  });
+
+  it('keeps every card and no tabs on the desktop', async () => {
+    const el = await show(full());
+    expect(el.querySelector('[role="tablist"]')).toBeNull();
+    expect(el.querySelector('a.kpi')).toBeNull();
+    expect(titles(el)).toEqual(['Spend this month', 'Fun left', 'Takeout', 'Investing remainder so far', 'Discretionary spend vs pace', expect.any(String), 'Coming up', 'Money & goals', 'Spend by group', 'Core lines', 'Spend by account', 'Latest records']);
+  });
+
+  it("offers last month's recap from the current month when it has spend", async () => {
+    const [y, m] = month.split('-').map(Number);
+    const last = new Date(Date.UTC(y!, m! - 2, 1)).toISOString().slice(0, 7);
+    const link = (el: HTMLElement) => [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === "Play last month's recap");
+    expect(link(await show())).toBeUndefined();
+    TestBed.resetTestingModule();
+    const el = await show({ '/api/summary': { spend: { [last]: { Kiosk: { cents: 100, count: 1 } } }, income: {} } });
+    const before = el.querySelector('.page-head')!.textContent;
+    link(el)!.click();
     TestBed.tick();
-    expect(counts(el)).toEqual([8, 7, 3]);
-    expect(buttons.map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'true']);
+    expect(el.querySelector('app-month-story')).toBeTruthy();
+    expect(before).toContain("Play last month's recap");
+    expect(el.querySelector('.kpi .label')!.textContent).toBe('Spend this month');
   });
 
   it('shows the scene, the calendar and what is due next', async () => {

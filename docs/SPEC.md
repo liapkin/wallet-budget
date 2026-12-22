@@ -289,7 +289,9 @@ Other additions:
 - Goals: each goal is a coin jar filled to its percentage; one coin once started, the sixth only when the goal is met.
 - Habits: each habit is a plant whose stage follows its streak: 0 at streak 0, 1 at 1, 2 at 3, 3 at 7, 4 at 21. A streak counts back over up to 365 days of log.
 - Net worth: a coin stack per positive column; with amounts hidden, four coins.
-- Motion: every animation, charts included, stops under `prefers-reduced-motion`.
+- Motion: every animation, charts included, stops under `prefers-reduced-motion`, unless "Always animate" in Settings (per device, off by default) is on.
+- Phone menu: icon tiles, with the four screens opened most on this device first.
+- Phone Month: scene, the most urgent notice, spend, fun left, safe to spend and the next three payments, then the tabs Spending, Plan and Money. The current month offers last month's recap.
 
 ### Mood
 

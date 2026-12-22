@@ -156,12 +156,12 @@ const CLOUDS: [number, number, boolean][] = [
     @keyframes fall { to { transform: translate(36px, 190px); } }
     @keyframes rain { to { transform: translate(-24px, 200px); } }
     @keyframes flash { 0%, 6%, 100% { opacity: 0; } 2% { opacity: .2; } }
+    /* styles.css stops the animations; this places the still frame */
     @media (prefers-reduced-motion: reduce) {
-      .star, .clouds app-px, .fall, .drop, .flash { animation: none; }
-      .fall, .flash { display: none; }
-      .drop { top: 40%; }
-      .drop:nth-of-type(3n) { top: 16%; }
-      .drop:nth-of-type(3n + 1) { top: 62%; }
+      :host-context(html:not(.motion)) .fall, :host-context(html:not(.motion)) .flash { display: none; }
+      :host-context(html:not(.motion)) .drop { top: 40%; }
+      :host-context(html:not(.motion)) .drop:nth-of-type(3n) { top: 16%; }
+      :host-context(html:not(.motion)) .drop:nth-of-type(3n + 1) { top: 62%; }
     }
   `,
 })

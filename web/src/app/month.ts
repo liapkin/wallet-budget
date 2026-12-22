@@ -30,6 +30,10 @@ const athensHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Athens',
 const dueDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0);
 
+const TABS = [{ id: 'spending', label: 'Spending' }, { id: 'plan', label: 'Plan' }, { id: 'money', label: 'Money' }] as const;
+/** The chosen phone tab, kept while the app is open. */
+export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
+
 @Component({
   selector: 'app-month',
   imports: [Icon, MonthPicker, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, World, MonthStory, Notices],
@@ -56,6 +60,9 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
     .latest .chip { font-size: var(--fs-sm); }
     .latest .amt { display: flex; flex-direction: column; align-items: flex-end; }
     .safe { display: block; margin-bottom: var(--sp-2); font-weight: 700; }
+    a.kpi { color: inherit; text-decoration: none; }
+    .tabs { display: flex; width: 100%; margin-bottom: var(--sp-3); }
+    .tabs button { flex: 1; min-height: 44px; }
     .sk-kpi { height: 6.5rem; border-radius: var(--r-lg); }
     .sk-card { height: 16rem; border-radius: var(--r-lg); margin-bottom: var(--sp-4); }
     .sk-world { height: 190px; margin-bottom: var(--sp-4); }
@@ -112,6 +119,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
         <button type="button" class="primary add" aria-label="Add expense" (click)="addExpense()"><app-icon name="plus" [size]="16" />&ngsp;<span>Add expense</span></button>
         <app-month-picker [(month)]="month" />
         @if (hasRecap()) { <button type="button" (click)="playRecap($event)">Play recap</button> }
+        @if (lastRecap(); as last) { <button type="button" class="link" (click)="playRecap($event, last)">Play last month's recap</button> }
         @if (updated()) { <span [class.muted]="!stale()" [class.err]="stale()">{{ stale() ? 'Sync stale, ' + updated().toLowerCase() : updated() }}</span> }
       </div>
     </div>
@@ -126,10 +134,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
       }
     </ng-template>
     @if (v(); as v) {
-      <app-world data-slide [state]="scene()!" [message]="words().message" [sub]="words().sub" />
-      @if (current()) { <app-notices data-slide /> }
-
-      <div class="hero kpis" data-slide>
+      <ng-template #spendKpi>
         <div class="kpi big">
           <span class="label">{{ current() ? 'Spend this month' : 'Spent in ' + label() }}</span>
           <span class="value"><app-roll [cents]="v.spend" /></span>
@@ -139,6 +144,8 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
           @if (v.verdict.total > v.spend) { <span class="sub">{{ fmt(v.verdict.total - v.spend) }} core costs still to come</span> }
           @if (current()) { <span class="sub">{{ daysLeft() }} days left</span> }
         </div>
+      </ng-template>
+      <ng-template #funKpi>
         <div class="kpi" [class.bad]="v.funLeft < 0" [class.good]="v.funLeft >= 0">
           <span class="label">Fun left</span>
           <span class="value"><app-roll [cents]="v.funLeft" /></span>
@@ -149,6 +156,8 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
           </span>
           @if (v.funProjected !== null) { <span class="sub" [class.over]="v.funProjected > v.alloc.fun">on track for {{ fmt(v.funProjected) }}</span> }
         </div>
+      </ng-template>
+      <ng-template #takeoutKpi>
         <div class="kpi" [class.bad]="v.takeoutOver">
           <span class="label">Takeout</span>
           @if (v.caps) {
@@ -162,15 +171,16 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
             <span class="sub">{{ v.takeout.count }} orders</span>
           }
         </div>
+      </ng-template>
+      <ng-template #investKpi>
         <div class="kpi" [class.good]="v.st.investingSoFar >= 0" [class.bad]="v.st.investingSoFar < 0">
           <span class="label">Investing remainder{{ current() ? ' so far' : '' }}</span>
           <span class="value"><app-roll [cents]="v.st.investingSoFar" /></span>
           <div class="progress" [class.over]="v.st.investingSoFar < 0"><i [class.over]="v.st.investingSoFar < 0" [style.width.%]="v.invPct"></i></div>
           <span class="sub">plan {{ fmt(v.alloc.investing) }}</span>
         </div>
-      </div>
-
-      <div class="pair" data-slide>
+      </ng-template>
+      <ng-template #paceCard>
       <section class="card">
         <div class="card-head">
           <h2>Discretionary spend vs pace</h2>
@@ -187,16 +197,17 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
           <div class="skeleton" [style.height.px]="phone() ? 200 : 280"></div>
         }
       </section>
-
+      </ng-template>
+      <ng-template #calendarCard>
       @if (records.hasValue()) {
         <app-spend-calendar [month]="month()" [perDay]="perDay()" [rows]="calendarRows()" [day]="day()" [current]="current()" />
       }
-      </div>
-
-      @if (due().length || safe()) {
+      </ng-template>
+      <ng-template #dueCard>
+      @if (due().length || (!phone() && safe())) {
         <section class="card due" data-slide>
           <div class="card-head"><h2>Coming up</h2><a routerLink="/recurring">All recurring →</a></div>
-          @if (safe(); as s) {
+          @if (!phone() && safe(); as s) {
             <a class="safe" routerLink="/forecast" [class.err]="s.belowZeroDay">{{ s.until ? 'Safe to spend until payday, ' + s.until : 'Safe to spend for the next 90 days' }}: {{ fmt(s.cents) }}</a>
           }
           <ul class="latest">
@@ -212,7 +223,8 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
           </ul>
         </section>
       }
-
+      </ng-template>
+      <ng-template #moneyCard>
       <section class="card" data-slide>
         <div class="card-head">
           <h2>Money &amp; goals</h2>
@@ -245,8 +257,8 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
           }
         </div>
       </section>
-
-      <div class="cols" data-slide>
+      </ng-template>
+      <ng-template #groupsCard>
         <section class="card">
           <div class="card-head"><h2>Spend by group</h2></div>
           @if (!v.caps) {
@@ -274,7 +286,8 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
             <button type="button" class="more" [attr.aria-expanded]="allGroups()" (click)="allGroups.set(!allGroups())">{{ allGroups() ? 'Show fewer' : 'Show all' }}</button>
           }
         </section>
-
+      </ng-template>
+      <ng-template #coreCard>
         <section class="card core">
           <div class="card-head"><h2>Core lines</h2></div>
           <div class="rows">
@@ -293,7 +306,8 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
             <button type="button" class="more" [attr.aria-expanded]="allCore()" (click)="allCore.set(!allCore())">{{ allCore() ? 'Show fewer' : 'Show all' }}</button>
           }
         </section>
-
+      </ng-template>
+      <ng-template #accountsCard>
         @if (byAccount().length) {
           <section class="card">
             <div class="card-head"><h2>Spend by account</h2></div>
@@ -308,8 +322,8 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
             </div>
           </section>
         }
-      </div>
-
+      </ng-template>
+      <ng-template #latestCard>
       <section class="card" data-slide>
         <div class="card-head">
           <h2>Latest records</h2>
@@ -333,6 +347,78 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
           }
         </ul>
       </section>
+      </ng-template>
+
+      <app-world data-slide [state]="scene()!" [message]="words().message" [sub]="words().sub" />
+      @if (current()) { <app-notices data-slide [brief]="phone()" /> }
+
+      @if (phone()) {
+        <div class="hero kpis" data-slide>
+          <ng-container [ngTemplateOutlet]="spendKpi" />
+          <ng-container [ngTemplateOutlet]="funKpi" />
+          @if (safe(); as s) {
+            <a class="kpi" routerLink="/forecast" [class.bad]="s.belowZeroDay">
+              <span class="label">Safe to spend</span>
+              <span class="value"><app-roll [cents]="s.cents" /></span>
+              <span class="sub">{{ s.until ? 'until payday, ' + s.until : 'for the next 90 days' }}</span>
+            </a>
+          }
+        </div>
+        <ng-container [ngTemplateOutlet]="dueCard" />
+        <div class="seg tabs" role="tablist" aria-label="Month details" (keydown)="onTabKey($event)">
+          @for (t of tabs; track t.id) {
+            <button type="button" role="tab" [id]="'tab-' + t.id" aria-controls="month-panel" [attr.aria-selected]="tab() === t.id" [class.on]="tab() === t.id" [tabindex]="tab() === t.id ? 0 : -1" (click)="tab.set(t.id)">{{ t.label }}</button>
+          }
+        </div>
+        <div id="month-panel" role="tabpanel" [attr.aria-labelledby]="'tab-' + tab()">
+          @switch (tab()) {
+            @case ('spending') {
+              <div data-slide>
+                <ng-container [ngTemplateOutlet]="calendarCard" />
+                <ng-container [ngTemplateOutlet]="groupsCard" />
+                <ng-container [ngTemplateOutlet]="paceCard" />
+                <ng-container [ngTemplateOutlet]="accountsCard" />
+              </div>
+              <ng-container [ngTemplateOutlet]="latestCard" />
+            }
+            @case ('plan') {
+              <div data-slide>
+                <ng-container [ngTemplateOutlet]="coreCard" />
+                <div class="hero kpis">
+                  <ng-container [ngTemplateOutlet]="takeoutKpi" />
+                  <ng-container [ngTemplateOutlet]="investKpi" />
+                </div>
+              </div>
+            }
+            @case ('money') {
+              <ng-container [ngTemplateOutlet]="moneyCard" />
+            }
+          }
+        </div>
+      } @else {
+        <div class="hero kpis" data-slide>
+          <ng-container [ngTemplateOutlet]="spendKpi" />
+          <ng-container [ngTemplateOutlet]="funKpi" />
+          <ng-container [ngTemplateOutlet]="takeoutKpi" />
+          <ng-container [ngTemplateOutlet]="investKpi" />
+        </div>
+
+        <div class="pair" data-slide>
+          <ng-container [ngTemplateOutlet]="paceCard" />
+          <ng-container [ngTemplateOutlet]="calendarCard" />
+        </div>
+
+        <ng-container [ngTemplateOutlet]="dueCard" />
+        <ng-container [ngTemplateOutlet]="moneyCard" />
+
+        <div class="cols" data-slide>
+          <ng-container [ngTemplateOutlet]="groupsCard" />
+          <ng-container [ngTemplateOutlet]="coreCard" />
+          <ng-container [ngTemplateOutlet]="accountsCard" />
+        </div>
+
+        <ng-container [ngTemplateOutlet]="latestCard" />
+      }
     } @else if (!error()) {
       <div class="skeleton sk-world"></div>
       <div class="hero kpis">
@@ -352,6 +438,8 @@ export class Month {
   protected fmt = fmt;
   protected pct = pct;
   protected phone = phone;
+  protected tabs = TABS;
+  protected tab = monthTab;
   protected allGroups = signal(false);
   protected allCore = signal(false);
   protected dayLabel = dayLabel;
@@ -409,6 +497,11 @@ export class Month {
   /** The open recap; focus returns to the button that opened it. */
   protected recap = signal<{ month: string; opener: HTMLElement | null } | null>(null);
   protected hasRecap = computed(() => this.month() < this.elapsed().cur && !!this.summary.value()?.spend[this.month()]);
+  /** Last month's recap, offered while looking at the current month. */
+  protected lastRecap = computed(() => {
+    const last = addMonths(this.month(), -1);
+    return this.current() && this.summary.value()?.spend[last] ? last : null;
+  });
   protected error = computed(() => !!(this.cfg.error() || this.summary.error()));
 
   constructor() {
@@ -433,8 +526,17 @@ export class Month {
     this.router.navigate([], { queryParams: { recap: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  protected playRecap(e: Event) {
-    this.recap.set({ month: this.month(), opener: e.currentTarget as HTMLElement });
+  protected playRecap(e: Event, month = this.month()) {
+    this.recap.set({ month, opener: e.currentTarget as HTMLElement });
+  }
+
+  protected onTabKey(e: KeyboardEvent) {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const i = (TABS.findIndex((t) => t.id === this.tab()) + step + TABS.length) % TABS.length;
+    this.tab.set(TABS[i]!.id);
+    ((e.currentTarget as HTMLElement).children[i] as HTMLElement).focus();
   }
 
   protected stopRecap() {

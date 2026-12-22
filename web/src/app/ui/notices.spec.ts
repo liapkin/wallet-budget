@@ -17,10 +17,11 @@ const settle = async () => {
   }
 };
 
-async function render(list: Notice[] | Error, dismissNotice = vi.fn(async (_key: string) => {})) {
+async function render(list: Notice[] | Error, dismissNotice = vi.fn(async (_key: string) => {}), brief = false) {
   const notices = () => (list instanceof Error ? Promise.reject(list) : Promise.resolve(list));
   TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }]), { provide: Api, useValue: { notices, dismissNotice } }] });
   const fixture = TestBed.createComponent(Notices);
+  fixture.componentRef.setInput('brief', brief);
   const el = fixture.nativeElement as HTMLElement;
   document.body.append(el);
   await settle();
@@ -38,6 +39,7 @@ describe('notices', () => {
   it.each([
     [n('short', { day: '2027-01-14' }), 'Money may run out on Thu 14 Jan, before payday.'],
     [n('twice', { day: '2026-12-19' }), 'Charged twice? Gym, €30.00, Sat 19 Dec.'],
+    [n('limit', { label: 'Sport' }), 'Sport is at €30.00 of its €25.00 limit.'],
     [n('missing'), 'Gym has not been paid yet. It was due Sat 12 Dec.'],
     [n('rise'), 'Gym went up from €25.00 to €30.00.'],
     [n('large'), 'Gym was €30.00. Sport payments are usually about €25.00.'],
@@ -47,6 +49,23 @@ describe('notices', () => {
     [n('recap', { month: '2026-11' }), 'Your November recap is ready.'],
   ])('words %o', (notice, text) => {
     expect(sentence(notice)).toBe(text);
+  });
+
+  it('shows only the most urgent notice when brief, with the rest behind Show all', async () => {
+    const { el } = await render([n('short'), n('twice'), n('rise')], undefined, true);
+    expect(el.querySelectorAll('li').length).toBe(1);
+    expect(el.textContent).toContain('Money may run out');
+    const more = el.querySelector<HTMLButtonElement>('button.more')!;
+    expect([more.textContent!.trim(), more.getAttribute('aria-expanded')]).toEqual(['Show all', 'false']);
+    more.click();
+    TestBed.tick();
+    expect(el.querySelectorAll('li').length).toBe(3);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('has no Show all for a single notice', async () => {
+    const { el } = await render([n('short')], undefined, true);
+    expect(el.querySelector('button.more')).toBeNull();
   });
 
   it('links each row to where it can be checked', async () => {

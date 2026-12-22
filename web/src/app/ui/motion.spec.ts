@@ -4,9 +4,9 @@ import { fmt } from '../format';
 import { burst } from './burst';
 import { hidden } from './privacy';
 import { Roll } from './roll';
-import { reducedMotion } from './viewport';
+import { deviceReducedMotion } from './viewport';
 
-const reduce = (on: boolean) => (reducedMotion as WritableSignal<boolean>).set(on);
+const reduce = (on: boolean) => (deviceReducedMotion as WritableSignal<boolean>).set(on);
 
 const mount = (cents: number) => {
   const f = TestBed.createComponent(Roll);

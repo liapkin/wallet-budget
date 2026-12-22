@@ -1,6 +1,7 @@
 import { Component, ElementRef, computed, input, viewChild } from '@angular/core';
 import { Px } from './pixels';
 import * as S from './sprites';
+import { reducedMotion } from './viewport';
 
 const SCENES = {
   'all-clear': S.PIP_ALL_CLEAR,
@@ -67,9 +68,9 @@ const FACES: Record<PipMood, { eyes: string; mouth: string; blinks: boolean }> =
     @keyframes eyes-shut { 0% { opacity: 0; } 95% { opacity: 1; } }
     @keyframes drip { 60% { opacity: 1; } 100% { transform: translateY(calc(4 * var(--px))); opacity: 0; } }
     @keyframes float { 0% { opacity: 1; } 100% { transform: translate(calc(3 * var(--px)), calc(-6 * var(--px))); opacity: 0; } }
+    /* styles.css stops the animations; this places the still frame */
     @media (prefers-reduced-motion: reduce) {
-      .head, .open, .blink, .tear, .zed { animation: none !important; }
-      .zed { opacity: 1; transform: translate(calc(var(--i) * 2 * var(--px)), calc(var(--i) * -5 * var(--px))); }
+      :host-context(html:not(.motion)) .zed { opacity: 1; transform: translate(calc(var(--i) * 2 * var(--px)), calc(var(--i) * -5 * var(--px))); }
     }`,
 })
 export class PipLive {
@@ -85,7 +86,7 @@ export class PipLive {
 
   /** One-off jump. */
   hop(): void {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (reducedMotion()) return;
     const up = (n: number) => ({ transform: `translateY(${-n * this.scale()}px)` });
     this.stage().nativeElement.animate?.([up(0), up(4), up(5), up(4), up(0), up(1), up(0)], { duration: 500, easing: 'ease-out' });
   }

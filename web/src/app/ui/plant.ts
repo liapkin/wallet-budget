@@ -17,8 +17,7 @@ export const plantStage = (streak: number) => (streak >= 21 ? 4 : streak >= 7 ? 
     .top { position: absolute; inset: 0; clip-path: inset(0 0 20% 0); }
     .sway { animation: sway 3.6s steps(1) infinite; }
     :host:has(.sway) app-px:first-child { clip-path: inset(80% 0 0 0); }
-    @keyframes sway { 50% { transform: translateX(var(--px)); } }
-    @media (prefers-reduced-motion: reduce) { .sway { animation: none; } }`,
+    @keyframes sway { 50% { transform: translateX(var(--px)); } }`,
 })
 export class Plant {
   streak = input.required<number>();

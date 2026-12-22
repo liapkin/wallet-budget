@@ -7,6 +7,7 @@ import { hidden, togglePrivacy } from './ui/privacy';
 import { Refresh } from './ui/refresh';
 import { setTheme, theme } from './ui/theme';
 import { Toast } from './ui/toast';
+import { alwaysAnimate, setAlwaysAnimate } from './ui/viewport';
 
 @Component({
   selector: 'app-settings',
@@ -47,6 +48,8 @@ import { Toast } from './ui/toast';
       <p class="muted">Applies immediately on this browser.<span class="shortcut"> Shift+T also switches theme.</span></p>
       <label class="switch"><input type="checkbox" [checked]="hidden()" (change)="togglePrivacy()" /> Hide amounts</label>
       <p class="muted">Applies immediately on this browser.<span class="shortcut"> Shift+H also toggles hidden amounts.</span></p>
+      <label class="switch"><input type="checkbox" [checked]="alwaysAnimate()" (change)="setAlwaysAnimate($any($event.target).checked)" /> Always animate</label>
+      <p class="muted">Keeps rain, clouds and Pip moving when this device has animations turned off.</p>
     </section>
     <section class="card">
       <h2>Notifications</h2>
@@ -65,6 +68,8 @@ export class Settings {
   protected theme = theme;
   protected hidden = hidden;
   protected togglePrivacy = togglePrivacy;
+  protected alwaysAnimate = alwaysAnimate;
+  protected setAlwaysAnimate = setAlwaysAnimate;
   protected selected = signal<Currency>(currency());
   protected loading = signal(true);
   protected saving = signal(false);

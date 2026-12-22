@@ -10,7 +10,6 @@
   @if (refresh.demo() === true) { <span class="chip accent-soft">Demo</span> }
   <span class="grow"></span>
   @if (narrow()) { <ng-container [ngTemplateOutlet]="balChip" /> }
-  <button class="icon ghost eye" type="button" (click)="cycleTheme()" [title]="themeLabel(theme())" [attr.aria-label]="themeLabel(theme())"><app-icon [name]="themeIcon[theme()]" [size]="20" /></button>
   <button class="icon ghost eye" type="button" [class.on]="hidden()" [attr.aria-pressed]="hidden()" (click)="togglePrivacy()" [title]="hidden() ? 'Show amounts (Shift+H)' : 'Hide amounts (Shift+H)'" [attr.aria-label]="hidden() ? 'Show amounts (Shift+H)' : 'Hide amounts (Shift+H)'"><app-icon [name]="hidden() ? 'eyeOff' : 'eye'" [size]="20" /></button>
 </header>
 <ng-template #balChip>
@@ -23,6 +22,9 @@
     </div>
   }
 </ng-template>
+<ng-template #navLink let-i>
+  <a [routerLink]="'/' + i.path" routerLinkActive="active" ariaCurrentWhenActive="page"><app-icon [name]="i.icon" /> {{ i.label }}@if (i.badge && inbox.value()) { <span class="badge">{{ inbox.value() }}</span> }</a>
+</ng-template>
 <ng-template #navContent>
   <div class="brand"><app-brand class="grow" />
     <button class="icon ghost eye" type="button" (click)="cycleTheme()" [title]="themeLabel(theme())" [attr.aria-label]="themeLabel(theme())"><app-icon [name]="themeIcon[theme()]" [size]="18" /></button>
@@ -32,11 +34,15 @@
   @if (hidden()) { <span class="chip on hid">Amounts hidden</span> }
   <button class="search" type="button" aria-haspopup="dialog" [attr.aria-keyshortcuts]="'Control+K Meta+K'" (click)="closeMenu(); palette.show()"><app-icon name="search" /> <span class="grow">Search</span>@if (!narrow()) { <kbd aria-hidden="true">Ctrl K</kbd> }</button>
   <nav aria-label="Main">
+    @if (narrow() && mostUsed().length) {
+      <div class="most">
+        <div class="sect">Most used</div>
+        @for (i of mostUsed(); track i.path) { <ng-container *ngTemplateOutlet="navLink; context: { $implicit: i }" /> }
+      </div>
+    }
     @for (g of nav; track g.label) {
       <div class="sect">{{ g.label }}</div>
-      @for (i of g.items; track i.path) {
-        <a [routerLink]="'/' + i.path" routerLinkActive="active"><app-icon [name]="i.icon" /> {{ i.label }}@if (i.badge && inbox.value()) { <span class="badge">{{ inbox.value() }}</span> }</a>
-      }
+      @for (i of g.items; track i.path) { <ng-container *ngTemplateOutlet="navLink; context: { $implicit: i }" /> }
     }
   </nav>
   <div class="foot">

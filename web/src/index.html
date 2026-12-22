@@ -7,6 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2d5a4a">
   <script>try{var t=localStorage.getItem('theme');document.documentElement.dataset.theme=t=='light'||t=='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}</script>
+  <script>try{if(localStorage.getItem('motion')==='1')document.documentElement.classList.add('motion')}catch(e){}</script>
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -16,7 +17,7 @@
     .sp-t { fill: var(--text); } .sp-s { fill: var(--surface); } .sp-a { fill: var(--accent); } .sp-c5 { fill: var(--c5); } .sp-c2 { fill: var(--c2); }
     .splash-pip { animation: splash-bob 1s steps(1, end) infinite; }
     @keyframes splash-bob { 0%, 49% { transform: translateY(0); } 50%, 100% { transform: translateY(-4px); } }
-    @media (prefers-reduced-motion: reduce) { .splash-pip { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { html:not(.motion) .splash-pip { animation: none; } }
   </style>
 </head>
 <body>
