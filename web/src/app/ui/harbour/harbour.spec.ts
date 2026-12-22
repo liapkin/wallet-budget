@@ -172,10 +172,10 @@ describe('harbour', () => {
     set(phone, true);
     const { el } = render();
     const button = el.querySelector<HTMLButtonElement>('.extent')!;
-    expect([button.textContent!.trim(), button.getAttribute('aria-expanded')]).toEqual(['Show the whole town', 'false']);
+    expect([button.textContent!.trim(), button.getAttribute('aria-expanded')]).toEqual(['Whole town', 'false']);
     button.click();
     TestBed.tick();
-    expect([button.textContent!.trim(), button.getAttribute('aria-expanded')]).toEqual(['Show less', 'true']);
+    expect([button.textContent!.trim(), button.getAttribute('aria-expanded')]).toEqual(['Less', 'true']);
     expect(localStorage.getItem('harbour-expanded')).toBe('1');
     expect(render().el.querySelector('.extent')!.getAttribute('aria-expanded')).toBe('true');
   });

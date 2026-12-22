@@ -6,6 +6,9 @@ import { Api, type Row } from './api';
 import { currencySymbol, fmt, groupDot, isoDay, parseMoney } from './format';
 import { MoneyInput } from './ui/money-input';
 import { Pip } from './ui/pip';
+import { cashPlace } from './place-facts';
+import { PlaceScene } from './ui/harbour/place';
+import { hidden } from './ui/privacy';
 import { Refresh } from './ui/refresh';
 import { Roll } from './ui/roll';
 import { Toast } from './ui/toast';
@@ -16,9 +19,10 @@ const withdrawal = (r: Row) => r.type === 'Income' && r.grp === 'Cash withdrawal
 
 @Component({
   selector: 'app-cash',
-  imports: [MoneyInput, Pip, Roll, RouterLink],
+  imports: [MoneyInput, Pip, PlaceScene, Roll, RouterLink],
   styles: `
-    :host { display: block; max-width: 40rem; }
+    :host { display: block; }
+    @media (min-width: 1100px) { .cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); align-items: start; } }
     .big { display: block; font-size: 2.56rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
     .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
     form { display: flex; gap: var(--sp-2); align-items: end; margin-top: var(--sp-4); }
@@ -40,11 +44,14 @@ const withdrawal = (r: Row) => r.type === 'Income' && r.grp === 'Cash withdrawal
     li > span { font-weight: 700; white-space: nowrap; }
   `,
   template: `
+    <div class="lead">
     <div class="page-head">
       <h1>Cash</h1>
       @if (data.value()?.hasAccount) {
         <div class="actions"><button type="button" class="primary" (click)="add()">Add cash expense</button></div>
       }
+    </div>
+    @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> }
     </div>
     @if (data.error()) {
       <p class="err">Could not load your cash. <button type="button" (click)="data.reload()">Retry</button></p>
@@ -57,6 +64,8 @@ const withdrawal = (r: Row) => r.type === 'Income' && r.grp === 'Cash withdrawal
       </div>
     } @else {
       @let c = data.value()!;
+      <div class="cols">
+      <div>
       <section class="card">
         <span class="label">{{ c.count ? 'In your pocket' : "Wallet's balance" }}</span>
         <app-roll class="big" [cents]="(c.count ? c.pocketCents : c.walletCents) ?? 0" />
@@ -91,6 +100,7 @@ const withdrawal = (r: Row) => r.type === 'Income' && r.grp === 'Cash withdrawal
         <div class="kpi"><div class="label">Taken out this month</div><div class="value">{{ fmt(sums().out) }}</div></div>
         <div class="kpi"><div class="label">Spent this month</div><div class="value">{{ fmt(sums().spent) }}</div></div>
       </div>
+      </div>
 
       @if (days().length) {
         <section class="card">
@@ -115,6 +125,7 @@ const withdrawal = (r: Row) => r.type === 'Income' && r.grp === 'Cash withdrawal
       } @else {
         <div class="card empty"><app-pip scene="no-records" /><strong>No cash records yet</strong><span>Cash expenses and withdrawals of the last 60 days show here.</span></div>
       }
+      </div>
     }
   `,
 })
@@ -152,6 +163,14 @@ export class Cash {
       else if (r.type === 'Expenses' && !excluded.includes(r.grp)) spent -= r.amountCents;
     }
     return { out, spent };
+  });
+
+  protected scene = computed(() => {
+    if (!this.data.hasValue() || !this.data.value()!.hasAccount) return null;
+    const c = this.data.value()!;
+    const from = athensDay(new Date(Date.now() - 6 * 864e5).toISOString());
+    const paid = this.records().filter((r) => r.type === 'Expenses' && athensDay(r.dateUtc) >= from).length;
+    return cashPlace((c.count ? c.pocketCents : c.walletCents) ?? 0, paid, hidden());
   });
 
   protected day = (at: string) => isoDay(athensDay(at));

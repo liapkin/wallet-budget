@@ -8,6 +8,8 @@ import { Api } from './api';
 import { currencySymbol, currentMonth, fmt, isoDay, parseMoney, relativeDay, val, axisEuro } from './format';
 import { ChartView } from './ui/chart';
 import { MoneyInput } from './ui/money-input';
+import { forecastPlace } from './place-facts';
+import { PlaceScene } from './ui/harbour/place';
 import { PaydayPlan } from './payday-plan';
 import { Pip, PipLive } from './ui/pip';
 import { Refresh } from './ui/refresh';
@@ -20,7 +22,7 @@ const FIRST = 12;
 
 @Component({
   selector: 'app-forecast',
-  imports: [ChartView, MoneyInput, PaydayPlan, Pip, PipLive, Roll, RouterLink, WhatIfCard],
+  imports: [ChartView, MoneyInput, PaydayPlan, Pip, PipLive, PlaceScene, Roll, RouterLink, WhatIfCard],
   styles: `
     .top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 var(--sp-4); align-items: start; }
     .top > * { min-width: 0; }
@@ -39,6 +41,7 @@ const FIRST = 12;
   `,
   template: `
     <div class="page-head"><h1>Forecast</h1></div>
+    @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> }
     @if (view(); as f) {
       <div class="kpis">
         <div class="kpi">
@@ -156,6 +159,13 @@ export class Forecast {
   protected shown = computed(() => {
     const events = this.view()?.events ?? [];
     return this.all() ? events : events.slice(0, FIRST);
+  });
+
+  protected scene = computed(() => {
+    const f = this.view();
+    if (!f || !this.cfg.hasValue()) return null;
+    const salaryCents = this.cfg.value()!.income.netSalaryPerMonth;
+    return forecastPlace({ lowestCents: f.lowest.cents, belowZeroDay: f.belowZeroDay, salaryCents, nextPayday: f.nextPayday, events: f.events });
   });
 
   protected typed = signal('');

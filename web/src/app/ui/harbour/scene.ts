@@ -2,7 +2,7 @@
 import type { HarbourSlot } from '../../../../../shared/src/harbour.ts';
 import type { Mood } from '../../../../../shared/src/mood.ts';
 import { boat, pipAt, type Boat } from './boat';
-import { clamp, colour, FrameBuffer, lerp, rnd } from './buffer';
+import { clamp, colour, FrameBuffer, lerp } from './buffer';
 import { garlands, hill, quay, beside } from './land';
 import { tallLayout, wideLayout, type Layout } from './layout';
 import { birds, quayLife, seaLife } from './life';
@@ -108,11 +108,9 @@ export class HarbourScene {
     this.t += dt;
     this.flashing = Math.max(0, this.flashing - dt * 0.4);
     this.boat.hop = Math.max(0, this.boat.hop - dt * 1.5);
+    // Pip rows only when another month is opened, so movement always means something
     const gap = this.target - this.boat.x;
-    // once there, Pip paddles about near the house
-    if (this.boat.ashore) this.target = this.boat.x;
-    else if (Math.abs(gap) < 1) this.target = this.home() + Math.round((rnd(Math.floor(this.t * 3)) - 0.5) * 12);
-    else {
+    if (gap) {
       this.boat.direction = gap > 0 ? 1 : -1;
       this.boat.x += this.boat.direction * Math.min(Math.abs(gap), dt * clamp(Math.abs(gap) * 0.8, 6, 90));
     }

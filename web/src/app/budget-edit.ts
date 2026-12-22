@@ -6,6 +6,8 @@ import { Combo, type ComboOption } from './ui/combo';
 import { DateTime } from './ui/date-time';
 import { Icon } from './ui/icons';
 import { MoneyInput } from './ui/money-input';
+import { budgetPlace } from './place-facts';
+import { PlaceScene } from './ui/harbour/place';
 import { Refresh } from './ui/refresh';
 import { Tuning } from './tuning';
 import { configDraft, editDraft } from './ui/config-draft';
@@ -22,7 +24,7 @@ const SECTIONS = [
 
 @Component({
   selector: 'app-budget-edit',
-  imports: [Combo, DateTime, Icon, MoneyInput, Tuning],
+  imports: [Combo, DateTime, Icon, MoneyInput, PlaceScene, Tuning],
   host: { '(window:keydown)': 'key($event)' },
   styles: `
     .layout { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
@@ -92,6 +94,7 @@ const SECTIONS = [
   template: `
     <div class="page-head"><h1>Budget</h1></div>
     @if (draft(); as c) {
+      @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> }
       <div class="layout">
         <nav aria-label="Sections">
           @for (s of sections; track s[0]) {
@@ -314,6 +317,7 @@ export class BudgetEdit {
   protected a = computed(() => allocation(this.draft()!));
   protected core = computed(() => corePlan(this.draft()!));
   protected annual = computed(() => annualInvesting(this.draft()!));
+  protected scene = computed(() => (this.draft() ? budgetPlace(this.a()) : null));
   protected bonusMonths = computed(() => Object.keys(this.draft()?.income.bonusMonths ?? {}));
   protected segs = computed(() => {
     const a = this.a();

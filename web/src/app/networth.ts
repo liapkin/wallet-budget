@@ -5,6 +5,8 @@ import type { Account } from './api';
 import { savingsAccounts } from '../../../shared/src/budget.ts';
 import type { Config } from '../../../shared/src/types.ts';
 import { axisEuro, currencySymbol, fmt } from './format';
+import { networthPlace } from './place-facts';
+import { PlaceScene } from './ui/harbour/place';
 import { COIN_STACK } from './ui/sprites';
 import { ChartView } from './ui/chart';
 import { Px } from './ui/pixels';
@@ -43,7 +45,7 @@ export function shelfColumns(balances: Record<string, number>, savingsNames: str
 
 @Component({
   selector: 'app-networth',
-  imports: [ChartView, Px, Roll],
+  imports: [ChartView, PlaceScene, Px, Roll],
   styles: `
     .kpis { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } .card { min-width: 0; }
     .shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 16px 8px; text-align: center; }
@@ -65,6 +67,7 @@ export function shelfColumns(balances: Record<string, number>, savingsNames: str
     } @else if (!data.value()) {
       <div class="card"><div class="skeleton" style="height: 240px"></div></div>
     } @else {
+      @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> }
       <div class="kpis">
         <div class="kpi"><div class="label">Savings</div><div class="value"><app-roll [cents]="today().savings" /></div>@if (ago(); as a) { <div class="sub">{{ delta(today().savings - a.savings) }} vs 30 days ago</div> }</div>
         @for (n of invNames(); track n) {
@@ -144,6 +147,13 @@ export class NetWorth {
     return day ? this.split(this.data.value()!.history.filter((x) => x.day === day).map((x) => ({ name: x.account, cents: x.balanceCents }))) : null;
   });
   protected delta = (c: number) => (c < 0 ? '−' : '+') + fmt(Math.abs(c));
+
+  protected scene = computed(() => {
+    if (!this.data.hasValue() || !this.data.value()!.accounts.length) return null;
+    const perDay = new Map<string, number>();
+    for (const h of this.data.value()!.history) perDay.set(h.day, (perDay.get(h.day) ?? 0) + h.balanceCents);
+    return networthPlace(this.today().total, this.ago()?.total ?? null, [...perDay].map(([day, cents]) => ({ day, cents })), hidden());
+  });
 
   protected chart = computed(() => {
     const h = this.data.value()!.history;

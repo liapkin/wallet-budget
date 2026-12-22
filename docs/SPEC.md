@@ -166,6 +166,21 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 - The running month is a building site that rises with the days. A month without records or before `wallet.completeFrom` is an empty plot.
 - The lighthouse reaches as far as the finished months went well on average.
 
+### Pip on every page
+
+`web/src/app/place-facts.ts`, computed in the browser from what each page already loads. A scene sits under the page head only when the page has data.
+
+- Net worth: the lighthouse height grows with the logarithm of the total (0.15 at least, 0 at or below zero, full at 1,000,000). Happy when up on 30 days ago, worried when down more than 2%.
+- Goals: progress of all goals together, each capped at its target; happy when all are met.
+- Forecast: storm when the balance goes below zero, cloud when the lowest point is under a tenth of the net salary, else clear.
+- Recurring: days to the next three payments, yearly bills included, due within 7 days.
+- Cash: 0 to 6 coin stacks, stepping at 10, 20, 50, 100 and 200; worried under 10.
+- Records: the running month shows one receipt per 4 records of the last 7 days, an earlier month one per 16 records, at most 7. No amounts; never worried. Hidden while searching or filtering by group or account.
+- Budget: load is core, fun and sinking over the net salary (investing is what is left); worried above 1, happy up to 0.8. It follows the draft.
+- Groceries: share ticked; on a phone only in shopping mode.
+- Habits: the last seven days, kept when every current habit was done; happy once today is done.
+- With amounts hidden the lighthouse and the coin stacks keep one size.
+
 ### Cash pocket
 
 `shared/src/cash.ts`, `GET /api/cash`, `PUT /api/cash/count`. Nothing is written to Wallet.

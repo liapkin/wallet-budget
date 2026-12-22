@@ -5,6 +5,8 @@ import type { Config } from '../../../shared/src/types.ts';
 import { Api } from './api';
 import { Jar } from './ui/jar';
 import { MoneyInput } from './ui/money-input';
+import { goalsPlace } from './place-facts';
+import { PlaceScene } from './ui/harbour/place';
 import { configDraft, editDraft } from './ui/config-draft';
 import { phone } from './ui/viewport';
 
@@ -16,7 +18,7 @@ const GOALS: { key: Key; label: string }[] = [
 
 @Component({
   selector: 'app-goals',
-  imports: [Jar, MoneyInput],
+  imports: [Jar, MoneyInput, PlaceScene],
   host: { '(window:keydown)': 'key($event)' },
   styles: `
     .acct { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-3); }
@@ -43,6 +45,7 @@ const GOALS: { key: Key; label: string }[] = [
   template: `
     <div class="page-head"><h1>Goals</h1></div>
     @if (draft(); as c) {
+      @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> }
       @for (g of goals; track g.key) {
         <section class="card">
           <div class="goal">
@@ -149,6 +152,12 @@ export class GoalsComponent {
     const t = this.draft()!.allocation.goals[k].target;
     return t > 0 ? Math.min(100, (this.have(k) / t) * 100) : 0;
   };
+
+  protected scene = computed(() => {
+    const c = this.draft();
+    if (!c || !this.accounts.hasValue()) return null;
+    return goalsPlace(GOALS.map((g) => ({ label: g.label, have: this.have(g.key), target: c.allocation.goals[g.key].target })));
+  });
 
   private edit = (fn: (a: Config['allocation']) => void) => editDraft(this.draft, (c) => fn(c.allocation));
 

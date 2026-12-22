@@ -81,3 +81,9 @@ export async function mount<T>(type: Type<T>, over: Record<string, unknown> = {}
   http.verify();
   return fixture.nativeElement as HTMLElement;
 }
+
+/** The place handed to the page's scene, or null when the page shows none. */
+export const placeOf = (el: HTMLElement) => {
+  const scene = el.querySelector('app-place');
+  return scene ? (globalThis as any).ng.getComponent(scene).place() : null;
+};

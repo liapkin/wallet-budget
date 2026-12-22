@@ -6,12 +6,13 @@ import { WHITE, type Frame } from './palette';
 const CLOUDS: Record<Mood['weather'], number> = { sun: 2, cloud: 5, overcast: 9, rain: 9, storm: 11 };
 const gloomy = (weather: Mood['weather']) => weather === 'overcast' || weather === 'rain' || weather === 'storm';
 
-export function sky(frame: Frame): void {
+/** `snow`: how white the winter ridges are. */
+export function sky(frame: Frame, snow = 0.45): void {
   const { f, air, sea } = frame;
   f.gradient(sea + 2, colour(air.top), colour(air.mid), colour(air.low));
   if (!gloomy(frame.weather)) orb(frame);
   clouds(frame);
-  farHills(frame);
+  farHills(frame, snow);
 }
 
 function orb(frame: Frame): void {
@@ -53,7 +54,7 @@ function clouds(frame: Frame): void {
 }
 
 /** Two ranges, the nearer one higher up the parallax. */
-function farHills(frame: Frame): void {
+function farHills(frame: Frame, snow: number): void {
   const { f, air, season, sea } = frame;
   for (const [k, y, amplitude, hex] of [[0.85, 0.72, 11, air.far], [0.68, 0.84, 8, air.near]] as const) {
     const c = colour(hex);
@@ -61,16 +62,16 @@ function farHills(frame: Frame): void {
       const q = i + f.ox * (1 - k);
       const top = Math.round(sea * y + Math.sin(q * 0.028 + k * 30) * amplitude + Math.sin(q * 0.083) * amplitude * 0.3);
       f.r(f.ox + i, top, 1, sea - top, c);
-      if (season === 0 && k > 0.8) f.r(f.ox + i, top, 1, 2, mix(c, WHITE, 0.45));
+      if (season === 0 && k > 0.8) f.r(f.ox + i, top, 1, 2, mix(c, WHITE, snow));
     }
   }
 }
 
 /** Rain when the month's weather says so, else what the season brings: snow, petals, motes, leaves. */
-export function falling(frame: Frame): void {
+export function falling(frame: Frame, amount = Math.max(1, frame.f.w / 260)): void {
   if (frame.weather === 'rain' || frame.weather === 'storm') return rain(frame);
   const { f, season, t } = frame;
-  const count = [90, 34, 9, 32][season]! * Math.max(1, f.w / 260);
+  const count = [90, 34, 9, 32][season]! * amount;
   const colours = [['#ffffff'], ['#ffb3cb', '#ffe0ea'], ['#fff3a8'], ['#e08a30', '#c8502e', '#ecbd45']][season]!;
   const speed = season === 0 ? 15 : season === 2 ? -3 : 11;
   for (let i = 0; i < count; i++) {

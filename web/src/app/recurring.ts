@@ -4,6 +4,8 @@ import type { YearlyBill } from '../../../shared/src/types.ts';
 import { Api } from './api';
 import { currencySymbol, fmt, groupColor, HOLLOW, isoDay as day, parseMoney, relativeDay as relative } from './format';
 import { MoneyInput } from './ui/money-input';
+import { recurringPlace } from './place-facts';
+import { PlaceScene } from './ui/harbour/place';
 import { Pip } from './ui/pip';
 import { Refresh } from './ui/refresh';
 import { Toast } from './ui/toast';
@@ -12,7 +14,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 @Component({
   selector: 'app-recurring',
-  imports: [MoneyInput, Pip, RouterLink],
+  imports: [MoneyInput, Pip, PlaceScene, RouterLink],
   styles: `
     .dot { margin-right: var(--sp-2); }
     .title { flex: 1; text-align: left; }
@@ -47,6 +49,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
   `,
   template: `
     <div class="page-head"><h1>Recurring</h1></div>
+    @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> }
     @if (data.error()) {
       <p class="err">Could not load recurring payments. <button type="button" (click)="data.reload()">Retry</button></p>
     } @else if (!data.hasValue()) {
@@ -141,6 +144,11 @@ export class Recurring {
   protected data = resource({ params: () => this.tick(), loader: () => this.api.recurring() });
   protected rises = computed(() => this.data.value()?.items.filter((i) => i.rise).length ?? 0);
   protected yearly = computed(() => (this.data.hasValue() ? this.data.value()!.yearly : undefined));
+  protected scene = computed(() => {
+    if (!this.data.hasValue()) return null;
+    const payments = [...this.data.value()!.items, ...(this.yearly()?.bills ?? [])];
+    return payments.length ? recurringPlace(payments) : null;
+  });
   private cfg = resource({ params: () => this.tick(), loader: () => this.api.config() });
   protected sinking = computed(() => {
     if (!this.cfg.hasValue()) return null;

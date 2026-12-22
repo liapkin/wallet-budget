@@ -45,7 +45,8 @@ export function boat(frame: Frame, b: Boat): void {
   f.r(x - 21, y + 7, 43, 2, mix(sea, colour('#0b1030'), 0.5));
   if (!b.ashore) f.line(x - b.direction * 7, y - 5, x - b.direction * Math.round(17 + row * 5), y + 9, tint('#d8a970', 0.5));
 
-  pip(frame, b);
+  const at = pipAt(b);
+  pip(frame, at.x, at.y, b.hop > 0 ? 'happy' : b.mood);
 
   // hull
   const rim = colour('#e8b27a');
@@ -67,13 +68,12 @@ export function boat(frame: Frame, b: Boat): void {
   for (let k = 0; k < 6; k++) f.r(lamp - 3 + Math.round(Math.sin(t * 3 + k * 1.7) * 2), y + 10 + k * 3, 7 - k, 1, mix(sea, colour('#ffc56e'), 0.75 - k * 0.1));
 }
 
-function pip(frame: Frame, b: Boat): void {
+/** Pip standing with the sprite's corner at `x`, `y`; the feet are 24 rows below. */
+export function pip(frame: Frame, x: number, y: number, mood: Mood['pip']): void {
   const { f, air, season, tod, t } = frame;
-  const { x, y } = pipAt(b);
   const shade = colour(air.tint);
   const lit = (hex: string): Colour => mix(colour(hex), shade, air.ta * 0.12);
   const palette = Object.fromEntries(Object.entries(INK).map(([key, hex]) => [key, lit(hex)]));
-  const mood = b.hop > 0 ? 'happy' : b.mood;
   const face = FACES[mood];
   const eyes = face.blinks && t % 3.8 < 0.16 ? BLINK : face.eyes;
   for (const layer of [PURSE, HEAD, eyes, face.mouth]) f.sprite(layer, palette, x, y);

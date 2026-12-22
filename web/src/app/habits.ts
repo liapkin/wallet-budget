@@ -6,6 +6,8 @@ import { Api } from './api';
 import { burst } from './ui/burst';
 import { Icon } from './ui/icons';
 import { Pip } from './ui/pip';
+import { habitsPlace } from './place-facts';
+import { PlaceScene } from './ui/harbour/place';
 import { Plant } from './ui/plant';
 import { Toast } from './ui/toast';
 import { configDraft, editDraft } from './ui/config-draft';
@@ -23,7 +25,7 @@ function keyBytes(b64url: string) {
 
 @Component({
   selector: 'app-habits',
-  imports: [Icon, Pip, Plant],
+  imports: [Icon, Pip, PlaceScene, Plant],
   styles: `
     .garden { display: flex; flex-wrap: wrap; row-gap: var(--sp-3); margin-bottom: var(--sp-3); }
     .plot { flex: 1 1 6rem; min-width: 0; display: flex; flex-direction: column; text-align: center; font-size: var(--fs-sm); overflow-wrap: anywhere; }
@@ -52,6 +54,7 @@ function keyBytes(b64url: string) {
   template: `
     <div class="page-head"><h1>Habits</h1></div>
     @if (draft(); as c) {
+      @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> }
       @if (!(c.habits ?? []).length) {
         <div class="card empty"><app-pip scene="all-clear" /><strong>No habits yet</strong><span>Add one below. An optional time sets its reminder.</span></div>
       } @else {
@@ -166,6 +169,8 @@ export class HabitsComponent {
   protected today = computed(() =>
     [...(this.draft()?.habits ?? [])].filter((h) => h.name).sort((a, b) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99') || a.name.localeCompare(b.name)),
   );
+
+  protected scene = computed(() => (this.loaded() ? habitsPlace(this.today().map((h) => h.id), this.done(), this.day()) : null));
 
   constructor() {
     const t = setInterval(() => {

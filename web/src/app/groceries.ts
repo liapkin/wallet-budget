@@ -9,6 +9,8 @@ import { Combo } from './ui/combo';
 import { editDraft, trackUnsaved } from './ui/config-draft';
 import { Icon } from './ui/icons';
 import { MoneyInput } from './ui/money-input';
+import { groceriesPlace } from './place-facts';
+import { PlaceScene } from './ui/harbour/place';
 import { Roll } from './ui/roll';
 import { phone } from './ui/viewport';
 import { checkKeys, loadChecks, pruneChecks, resetChecks, saveChecks, toggleCheck } from './ui/checklist';
@@ -19,7 +21,7 @@ import { Toast } from './ui/toast';
 @Component({
   selector: 'app-groceries',
   standalone: true,
-  imports: [NgTemplateOutlet, Combo, Icon, MoneyInput, Roll],
+  imports: [NgTemplateOutlet, Combo, Icon, MoneyInput, PlaceScene, Roll],
   styles: `
     .items-table { width: 100%; min-width: 74rem; table-layout: fixed; border-collapse: collapse; font-size: var(--fs-sm); }
     .items-table th, .items-table td { padding: var(--sp-1) var(--sp-2); text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
@@ -76,6 +78,7 @@ import { Toast } from './ui/toast';
     }
   `,
   template: `
+    <div class="lead">
     <div class="page-head">
       <h1>Grocery list</h1>
       <div class="actions">
@@ -84,6 +87,8 @@ import { Toast } from './ui/toast';
           Use offer prices
         </label>
       </div>
+    </div>
+    @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> }
     </div>
 
     @if (phone()) {
@@ -327,6 +332,14 @@ export class GroceriesComponent {
   private validKeys = computed(() => new Set([...this.weeklyKeys(), ...this.pantryKeys()]));
   protected totalCount = computed(() => this.validKeys().size);
   protected checkedCount = computed(() => Object.keys(this.checks()).filter((k) => this.validKeys().has(k)).length);
+
+  protected scene = computed(() => {
+    if (!this.draft() || (phone() && !this.shopping())) return null;
+    const checks = this.checks();
+    const keys = this.weeklyKeys();
+    const stores = new Set(this.draft()!.groceryList.weekly.filter((_, i) => checks[keys[i]!] == null).map((it) => it.where || 'Other'));
+    return groceriesPlace(this.checkedCount(), this.totalCount(), stores.size);
+  });
 
   protected toggle(key: string) {
     const next = toggleCheck(this.checks(), key, Date.now());

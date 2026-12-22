@@ -382,3 +382,5 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (max-width: 800px) {
   .demo-bar ~ header.topbar { top: calc(52px + env(safe-area-inset-top)); padding-top: var(--sp-2); }
 }
+/* a page head with only buttons on the phone: Pip's scene still comes first */
+@media (max-width: 800px) { .lead { display: flex; flex-direction: column; } .lead > app-place { order: -1; } }

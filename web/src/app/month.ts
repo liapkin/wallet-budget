@@ -380,7 +380,6 @@ export const spendingMore = signal(false);
 
       <app-harbour data-slide [state]="scene()!" [months]="harbour()" [month]="month()" [message]="words().message" [sub]="words().sub" (pick)="month.set($event)" />
       @if (current()) { <app-payday-plan data-slide [auto]="true" /> }
-      @if (current() && !phone()) { <app-notices data-slide /> }
 
       @if (phone()) {
         <div class="hero kpis" data-slide>
@@ -436,6 +435,7 @@ export const spendingMore = signal(false);
           <ng-container [ngTemplateOutlet]="takeoutKpi" />
           <ng-container [ngTemplateOutlet]="investKpi" />
         </div>
+        @if (current()) { <app-notices data-slide /> }
 
         <div class="pair" data-slide>
           <ng-container [ngTemplateOutlet]="paceCard" />
