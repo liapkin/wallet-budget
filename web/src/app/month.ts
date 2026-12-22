@@ -1,13 +1,16 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, effect, inject, resource, signal } from '@angular/core';
-import { RouterLink, Router } from '@angular/router';
+import { Component, computed, DestroyRef, effect, inject, resource, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink, Router } from '@angular/router';
+import { map } from 'rxjs';
 import { allocation, capsFor, goalEta, monthStatus, plannedGroups, savings } from '../../../shared/src/budget.ts';
 import { currencySymbol, fmt } from './format.ts';
 import { breakdown, isSpend, projectMonthEnd, trendToDay } from '../../../shared/src/analysis.ts';
 import { athensDay, athensMonth } from '../../../shared/src/month.ts';
 import { mood } from '../../../shared/src/mood.ts';
 import { Api } from './api';
-import { dayLabel, groupColor, HOLLOW } from './format';
+import { addMonths, dayLabel, groupColor, HOLLOW } from './format';
+import { MonthStory } from './month-story';
 import { burst } from './ui/burst';
 import { SpendCalendar } from './ui/calendar';
 import { ChartView } from './ui/chart';
@@ -26,7 +29,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
 
 @Component({
   selector: 'app-month',
-  imports: [Icon, MonthPicker, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, World],
+  imports: [Icon, MonthPicker, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, World, MonthStory],
   styles: `
     .hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); }
     .hero .kpi.big { grid-column: span 2; }
@@ -79,6 +82,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
       <div class="actions">
         <button class="primary" (click)="addExpense()"><app-icon name="plus" [size]="16" /> Add expense</button>
         <app-month-picker [(month)]="month" />
+        @if (hasRecap()) { <button type="button" (click)="playRecap($event)">Play recap</button> }
         @if (updated()) { <span [class.muted]="!stale()" [class.err]="stale()">{{ stale() ? 'Sync stale, ' + updated().toLowerCase() : updated() }}</span> }
       </div>
     </div>
@@ -297,6 +301,9 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
       </div>
       <div class="skeleton sk-card"></div>
     }
+    @if (recap(); as r) {
+      @defer (on immediate) { <app-month-story [month]="r.month" (closed)="stopRecap()" /> }
+    }
   `,
 })
 export class Month {
@@ -354,12 +361,40 @@ export class Month {
     const t = this.meta.value()?.lastSync;
     return !!t && this.refresh.walletAvailable() && this.now() - new Date(t).getTime() > 3 * 3_600_000;
   });
+  /** The open recap; focus returns to the button that opened it. */
+  protected recap = signal<{ month: string; opener: HTMLElement | null } | null>(null);
+  protected hasRecap = computed(() => this.month() < this.elapsed().cur && !!this.summary.value()?.spend[this.month()]);
   protected error = computed(() => !!(this.cfg.error() || this.summary.error()));
 
   constructor() {
     const id = setInterval(() => this.now.set(Date.now()), 60000);
     inject(DestroyRef).onDestroy(() => clearInterval(id));
     effect(() => this.doneKeys.set(this.close.value()?.done ?? []));
+    // a signal, not the snapshot: a recap link can arrive while Month is already open
+    const params = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((p) => (p.get('recap') === '1' ? p : null))));
+    effect(() => {
+      const p = params();
+      if (p) untracked(() => this.openRecapFromUrl(p.get('month')));
+    });
+  }
+
+  /** A recap needs a complete month: the linked one, else the picked one, else last month. */
+  private openRecapFromUrl(asked: string | null) {
+    const cur = athensMonth(new Date().toISOString());
+    let month = asked && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : this.month();
+    if (month >= cur) month = addMonths(cur, -1);
+    this.month.set(month);
+    this.recap.set({ month, opener: null });
+    this.router.navigate([], { queryParams: { recap: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  protected playRecap(e: Event) {
+    this.recap.set({ month: this.month(), opener: e.currentTarget as HTMLElement });
+  }
+
+  protected stopRecap() {
+    this.recap()?.opener?.focus();
+    this.recap.set(null);
   }
 
   protected transfer = (key: string) => this.close.value()?.transfers.find((t) => t.key === key);
