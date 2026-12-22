@@ -17,6 +17,7 @@ import { Month } from './month';
 import { App } from './app';
 import { NetWorth } from './networth';
 import { Records } from './records';
+import { Recurring } from './recurring';
 import { Settings } from './settings';
 import { Year } from './year';
 import { hidden, togglePrivacy } from './ui/privacy';
@@ -70,6 +71,10 @@ describe('screen smoke tests', () => {
   it('actuals', async () => {
     const el = await mount(Actuals);
     expect(el.querySelector('h1')?.textContent).toContain('Core actuals');
+  });
+  it('recurring', async () => {
+    const el = await mount(Recurring);
+    expect(el.querySelector('h1')?.textContent).toContain('Recurring');
   });
   it('meals', async () => {
     const el = await mount(MealsComponent);

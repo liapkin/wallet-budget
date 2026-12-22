@@ -33,6 +33,10 @@ export const responses = (): Record<string, unknown> => ({
   '/api/summary': summary,
   '/api/actuals': {},
   '/api/accounts': accounts,
+  '/api/recurring': {
+    items: [{ merchant: 'gym', note: 'Gym membership', group, cents: 3000, lastDay: `${month}-01`, nextDay: `${month}-28`, count: 6, rise: null }],
+    totalCents: 3000,
+  },
   '/api/wallet-categories': [],
   '/api/records': [row(1), row(2)],
   '/api/possible-duplicates': [],

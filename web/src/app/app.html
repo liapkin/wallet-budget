@@ -7,7 +7,7 @@
 <header class="topbar">
   @if (title()) { <h1>{{ title() }}</h1> } @else { <app-brand /> }
   @if (refresh.syncing()) { <span class="spin" role="status" aria-label="Fetching"></span> }
-  @if (refresh.demo() === true) { <span class="chip accent-soft">Demo data</span> }
+  @if (refresh.demo() === true) { <span class="chip accent-soft">Demo</span> }
   <span class="grow"></span>
   @if (narrow()) { <ng-container [ngTemplateOutlet]="balChip" /> }
   <button class="icon ghost eye" type="button" (click)="cycleTheme()" [title]="themeLabel(theme())" [attr.aria-label]="themeLabel(theme())"><app-icon [name]="themeIcon[theme()]" [size]="20" /></button>
@@ -30,6 +30,7 @@
   </div>
   @if (refresh.demo() === true) { <span class="chip accent-soft">Demo data</span> }
   @if (hidden()) { <span class="chip on hid">Amounts hidden</span> }
+  <button class="search" type="button" aria-haspopup="dialog" [attr.aria-keyshortcuts]="'Control+K Meta+K'" (click)="closeMenu(); palette.show()"><app-icon name="search" /> <span class="grow">Search</span>@if (!narrow()) { <kbd aria-hidden="true">Ctrl K</kbd> }</button>
   <nav aria-label="Main">
     @for (g of nav; track g.label) {
       <div class="sect">{{ g.label }}</div>
@@ -77,4 +78,5 @@
     <div class="empty" role="status"><app-pip class="loading" scene="loading" /><span>Loading</span></div>
   }
 </main>
+<app-palette #palette />
 <app-toasts />

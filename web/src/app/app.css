@@ -6,6 +6,8 @@
 .hid { align-self: flex-start; margin: 0 var(--sp-2); font-size: var(--fs-xs); }
 .brand .eye { padding: 0.3rem; }
 nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.search { display: flex; flex: none; align-items: center; gap: var(--sp-3); padding: 0.35rem var(--sp-2); color: var(--muted); text-align: left; }
+.search kbd { font: inherit; font-size: var(--fs-xs); padding: 0 var(--sp-1); border: 1px solid var(--border); border-radius: 4px; white-space: nowrap; }
 .sect { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: var(--sp-4) var(--sp-2) var(--sp-1); }
 nav a { display: flex; align-items: center; gap: var(--sp-3); padding: 0.45rem var(--sp-2); border-radius: var(--r-sm); color: var(--muted); text-decoration: none; font-weight: 700; }
 @media (hover: hover) { nav a:hover { background: var(--surface-2); color: var(--text); } }
@@ -37,6 +39,7 @@ main { min-width: 0; overflow-x: clip; max-width: 1680px; margin-inline: auto; p
 .tabbar a.add app-icon { padding: 10px; background: var(--accent); color: var(--accent-text); }
 .topbar { view-transition-name: topbar; }
 .tabbar { view-transition-name: tabbar; }
+.topbar .chip { flex: none; white-space: nowrap; padding-inline: var(--sp-2); }
 .topbar h1 { font-size: var(--fs-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ptr { position: fixed; top: calc(env(safe-area-inset-top) + var(--sp-2)); left: 50%; z-index: 45; margin-left: -1.25rem; width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-pop); color: var(--muted); }
 .ptr.go { color: var(--accent); }
