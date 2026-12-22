@@ -131,6 +131,7 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 | --- | --- |
 | `short` | Forecast goes below 0 before the next payday. Key `short:YYYY-MM`. |
 | `twice` | Same merchant, same account and same amount on two records within 1 day, the later in the last 14 days, and that merchant was not charged like this before. Amount at least 1% of net salary or 5.00, whichever is lower. |
+| `limit` | A group at 80% or more of its limit this month (Group limits). Key `limit:<group>:YYYY-MM`. |
 | `missing` | A recurring bill whose next due day is more than 5 days ago. |
 | `rise` | A recurring bill with a price rise (see Recurring payments). |
 | `large` | A spend in the last 14 days, not a known recurring merchant, above 3 times the median of its group over the 6 months before, with at least 8 such records and above 2% of net salary. |
@@ -153,6 +154,49 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 - Off when `config.weeklySummary` is false; omitted means on.
 - Sent only to subscribed push devices.
 - Text: the month verdict level (nothing for none), bills due in the next 6 days, and the number of notices. Never amounts, merchants or group names.
+
+### Pip's village
+
+`shared/src/village.ts`, `GET /api/village`, `POST /api/village/seen`.
+
+- A finished month is earned when its month verdict is within or funOver. Only the last 6 finished months are judged, those with spend and not before `wallet.completeFrom`, so older history does not fill the village at once.
+- Each earned month adds one of 12 items, in a fixed order. An earned month is never removed, by budget edits or later records.
+- State is `sync_state` key `village`: earned months and the number of items seen. `newest` is the latest item when it has not been seen. On the first call ever, what is there counts as seen.
+
+### Cash pocket
+
+`shared/src/cash.ts`, `GET /api/cash`, `PUT /api/cash/count`. Nothing is written to Wallet.
+
+- Pocket = the last counted amount + the `Cash` records dated after the count, without duplicates and `MOBILE_PAYMENT` records. Unknown before the first count.
+- A record dated before the count does not change the pocket, even when it arrives later.
+- A count returns the gap: pocket before minus counted. It is stored in `sync_state` key `cash_count`.
+- No `Cash` account, or `Cash` in `allocation.hiddenAccounts`: no pocket.
+- The list covers the last 60 days.
+
+### Group limits
+
+`capsFor` and `closeLimits` in `shared/src/budget.ts`.
+
+- `caps.groups` (optional): monthly limit in cents per spending group. The group must be in `wallet.groups`; Takeout and Kiosk keep their own fields. It follows `applyFrom` and the buffer month.
+- Close: spend at 80% or more of a limit above 0. Over: spend above it. Takeout and Kiosk caps count too.
+- Push, hosted only, off when `config.limitAlerts` is false: one notification per check when a group is newly close, once per group and month. The text never names amounts, merchants or groups. State is `sync_state` key `limit_alerts`, written before sending; the first run only records.
+
+### Payday plan
+
+`shared/src/payday.ts`, `GET /api/payday`. No plan without a forecast.
+
+- Paid on: the latest salary (at least a fifth of net salary, on the payroll account) in the last 5 days.
+- Bills: bill and yearly events before the next payday. Everyday money: usual daily spend × days until the next payday. Without a next payday, both cover 30 days.
+- Transfers: last month's month-end transfers not marked done, in order, each capped by what is left after bills and everyday money.
+- Left = balance − bills − everyday − transfers. When bills and everyday money exceed the balance, the difference is shown as short.
+
+### What if
+
+`whatIf` in `shared/src/forecast.ts`, run in the browser on the forecast.
+
+- A monthly bill's cost changes by the given amount, not below 0. Cancelled bills (monthly or yearly) are removed. Pay is unchanged.
+- Extra saving leaves the account on the first day of each following month.
+- Balances, safe to spend, lowest point, the first day below 0 and next payday are recomputed.
 
 ## 4. Budget model
 

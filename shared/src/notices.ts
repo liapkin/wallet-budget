@@ -1,9 +1,10 @@
+import type { CloseLimit } from './budget.ts';
 import { merchantOf } from './insights.ts';
 import { athensDay } from './month.ts';
 import { daysBetween, median, type RecurringItem } from './recurring.ts';
 
 export type Notice = {
-  key: string; kind: 'short' | 'twice' | 'missing' | 'rise' | 'large' | 'new' | 'hot' | 'yearly' | 'recap';
+  key: string; kind: 'short' | 'twice' | 'limit' | 'missing' | 'rise' | 'large' | 'new' | 'hot' | 'yearly' | 'recap';
   label: string; cents: number | null; refCents: number | null; day: string | null; group: string | null; month: string;
 };
 
@@ -17,6 +18,7 @@ type Input = {
   yearly: { label: string; cents: number; nextDay: string }[];
   rows: Row[]; // spend, no duplicates, about the last 7 months
   hot: Record<string, { cents: number; avgCents: number }>; // trendToDay of the current month
+  limits: CloseLimit[]; // closeLimits of the current month
   hasLastMonth: boolean;
   dismissed: Set<string>;
 };
@@ -56,6 +58,10 @@ export function notices(input: Input): Notice[] {
   for (const [a, b] of pairs) {
     if (!recent(b.day) || usual.has(b.merchant) || b.cents < minTwice) continue;
     add('twice', `twice:${Math.min(a.id, b.id)}-${Math.max(a.id, b.id)}`, { label: b.note, cents: b.cents, day: b.day, group: b.grp });
+  }
+
+  for (const l of input.limits) {
+    add('limit', `limit:${l.group}:${today.slice(0, 7)}`, { label: l.group, cents: l.cents, refCents: l.limit, group: l.group });
   }
 
   for (const r of recurring) {

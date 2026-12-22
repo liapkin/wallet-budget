@@ -2,7 +2,7 @@ import type { SyncJob } from '../../shared/src/sync-job.ts';
 import { athensDay } from '../../shared/src/month.ts';
 import { dueReminders } from '../../shared/src/habits.ts';
 import { nextWeeklyAt, weeklyDue, weeklyText } from '../../shared/src/weekly.ts';
-import type { WeeklyFacts } from '../../server/src/outlook.ts';
+import type { limitFacts, WeeklyFacts } from '../../server/src/outlook.ts';
 import type { Habit } from '../../shared/src/types.ts';
 import type { Database } from '../../server/src/runtime.ts';
 import { sendPush, type PushSubscription, type VapidKeys } from './push.ts';
@@ -67,4 +67,25 @@ export async function sendWeekly(
   const subs = subscriptions(db);
   if (!subs.length) return;
   await sendToAll(db, subs, JSON.stringify({ ...weeklyText(facts()), tag: 'weekly', url: '/month' }), keys, send);
+}
+
+/**
+ * One notification when a spending limit is newly close. Each group is told once a month.
+ * The first run only records, so turning this on never reports what is already there.
+ */
+export async function sendLimits(
+  db: Database, facts: () => ReturnType<typeof limitFacts>, enabled: boolean, keys: VapidKeys | undefined, send: typeof sendPush = sendPush,
+): Promise<void> {
+  const row = db.prepare("SELECT value FROM sync_state WHERE key='limit_alerts'").get() as { value: string } | undefined;
+  const state = row ? (JSON.parse(row.value) as { month: string; groups: string[] }) : null;
+  const { month, limits } = facts();
+  const told = state?.month === month ? state.groups : [];
+  const fresh = limits.filter((l) => !told.includes(l.group));
+  // the alarm can run every second, so nothing is written without news; it is written before sending, so a retry never sends twice
+  if (state && !fresh.length) return;
+  db.prepare("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('limit_alerts', ?)")
+    .run(JSON.stringify({ month, groups: [...told, ...fresh.map((l) => l.group)] }));
+  if (!state || !enabled || !keys) return;
+  const body = fresh.every((l) => l.over) ? 'A spending limit is used up.' : 'A spending limit is close.';
+  await sendToAll(db, subscriptions(db), JSON.stringify({ title: 'Your budget', body, tag: 'limit', url: '/month' }), keys, send);
 }

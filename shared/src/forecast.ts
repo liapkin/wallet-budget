@@ -121,8 +121,13 @@ export function forecast({ today, balanceCents, paydays, bonusMonths, salaryCent
     }
   }
 
+  return summarise({ today, balanceCents, events, perDayCents: Math.round((usualMonthlyCents * 12) / 365), horizon });
+}
+
+function summarise({ today, balanceCents, events, perDayCents, horizon }: {
+  today: string; balanceCents: number; events: ForecastEvent[]; perDayCents: number; horizon: number;
+}): Forecast {
   events.sort((a, b) => a.day.localeCompare(b.day));
-  const perDayCents = Math.round((usualMonthlyCents * 12) / 365);
   const days = [{ day: today, cents: balanceCents }];
   let cents = balanceCents;
   for (let n = 1; n <= horizon; n++) {
@@ -142,6 +147,27 @@ export function forecast({ today, balanceCents, paydays, bonusMonths, salaryCent
     lowest: days.reduce((low, d) => (d.cents < low.cents ? d : low)),
     belowZeroDay: before.find((d) => d.cents < 0)?.day ?? null,
   };
+}
+
+export type WhatIf = {
+  billChanges: { label: string; deltaCents: number }[]; // label of a monthly bill event
+  cancelled: string[]; // labels of bills, monthly or yearly
+  saveMoreCents: number; // extra a month, gone on the first of each following month
+};
+
+/** The same forecast with bills changed or dropped and more put aside. Runs in the browser. */
+export function whatIf(f: Forecast, { billChanges, cancelled, saveMoreCents }: WhatIf): Forecast {
+  const start = f.days[0]!;
+  const events = f.events
+    .filter((e) => e.kind === 'income' || !cancelled.includes(e.label))
+    .map((e) => {
+      const change = e.kind === 'bill' && billChanges.find((c) => c.label === e.label);
+      return change ? { ...e, cents: 0 - Math.max(0, change.deltaCents - e.cents) } : e;
+    });
+  if (saveMoreCents > 0) {
+    for (const { day } of f.days.slice(1)) if (day.endsWith('-01')) events.push({ day, label: 'Extra saving', cents: -saveMoreCents, kind: 'bill' });
+  }
+  return summarise({ today: start.day, balanceCents: start.cents, events, perDayCents: f.perDayCents, horizon: f.days.length - 1 });
 }
 
 /** The days money has to last: up to the next payday, or the whole horizon without one. */

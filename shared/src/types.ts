@@ -27,6 +27,7 @@ export type Config = {
   habits?: Habit[];
   yearlyBills?: YearlyBill[];
   weeklySummary?: boolean; // omitted = on
+  limitAlerts?: boolean; // omitted = on
   currency?: Currency; // omitted in legacy configs = EUR; one denomination per database
   income: {
     netSalaryPerMonth: number;
@@ -63,6 +64,7 @@ export type Config = {
     bufferMonth: string | null;
     takeoutPerMonth: number;
     kioskPerMonth: number;
+    groups?: Record<string, number>; // further monthly limits by spending group, cents
     note: string;
   };
   investing: {

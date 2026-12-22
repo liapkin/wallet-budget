@@ -15,8 +15,8 @@ import { routeKey, UsageMeter } from './meter.ts';
 import { nextReminderAt } from '../../shared/src/habits.ts';
 import { nextWeeklyAt } from '../../shared/src/weekly.ts';
 import type { Config } from '../../shared/src/types.ts';
-import { weeklyFacts } from '../../server/src/outlook.ts';
-import { canRunSync, nextAlarmAt, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from './schedule.ts';
+import { limitFacts, weeklyFacts } from '../../server/src/outlook.ts';
+import { canRunSync, nextAlarmAt, sendLimits, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from './schedule.ts';
 
 const BLOCKED_RETRY_MS = 300_000;
 
@@ -193,6 +193,11 @@ export class BudgetObject extends DurableObject<Env> {
       await withRuntime(this.runtime, () => sendWeekly(this.db, weeklyFacts, this.config().weeklySummary !== false, keys, now));
     } catch (e) {
       console.error('weekly summary failed:', (e as Error).message);
+    }
+    try {
+      await withRuntime(this.runtime, () => sendLimits(this.db, limitFacts, this.config().limitAlerts !== false, keys));
+    } catch (e) {
+      console.error('limit alert failed:', (e as Error).name); // the message could carry record data
     }
     if (now < this.syncDue()) return this.arm(this.syncDue());
     await this.usage.track('alarm:sync', () => withRuntime(this.runtime, () => this.sync.step()));

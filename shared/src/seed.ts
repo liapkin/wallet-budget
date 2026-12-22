@@ -17,5 +17,8 @@ const walk = (v: unknown): unknown => {
 
 export const seedToConfig = (json: unknown): Config => {
   const cfg = walk(json) as Config;
+  // keyed by group name, so the walk by key cannot see that these are money
+  const limits = (json as { caps?: { groups?: Record<string, number> } }).caps?.groups;
+  if (limits) cfg.caps.groups = Object.fromEntries(Object.entries(limits).map(([g, v]) => [g, toCents(v)]));
   return { ...cfg, currency: cfg.currency ?? 'EUR', investing: cfg.investing && { ...cfg.investing, crypto: (cfg.investing.crypto ?? []).map((h) => ({ ...h, paid: h.paid ?? 0 })), etfs: (cfg.investing.etfs ?? []).map((h) => ({ ...h, paid: h.paid ?? 0 })) }, allocation: cfg.allocation && { ...cfg.allocation, hiddenAccounts: cfg.allocation.hiddenAccounts ?? [] }, wallet: cfg.wallet && { ...cfg.wallet, incomeGroups: cfg.wallet.incomeGroups ?? ['Income'] } };
 };

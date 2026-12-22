@@ -20,3 +20,7 @@ test('converts money keys to cents, keeps nulls and non-money numbers', () => {
   assert.equal(c.currency, 'EUR');
   assert.equal(seedToConfig({ currency: 'USD' }).currency, 'USD');
 });
+
+test('group limits are euros in the seed and cents in the config', () => {
+  assert.deepEqual(seedToConfig({ caps: { groups: { Fun: 100, plan: 50 } } }).caps.groups, { Fun: 10000, plan: 5000 });
+});

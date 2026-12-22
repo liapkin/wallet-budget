@@ -30,12 +30,23 @@ export function savings(cfg: Config, balances: Cents) {
   return { total, emergency: goal(a.goals.emergency), sinking: goal(a.goals.sinking) };
 }
 
+export type Caps = Record<string, number> & { Takeout: number; Kiosk: number };
+
 // month is 'YYYY-MM'; caps.applyFrom is a date 'YYYY-MM-DD'
-export function capsFor(month: string, cfg: Config): { Takeout: number; Kiosk: number } | null {
+export function capsFor(month: string, cfg: Config): Caps | null {
   const c = cfg.caps;
   if ((c.bufferMonth && month === c.bufferMonth) || month < c.applyFrom.slice(0, 7)) return null;
-  return { Takeout: c.takeoutPerMonth, Kiosk: c.kioskPerMonth };
+  return { ...c.groups, Takeout: c.takeoutPerMonth, Kiosk: c.kioskPerMonth } as Caps;
 }
+
+export type CloseLimit = { group: string; cents: number; limit: number; over: boolean };
+
+/** Limits at 80% or more. */
+export const closeLimits = (caps: Caps | null, groupSpend: Cents): CloseLimit[] =>
+  Object.entries(caps ?? {}).flatMap(([group, limit]) => {
+    const cents = groupSpend[group] ?? 0;
+    return limit > 0 && cents * 5 >= limit * 4 ? [{ group, cents, limit, over: cents > limit }] : [];
+  });
 
 const walletGroups = (source: string): string[] | null => (source.startsWith('wallet:') ? source.slice(7).split('+') : null);
 

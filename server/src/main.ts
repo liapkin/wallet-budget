@@ -11,11 +11,13 @@ import { walletPayload } from './wallet-payload.ts';
 import { dietConfigError } from './diet-config.ts';
 import { habitsConfigError } from './habits-config.ts';
 import { yearlyConfigError } from './yearly-config.ts';
-import { IS_SPLIT, coreKeys, dismissNotice, forecastOutlook, linkedByMonth, monthly, noticesOutlook, suggest, suggestsLine, yearlyOutlook } from './outlook.ts';
+import { capsConfigError } from './caps-config.ts';
+import { IS_SPLIT, coreKeys, dismissNotice, forecastOutlook, linkedByMonth, monthCloseOutlook, monthGroupSpend, monthTyped, monthly, noticesOutlook, paydayOutlook, suggest, suggestsLine, villageOutlook, yearlyOutlook } from './outlook.ts';
 import { athensDay, athensLocalToUtc, athensMonth } from '../../shared/src/month.ts';
-import { capsFor, cashLines, monthStatus, suggestSplit, type Linked } from '../../shared/src/budget.ts';
-import { monthClose, pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
+import { capsFor, cashLines, suggestSplit, type Linked } from '../../shared/src/budget.ts';
+import { pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
 import { toCents } from '../../shared/src/money.ts';
+import { isPocket, pocket, type CashCount } from '../../shared/src/cash.ts';
 import { holdingsHistory, holdingsSummary, type CryptoQuotes } from '../../shared/src/crypto.ts';
 import type { Config } from '../../shared/src/types.ts';
 import { currentRuntime, runtimeEnv } from './runtime.ts';
@@ -66,13 +68,15 @@ app.get('/api/config', (req, res) => {
 export function updateConfig(req: Request, res: Response) {
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) bad('config must be an object');
-  for (const k of Object.keys(getConfig())) if (k !== 'currency' && k !== 'habits' && k !== 'yearlyBills' && k !== 'weeklySummary' && !(k in body)) bad(`missing config key: ${k}`);
+  for (const k of Object.keys(getConfig())) if (k !== 'currency' && k !== 'habits' && k !== 'yearlyBills' && k !== 'weeklySummary' && k !== 'limitAlerts' && !(k in body)) bad(`missing config key: ${k}`);
   const dietError = dietConfigError(body.diet);
   if (dietError) bad(dietError);
   const habitsError = habitsConfigError(body.habits);
   if (habitsError) bad(habitsError);
   const yearlyError = yearlyConfigError(body.yearlyBills, body.weeklySummary);
   if (yearlyError) bad(yearlyError);
+  const capsError = capsConfigError(body.caps, body.wallet?.groups, body.limitAlerts);
+  if (capsError) bad(capsError);
   try {
     setConfig(body as Config);
   } catch (e) {
@@ -579,18 +583,8 @@ app.get('/api/balances/history', (req, res) => {
   res.json((db.prepare('SELECT day, account, balance_cents AS balanceCents FROM balance_snapshots ORDER BY day, account').all() as { account: string }[]).filter((r) => !hidden.includes(r.account)));
 });
 
-const monthGroupSpend = (month: string): Record<string, number> =>
-  memo(`groupSpend:${month}`, () => Object.fromEntries(Object.entries(spendSummary()[month] ?? {}).map(([g, c]) => [g, c.cents])));
-const monthTyped = (month: string): Record<string, number> =>
-  memo(`typed:${month}`, () => Object.fromEntries((db.prepare('SELECT key, cents FROM core_actuals WHERE month=?').all(month) as { key: string; cents: number }[]).map((r) => [r.key, r.cents])));
-
 app.get('/api/month-close/:month', (req, res) => {
-  const month = monthParam(req.params.month);
-  const hidden = getConfig().allocation.hiddenAccounts;
-  const balances = Object.fromEntries((db.prepare('SELECT name, balance_cents AS c FROM accounts').all() as { name: string; c: number }[]).filter((a) => !hidden.includes(a.name)).map((a) => [a.name, a.c]));
-  const status = monthStatus(getConfig(), monthGroupSpend(month), monthTyped(month), linkedByMonth()[month]);
-  const row = db.prepare('SELECT json FROM month_close WHERE month=?').get(month) as { json: string } | undefined;
-  res.json({ transfers: monthClose(getConfig(), balances, status), done: row ? JSON.parse(row.json) : [] });
+  res.json(monthCloseOutlook(monthParam(req.params.month)));
 });
 
 app.put('/api/month-close/:month', (req, res) => {
@@ -599,6 +593,48 @@ app.put('/api/month-close/:month', (req, res) => {
   if (!Array.isArray(done) || !done.every((d) => typeof d === 'string')) bad('done must be an array of strings');
   db.prepare('INSERT OR REPLACE INTO month_close (month, json) VALUES (?, ?)').run(month, JSON.stringify(done));
   res.status(204).end();
+});
+
+app.get('/api/payday', (req, res) => {
+  res.json(paydayOutlook());
+});
+
+app.get('/api/village', (req, res) => {
+  res.json(villageOutlook());
+});
+
+app.post('/api/village/seen', (req, res) => {
+  villageOutlook(true);
+  res.status(204).end();
+});
+
+// ---- cash pocket
+
+const cashState = () => {
+  const hasAccount = !getConfig().allocation.hiddenAccounts.includes('Cash');
+  const account = hasAccount
+    ? (db.prepare("SELECT balance_cents AS cents FROM accounts WHERE name='Cash'").get() as { cents: number | null } | undefined)
+    : undefined;
+  if (!account) return { hasAccount: false, walletCents: null, count: null, pocketCents: null, records: [] };
+  const row = db.prepare("SELECT value FROM sync_state WHERE key='cash_count'").get() as { value: string } | undefined;
+  const count = row ? (JSON.parse(row.value) as CashCount) : null;
+  const all = db.prepare(`${SELECT} WHERE account='Cash' AND source IN (?, 'manual') ORDER BY date_utc DESC, id DESC`)
+    .all(activeSource()).map(present).filter(isPocket);
+  const since = Date.now() - 60 * 86_400_000;
+  return { hasAccount: true, walletCents: account.cents, count, pocketCents: pocket({ count, records: all }), records: all.filter((r) => Date.parse(r.dateUtc) >= since) };
+};
+
+app.get('/api/cash', (req, res) => {
+  res.json(cashState());
+});
+
+app.put('/api/cash/count', (req, res) => {
+  const cents = req.body?.cents;
+  if (!Number.isSafeInteger(cents) || cents < 0) bad('cents must be a whole number, 0 or more');
+  const before = cashState();
+  if (!before.hasAccount) bad('no Cash account');
+  db.prepare("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('cash_count', ?)").run(JSON.stringify({ cents, at: new Date().toISOString() }));
+  res.json({ gapCents: before.pocketCents === null ? null : before.pocketCents - cents, ...cashState() });
 });
 
 app.get('/api/year/:y', (req, res) => {

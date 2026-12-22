@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { forecast, paydays, usualMonthly } from './forecast.ts';
+import { forecast, paydays, usualMonthly, whatIf } from './forecast.ts';
 import type { RecurringItem } from './recurring.ts';
 
 const inc = (day: string, cents: number) => ({ day, cents });
@@ -174,4 +174,35 @@ test('a bonus that already arrived is not expected again, nor taken for the sala
   assert.deepEqual(labels(inc('2026-12-18', 200000), inc('2026-12-15', 120000)), paid);
   assert.deepEqual(labels(inc('2026-12-15', 190000), inc('2026-12-17', 90000)), paid); // smaller than planned
   assert.deepEqual(labels(inc('2026-12-15', 190000)), paid); // inside the salary
+});
+
+const base = () => run({
+  paydays: [{ day: 28, cents: 50000 }], bills: [bill('2026-12-24', 3000)], yearly: [{ label: 'Insurance', cents: 7000, month: 1, day: 10 }], usualMonthlyCents: 30000,
+});
+const nothing = { billChanges: [], cancelled: [], saveMoreCents: 0 };
+const billCents = (f: ReturnType<typeof run>) => [...new Set(f.events.filter((e) => e.label === 'RENT').map((e) => e.cents))];
+
+test('what if: no change gives the same forecast', () => {
+  assert.deepEqual(whatIf(base(), nothing), base());
+});
+
+test('what if: a changed bill, never below 0', () => {
+  const dearer = whatIf(base(), { ...nothing, billChanges: [{ label: 'RENT', deltaCents: 500 }] });
+  assert.deepEqual(billCents(dearer), [-3500]);
+  assert.equal(dearer.safeCents, base().safeCents - 500);
+  assert.deepEqual(billCents(whatIf(base(), { ...nothing, billChanges: [{ label: 'RENT', deltaCents: -9000 }] })), [0]);
+});
+
+test('what if: cancelled bills go, pay stays', () => {
+  const f = whatIf(base(), { ...nothing, cancelled: ['RENT', 'Insurance', 'Salary'] });
+  assert.deepEqual([...new Set(f.events.map((e) => e.label))], ['Salary']);
+  assert.equal(f.nextPayday, '2026-12-28');
+});
+
+test('what if: saving more leaves on the first of each following month and moves the lowest point', () => {
+  const f = whatIf(base(), { ...nothing, saveMoreCents: 100000 });
+  assert.deepEqual(f.events.filter((e) => e.label === 'Extra saving').map((e) => e.day), ['2027-01-01', '2027-02-01', '2027-03-01']);
+  assert.equal(f.days.at(-1)!.cents, base().days.at(-1)!.cents - 300000);
+  assert.equal(f.lowest.cents, Math.min(...f.days.map((d) => d.cents)));
+  assert.ok(f.lowest.cents < 0);
 });

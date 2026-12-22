@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { allocation, annualInvesting, capsFor, coreActuals, goalEta, monthStatus, monthVerdict, plannedGroups, savings, savingsAccounts, suggestSplit } from './budget.ts';
+import { allocation, annualInvesting, capsFor, coreActuals, goalEta, monthStatus, monthVerdict, plannedGroups, savings, savingsAccounts, suggestSplit, closeLimits } from './budget.ts';
 import { seedToConfig } from './seed.ts';
 
 const seed = () => seedToConfig(JSON.parse(readFileSync(new URL('../../config/seed-config.example.json', import.meta.url), 'utf8')));
@@ -223,4 +223,24 @@ test('verdict: no salary means no deficit, no budget means none', () => {
   empty.allocation.funPerMonth = 0;
   const none = judge({ Fun: 500 }, { cfg: empty, day: 2 });
   assert.deepEqual([none.level, none.early], ['none', false]);
+});
+
+const limited = () => {
+  const cfg = seedToConfig(JSON.parse(readFileSync(new URL('../../config/seed-config.example.json', import.meta.url), 'utf8')));
+  cfg.caps = { ...cfg.caps, applyFrom: '2026-01-01', bufferMonth: '2026-03', takeoutPerMonth: 6000, kioskPerMonth: 0, groups: { Fun: 10000 } };
+  return cfg;
+};
+
+test('group limits follow the same start and buffer month as the caps', () => {
+  assert.deepEqual(capsFor('2026-02', limited()), { Fun: 10000, Takeout: 6000, Kiosk: 0 });
+  assert.equal(capsFor('2026-03', limited()), null);
+  assert.equal(capsFor('2025-12', limited()), null);
+});
+
+test('close limits: from 80%, over above 100%, none at a limit of 0', () => {
+  const caps = capsFor('2026-02', limited());
+  assert.deepEqual(closeLimits(caps, { Fun: 7999, Takeout: 4800, Kiosk: 500 }), [{ group: 'Takeout', cents: 4800, limit: 6000, over: false }]);
+  assert.deepEqual(closeLimits(caps, { Fun: 10001, Takeout: 0 }), [{ group: 'Fun', cents: 10001, limit: 10000, over: true }]);
+  assert.equal(closeLimits(caps, { Fun: 10000 })[0]!.over, false);
+  assert.deepEqual(closeLimits(null, { Fun: 10001 }), []);
 });
