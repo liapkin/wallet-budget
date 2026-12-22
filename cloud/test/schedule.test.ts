@@ -68,7 +68,7 @@ test('reminders: no keys or no habits sends nothing but still advances the check
 });
 
 // 2026-07-12 is a Sunday; 18:00 Athens is 15:00 UTC
-const facts = () => ({ fun: 'ok' as const, billsDue: 1, notices: 0 });
+const facts = () => ({ budget: 'within' as const, billsDue: 1, notices: 0 });
 const noFacts = () => assert.fail('facts must not be computed');
 const checkedAt = (sqlite: DatabaseSync) => (sqlite.prepare("SELECT value FROM sync_state WHERE key='weekly_check_at'").get() as { value: string }).value;
 

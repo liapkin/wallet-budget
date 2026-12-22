@@ -150,7 +150,7 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 - Sent on Sunday at 18:00 Europe/Athens, at most once per summary time. The check time is stored in `sync_state` before sending, so a retry does not send twice.
 - Off when `config.weeklySummary` is false; omitted means on.
 - Sent only to subscribed push devices.
-- Text: fun status (none, ok, tight, over), bills due in the next 6 days, and the number of notices. Never amounts, merchants or group names.
+- Text: the month verdict level (nothing for none), bills due in the next 6 days, and the number of notices. Never amounts, merchants or group names.
 
 ## 4. Budget model
 
@@ -163,6 +163,7 @@ Fixed amounts in the database currency, not percentages.
 - Month-end transfers all leave the payroll account (none when it is unset). In order emergency, sinking: amount = min(gap, monthly cap if set, payroll balance left). Invest comes last: min(investing so far floored at 0, balance left) into the first investment account. Steps whose deposit account is the payroll account are skipped. Transfers never sum to more than the payroll balance.
 - Core actuals per month: each core line has an actual. Lines whose source is `wallet:Group+Group` are read from the groups, plus any typed amount; the rest are typed; a standing, in-plan typed line with no value yet counts at its plan and is marked assumed (a typed 0 overrides). Non-standing lines show only in months where a value is typed.
 - Month status: fun = sum of the fun groups; unplanned = spend in groups that are not fed to a core line, fun, covered by core, excluded, or income; investing so far = salary − core actuals − fun − unplanned − sinking monthly cap.
+- Month verdict (`monthVerdict`, used by the Month scene, recap and weekly summary): budget = core plan + fun. Total = expected core + fun + unplanned. In the current month an in-plan record-fed line under plan is expected at actual + plan × days left / days in month, capped at the plan, or at the plan when nothing is spent; every other line, and every line of another month, at its actual. Projected = total with fun carried to month end (current month only). Level, first match: deficit (salary set and total above it), none (no budget), over (total above budget), heading (projected above budget, not in days 1 to 5 of the current month), funOver (fun above its plan), within.
 - Caps: takeout and kiosk have monthly caps from the `applyFrom` date. Both sit inside fun. An optional buffer month (nullable) has no target.
 - Optional config: investment accounts (their balances sum to "invested so far") and a payroll account, both chosen from the synced accounts.
 - Crypto holdings (`investing.crypto`: symbol, coin amount, total paid in cents, optional tag) are entered by hand. Each sync fetches EUR prices from CoinMarketCap (`COINMARKETCAP_API_KEY` in `.env`; skipped when unset or no holdings) stores each coin's price and 24h change in `crypto_snapshots` (history for `GET /api/holdings/crypto`), and stores the total as the local account `Crypto` (id `local:crypto`) plus a daily `balance_snapshots` row, which can be ticked as an investment account. A price failure is logged and does not fail the sync. Local accounts are never written to Wallet.
@@ -232,9 +233,10 @@ Other additions:
 - The app reloads its data when it returns to the foreground after more than 5 minutes. Month marks the sync stale when the last sync is over 3 hours old.
 - Pages with unsaved config edits ask before in-app navigation.
 - Spending calendar (Month): each day is shaded by discretionary spend (fun and unplanned), the same rule as the pace chart. Tapping a day lists all its spend records; core lines on that day are marked.
+- Month card: spent = core actuals + fun + unplanned against core plan + fun; the unplanned part is named when not zero. Core costs still reserved are named on their own line, so the card explains why Pip can be over before spent is.
 - Coming up (Month): safe to spend until payday (or for the next 90 days), linking to Forecast; then the upcoming recurring and yearly payments, linking to Recurring.
 - Pip noticed (Month, current month only): the Notices rule, at most 5, each dismissible; a recap notice links to the recap.
-- Monthly recap (Month): "Play recap" for a complete past month with spend, or `?recap=1` on Month. Slides: total spent, plan, what changed, biggest single spend, transfers to make or all done.
+- Monthly recap (Month): "Play recap" for a complete past month with spend, or `?recap=1` on Month. Title, plan and end slides follow the month verdict; spent includes unplanned. Slides: total spent, plan, what changed, biggest single spend, transfers to make or all done.
 - Command palette: Ctrl/Cmd+K opens a search over screens, spending groups and actions.
 - Settings: "Weekly summary" switch, hosted only; saves `weeklySummary`.
 - Year story: a year review in slides. The running month is excluded from lowest and highest month and from the year on year comparison, which uses the same months of the prior year.
@@ -245,13 +247,13 @@ Other additions:
 
 ### Mood
 
-`shared/src/mood.ts` sets the Month scene from the month's figures. It is display only.
+`shared/src/mood.ts` sets the Month scene from the month verdict. It is display only.
 
-- Weather from fun spend against the fun plan: storm when spent exceeds the plan; otherwise sun, cloud, overcast or rain by projected spend as a share of the plan (current month: the projection; past months: spent) at up to 90%, 100%, 115% and above. No fun plan: sun. In the first five days of the current month, anything but sun and storm shows as cloud.
+- Weather: sun for within and none, cloud for funOver, overcast for heading, rain for over, storm for deficit. A projected overshoot in days 1 to 5 of the current month turns sun into cloud.
 - Pip: happy in sun, calm in cloud, worried in overcast and rain, sad in storm; asleep from 22:00 to 06:00 in the current month.
 - Sky: day in past months; in the current month dawn 06:00 to 08:00, day to 18:00, dusk to 21:00, night otherwise.
 - Season from the calendar month: winter Dec to Feb, spring Mar to May, summer Jun to Aug, autumn Sep to Nov.
-- Purse: 0 with no fun plan or nothing left; otherwise 1 to 4 by the share of the plan left (up to 25%, 50%, 75%, more).
+- Purse: money left in the budget measured against the fun plan. 0 with no fun plan or nothing left; otherwise 1 to 4 (up to 25%, 50%, 75%, more).
 - With amounts hidden, weather is sun, Pip calm and purse 2. Sky and season still follow the clock and calendar.
 
 ## 8. Phases and acceptance checks

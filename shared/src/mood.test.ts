@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mood, type MoodInput } from './mood.ts';
 
-const base: MoodInput = { funCents: 0, funPlanCents: 10000, funProjectedCents: null, day: 15, current: true, hour: 12, month: '2026-07' };
+const base: MoodInput = { level: 'within', early: false, left: 10000, funPlanCents: 10000, current: true, hour: 12, month: '2026-07' };
 const of = (o: Partial<MoodInput>) => mood({ ...base, ...o });
 
 test('full result', () => assert.deepEqual(of({}), { sky: 'day', weather: 'sun', season: 'summer', pip: 'happy', purse: 4 }));
@@ -14,25 +14,16 @@ test('sky by hour; past months are always day', () => {
   }
 });
 
-test('weather and pip by ratio', () => {
+test('weather and pip by level', () => {
   for (const [o, weather, pip] of [
-    [{ funCents: 9000 }, 'sun', 'happy'],
-    [{ funCents: 9001 }, 'cloud', 'calm'],
-    [{ funCents: 10000 }, 'cloud', 'calm'],
-    [{ funProjectedCents: 10001 }, 'overcast', 'worried'],
-    [{ funProjectedCents: 11500 }, 'overcast', 'worried'],
-    [{ funProjectedCents: 11501 }, 'rain', 'worried'],
-    [{ funProjectedCents: 0, funCents: 9500 }, 'sun', 'happy'],
-    [{ funCents: 10001 }, 'storm', 'sad'],
-    [{ funCents: 10001, funProjectedCents: 5000 }, 'storm', 'sad'],
-    // first five days of the running month are not judged harshly
-    [{ day: 5, funProjectedCents: 20000 }, 'cloud', 'calm'],
-    [{ day: 6, funProjectedCents: 20000 }, 'rain', 'worried'],
-    [{ day: 5, funProjectedCents: 9000 }, 'sun', 'happy'],
-    [{ day: 5, funCents: 10001 }, 'storm', 'sad'],
-    [{ day: 5, current: false, funProjectedCents: 20000 }, 'rain', 'worried'],
-    [{ funPlanCents: 0 }, 'sun', 'happy'],
-    [{ funPlanCents: 0, funCents: 1 }, 'storm', 'sad'],
+    [{ level: 'within' }, 'sun', 'happy'],
+    [{ level: 'none' }, 'sun', 'happy'],
+    [{ level: 'funOver' }, 'cloud', 'calm'],
+    [{ level: 'within', early: true }, 'cloud', 'calm'],
+    [{ level: 'heading' }, 'overcast', 'worried'],
+    [{ level: 'over' }, 'rain', 'worried'],
+    [{ level: 'deficit' }, 'storm', 'sad'],
+    [{ level: 'deficit', early: true }, 'storm', 'sad'],
   ] as const) {
     const m = of(o);
     assert.deepEqual([m.weather, m.pip], [weather, pip], JSON.stringify(o));
@@ -46,9 +37,9 @@ test('pip sleeps at night in the running month only', () => {
   }
 });
 
-test('purse by share of fun left', () => {
-  for (const [funCents, purse] of [[12000, 0], [10000, 0], [9999, 1], [7500, 1], [7499, 2], [5000, 2], [4999, 3], [2500, 3], [2499, 4], [-100, 4]] as const) {
-    assert.equal(of({ funCents }).purse, purse, `${funCents}`);
+test('purse by money left against the fun plan', () => {
+  for (const [left, purse] of [[-2000, 0], [0, 0], [1, 1], [2500, 1], [2501, 2], [5000, 2], [5001, 3], [7500, 3], [7501, 4], [50000, 4]] as const) {
+    assert.equal(of({ left }).purse, purse, `${left}`);
   }
   assert.equal(of({ funPlanCents: 0 }).purse, 0);
 });

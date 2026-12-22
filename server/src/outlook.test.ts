@@ -121,11 +121,11 @@ test('suggest: keyword, history, nothing', async () => {
   assert.deepEqual(await get(''), { group: null, category: null });
 });
 
-test('weekly facts: fun used up, bills of the next seven days', () => {
+test('weekly facts: over budget, bills of the next seven days', () => {
   setConfig({ ...getConfig(), yearlyBills: [yearlyBill(6), yearlyBill(7, 'Road tax')] });
   add(0, 20_000, 'BIG NIGHT');
   const facts = weeklyFacts();
-  assert.deepEqual([facts.fun, facts.billsDue], ['over', 1]);
+  assert.deepEqual([facts.budget, facts.billsDue], ['over', 1]);
 });
 
 test('config: yearly bills and weekly summary are validated and optional', async () => {

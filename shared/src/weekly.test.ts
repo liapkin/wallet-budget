@@ -30,10 +30,16 @@ for (const [name, since, now, expected] of due) {
 }
 
 test('text', () => {
-  assert.deepEqual(weeklyText({ fun: 'ok', billsDue: 1, notices: 1 }), {
-    title: 'Your week', body: 'Fun money is on track. 1 bill due this week. Pip has 1 thing to show you.',
+  assert.deepEqual(weeklyText({ budget: 'within', billsDue: 1, notices: 1 }), {
+    title: 'Your week', body: "You're within budget. 1 bill due this week. Pip has 1 thing to show you.",
   });
-  assert.equal(weeklyText({ fun: 'tight', billsDue: 2, notices: 3 }).body, 'Fun money is running fast. 2 bills due this week. Pip has 3 things to show you.');
-  assert.equal(weeklyText({ fun: 'over', billsDue: 0, notices: 0 }).body, 'Fun money is used up. No bills due this week.');
-  assert.equal(weeklyText({ fun: 'none', billsDue: 0, notices: 0 }).body, 'No bills due this week.');
+  assert.equal(weeklyText({ budget: 'heading', billsDue: 2, notices: 3 }).body, 'On track to go over budget. 2 bills due this week. Pip has 3 things to show you.');
+  for (const [budget, text] of [
+    ['funOver', 'Within budget, but fun money is over. '],
+    ['over', "You're over budget. "],
+    ['deficit', 'This month costs more than you earn. '],
+    ['none', ''],
+  ] as const) {
+    assert.equal(weeklyText({ budget, billsDue: 0, notices: 0 }).body, `${text}No bills due this week.`);
+  }
 });

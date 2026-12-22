@@ -36,15 +36,20 @@ const stats = (over: Partial<Parameters<typeof recapStats>[0]> = {}) =>
   recapStats({ cfg: cfg(), month: '2026-11', spend: {}, typed: {}, records: [], close: null, today: '2026-12-10', ...over });
 
 describe('recapStats', () => {
-  it('judges fun money and matches the Month screen plan figures', () => {
+  it('judges the whole month and matches the Month screen plan figures', () => {
     const c = cfg();
-    const s = stats({ spend: { '2026-11': { Kiosk: cell(12000) } } });
-    const st = monthStatus(c, { Kiosk: 12000 }, {});
-    expect(s.verdict).toBe('over');
-    expect(s.plan).toEqual({ spend: st.core + st.fun, budget: allocation(c).core + allocation(c).fun });
-    expect(stats({ spend: { '2026-11': { Kiosk: cell(10000) } } }).verdict).toBe('within');
+    const spend = { '2026-11': { Kiosk: cell(12000), Gifts: cell(700) } };
+    const s = stats({ spend });
+    const st = monthStatus(c, { Kiosk: 12000, Gifts: 700 }, {});
+    expect(st.unplanned).toBe(700);
+    expect(s.level).toBe('funOver');
+    expect(s.plan).toEqual({ spend: st.core + st.fun + st.unplanned, budget: allocation(c).core + allocation(c).fun });
+    expect(stats({ spend: { '2026-11': { Kiosk: cell(10000) } } }).level).toBe('within');
+    expect(stats({ spend: { '2026-11': { Gifts: cell(50000) } } }).level).toBe('over');
+    expect(stats({ spend: { '2026-11': { Gifts: cell(900000) } } }).level).toBe('deficit');
     c.allocation.funPerMonth = 0;
-    expect(stats({ cfg: c }).verdict).toBe('none');
+    c.coreExpenses = [];
+    expect(stats({ cfg: c }).level).toBe('none');
   });
 
   it('has nothing to show for a month without data', () => {
@@ -83,7 +88,7 @@ describe('recapStats', () => {
     const linked = { [cfg().coreExpenses[0]!.key]: { Kiosk: 5000 } };
     const records = [row(1, { grp: 'Kiosk', amountCents: -5000, coreKey: 'x' }), row(2, { grp: 'Kiosk', amountCents: -300 })] as Row[];
     const s = stats({ spend, linked, records });
-    expect(s.verdict).toBe('within');
+    expect(s.level).toBe('within');
     expect(s.largest!.cents).toBe(300);
   });
 

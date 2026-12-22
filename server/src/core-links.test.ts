@@ -63,9 +63,9 @@ test('link, summary, coreKey on rows, unlink', async () => {
 
 test('linked records stop counting as fun on the server too', async () => {
   add(1, 'MARIA', 'Fun', { cents: 3000 });
-  assert.equal(weeklyFacts().fun, 'over');
+  assert.equal(weeklyFacts().budget, 'over');
   await link(1, 'cleaner');
-  assert.equal(weeklyFacts().fun, 'ok');
+  assert.equal(weeklyFacts().budget, 'within');
 });
 
 test('rejects unknown records, non-expenses, duplicates, unknown keys and split withdrawals', async () => {

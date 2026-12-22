@@ -1,3 +1,4 @@
+import { projectMonthEnd } from './analysis.ts';
 import type { Config, Goal } from './types.ts';
 
 type Cents = Record<string, number>;
@@ -105,4 +106,35 @@ export function monthStatus(cfg: Config, groupSpend: Cents, typed: Cents, linked
   const core = lines.reduce((s, l) => s + (l.actual ?? 0), 0);
   const investingSoFar = cfg.income.netSalaryPerMonth - core - fun - unplanned - a.goals.sinking.perMonth;
   return { lines, core, fun, unplanned, investingSoFar };
+}
+
+export type Level = 'within' | 'funOver' | 'heading' | 'over' | 'deficit' | 'none';
+
+/** The whole month judged against the budget, then the salary. */
+export function monthVerdict(cfg: Config, st: ReturnType<typeof monthStatus>, { day, total, current }: { day: number; total: number; current: boolean }) {
+  const { core, fun, salary } = allocation(cfg);
+  const budget = core + fun;
+  const planned = new Set(coreLines(cfg).map((l) => l.key));
+  // while the month runs, what a record-fed line has not spent yet stays reserved, and is released as the days pass
+  const coreExpected = !current
+    ? st.core
+    : st.lines.reduce((s, l) => {
+        const actual = l.actual ?? 0;
+        if (!l.wallet || !planned.has(l.key) || actual >= l.plan) return s + actual;
+        return s + (actual <= 0 ? l.plan : Math.min(l.plan, actual + Math.round((l.plan * (total - day)) / total)));
+      }, 0);
+  const spent = coreExpected + st.fun + st.unplanned;
+  // only fun is projected: unplanned spend is one-off
+  const projected = current ? spent - st.fun + projectMonthEnd(st.fun, day, total) : spent;
+  // a projection from a few days is too noisy to call
+  const noisy = current && day <= 5;
+  const level: Level =
+    salary > 0 && spent > salary ? 'deficit'
+    : budget <= 0 ? 'none'
+    : spent > budget ? 'over'
+    : projected > budget && !noisy ? 'heading'
+    : st.fun > fun ? 'funOver'
+    : 'within';
+  const early = noisy && budget > 0 && spent <= budget && projected > budget;
+  return { level, early, budget, total: spent, projected, left: budget - spent, keep: salary - spent };
 }

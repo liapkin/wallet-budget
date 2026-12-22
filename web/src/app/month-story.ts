@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output, resource } from '@angular/core';
 import { isSpend } from '../../../shared/src/analysis.ts';
-import { allocation, monthStatus, plannedGroups, type Linked } from '../../../shared/src/budget.ts';
+import { monthStatus, monthVerdict, plannedGroups, type Level, type Linked } from '../../../shared/src/budget.ts';
 import { athensDay } from '../../../shared/src/month.ts';
 import type { Summary } from '../../../shared/src/summary.ts';
 import type { Config } from '../../../shared/src/types.ts';
@@ -25,13 +25,10 @@ export function recapStats({ cfg, month, spend, typed, linked, records, close, t
   const cells = (m: string) => Object.fromEntries(Object.entries(spend[m] ?? {}).map(([g, c]) => [g, c.cents]));
   const cur = cells(month);
   const st = monthStatus(cfg, cur, typed, linked);
-  const alloc = allocation(cfg);
-  // the same two sums as the Month screen
-  const used = st.core + st.fun;
-  const budget = alloc.core + alloc.fun;
+  // a complete month, so nothing is reserved or projected; the same verdict as the Month screen
+  const { level, total, budget } = monthVerdict(cfg, st, { day: 0, total: 0, current: false });
   const hasData = !!Object.keys(cur).length || !!Object.keys(typed).length;
-  const plan = hasData && (used || budget) ? { spend: used, budget } : null;
-  const verdict: 'within' | 'over' | 'none' = alloc.fun <= 0 ? 'none' : st.fun > alloc.fun ? 'over' : 'within';
+  const plan = hasData && (total || budget) ? { spend: total, budget } : null;
 
   const from = cfg.wallet.completeFrom ?? '';
   const prior = [1, 2, 3].map((i) => addMonths(month, -i)).filter((m) => m >= from && spend[m]).map(cells);
@@ -58,7 +55,7 @@ export function recapStats({ cfg, month, spend, typed, linked, records, close, t
   const due = month === addMonths(today.slice(0, 7), -1) ? (close?.transfers ?? []).filter((t) => t.cents > 0) : [];
   const transfers = due.map((t) => ({ key: t.key, label: t.label, cents: t.cents, done: close!.done.includes(t.key) }));
 
-  return { verdict, plan, changes, largest, transfers, within: plan ? plan.spend <= plan.budget : verdict !== 'over' };
+  return { level, plan, changes, largest, transfers, within: level !== 'over' && level !== 'deficit' };
 }
 
 type Slide = StorySlide & { id: 'title' | 'plan' | 'changes' | 'largest' | 'transfers' | 'end' };
@@ -80,13 +77,13 @@ type Slide = StorySlide & { id: 'title' | 'plan' | 'changes' | 'largest' | 'tran
           @switch (slide.id) {
             @case ('title') {
               <div class="big">{{ label(month()) }}</div>
-              <p>{{ s.verdict === 'none' ? 'No fun money was planned.' : s.verdict === 'over' ? 'You went over fun money.' : 'You stayed within fun money.' }}</p>
+              <p>{{ title[s.level] }}</p>
             }
             @case ('plan') {
               <h2>You spent</h2>
               <div class="big num">{{ fmt(s.plan!.spend) }}</div>
-              <p>of {{ fmt(s.plan!.budget) }} planned for core and fun</p>
-              <p>{{ fmt(abs(s.plan!.budget - s.plan!.spend)) }} {{ s.within ? 'under' : 'over' }} plan</p>
+              <p>of {{ fmt(s.plan!.budget) }} planned</p>
+              <p>{{ fmt(abs(s.plan!.budget - s.plan!.spend)) }} {{ s.plan!.spend > s.plan!.budget ? 'over' : 'under' }} plan</p>
             }
             @case ('changes') {
               <h2>What changed</h2>
@@ -132,6 +129,15 @@ export class MonthStory {
   protected color = groupColor;
   protected label = monthLabel;
   protected abs = Math.abs;
+  // heading needs a running month, so a recap never has it
+  protected title: Record<Level, string> = {
+    within: 'You stayed within budget.',
+    funOver: 'Within budget, but fun money went over.',
+    heading: 'You stayed within budget.',
+    over: 'You went over budget.',
+    deficit: 'You spent more than you earned.',
+    none: 'No budget was planned.',
+  };
   private api = inject(Api);
   protected data = resource({
     params: () => this.month(),
@@ -155,13 +161,14 @@ export class MonthStory {
     const s = this.stats();
     if (!s) return [];
     const mood = (ok: boolean) => (ok ? 'happy' : 'worried');
+    const judged = s.level === 'none' || s.level === 'funOver' ? 'calm' : mood(s.within);
     const all: (Slide | false)[] = [
-      { id: 'title', hue: 3, mood: s.verdict === 'none' ? 'calm' : mood(s.verdict === 'within') },
-      !!s.plan && { id: 'plan', hue: 1, mood: mood(s.within) },
+      { id: 'title', hue: 3, mood: judged },
+      !!s.plan && { id: 'plan', hue: 1, mood: judged },
       !!s.changes.length && { id: 'changes', hue: 2, mood: mood(s.changes[0]!.diff < 0), scale: 4 },
       !!s.largest && { id: 'largest', hue: 5, mood: 'calm' },
       !!s.transfers.length && { id: 'transfers', hue: 7, mood: this.allDone() ? 'happy' : 'calm', scale: 4 },
-      { id: 'end', hue: 4, mood: mood(s.within) },
+      { id: 'end', hue: 4, mood: judged },
     ];
     return all.filter((x): x is Slide => !!x);
   });

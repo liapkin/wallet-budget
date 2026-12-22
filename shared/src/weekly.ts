@@ -1,3 +1,4 @@
+import type { Level } from './budget.ts';
 import { athensDay, athensLocalToUtc } from './month.ts';
 
 /** Next Sunday 18:00 Athens strictly after now, UTC ms. */
@@ -17,11 +18,18 @@ export function weeklyDue(sinceIso: string, nowIso: string): boolean {
   return nextWeeklyAt(new Date(from).toISOString()) <= now;
 }
 
-const FUN = { ok: 'Fun money is on track.', tight: 'Fun money is running fast.', over: 'Fun money is used up.', none: '' };
+const BUDGET: Record<Level, string> = {
+  within: "You're within budget.",
+  funOver: 'Within budget, but fun money is over.',
+  heading: 'On track to go over budget.',
+  over: "You're over budget.",
+  deficit: 'This month costs more than you earn.',
+  none: '',
+};
 
 // shown on a lock screen: no amounts, merchants or group names
-export function weeklyText({ fun, billsDue, notices }: { fun: keyof typeof FUN; billsDue: number; notices: number }): { title: string; body: string } {
+export function weeklyText({ budget, billsDue, notices }: { budget: Level; billsDue: number; notices: number }): { title: string; body: string } {
   const bills = billsDue ? `${billsDue} ${billsDue === 1 ? 'bill' : 'bills'} due this week.` : 'No bills due this week.';
   const pip = notices > 0 ? `Pip has ${notices} ${notices === 1 ? 'thing' : 'things'} to show you.` : '';
-  return { title: 'Your week', body: [FUN[fun], bills, pip].filter(Boolean).join(' ') };
+  return { title: 'Your week', body: [BUDGET[budget], bills, pip].filter(Boolean).join(' ') };
 }

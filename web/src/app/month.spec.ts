@@ -59,7 +59,7 @@ describe('month', () => {
 
   it('shows the scene, the calendar and what is due next', async () => {
     const el = await show({ '/api/records': [row(1, { grp: 'Takeout' }), row(2, { grp: 'Takeout', amountCents: -750 })] });
-    expect(el.querySelector('app-world .say p')!.textContent).toMatch(/fun/i);
+    expect(el.querySelector('app-world .say p')!.textContent).toMatch(/budget/i);
     expect(el.querySelector('app-spend-calendar button[aria-label^="Sat 5 "], app-spend-calendar button[aria-label*=" 5 "]')!.getAttribute('aria-label')).toContain('€20.00');
     expect(el.querySelector('.due')!.textContent).toContain('Gym membership');
     expect(el.querySelector('.due a')!.getAttribute('href')).toBe('/recurring');
@@ -146,5 +146,56 @@ describe('month', () => {
     const fun = [...el.querySelectorAll('.kpi')].find((k) => k.querySelector('.label')!.textContent === 'Fun left')!;
     expect(fun.textContent).toContain('€90.00');
     expect(el.querySelector('app-spend-calendar button[aria-label*=" 5 "]')!.getAttribute('aria-label')).toContain('€10.00');
+  });
+
+  // rent 500 typed, food 300 record-fed, fun 200; day 15 of the running month
+  const judged = async (spend: Record<string, number>) => {
+    const c = config();
+    c.income.netSalaryPerMonth = 200000;
+    c.coreExpenses = [
+      { key: 'rent', label: 'Rent', plan: 50000, source: 'manual' },
+      { key: 'food', label: 'Food', plan: 30000, source: 'wallet:Groceries' },
+    ];
+    c.allocation.funGroups = ['Kiosk'];
+    c.allocation.funPerMonth = 20000;
+    const [y, m] = month.split('-').map(Number);
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(Date.UTC(y!, m! - 1, 15, 12)) });
+    try {
+      const cells = Object.fromEntries(Object.entries(spend).map(([g, cents]) => [g, { cents, count: 1 }]));
+      return await show({ '/api/config': c, '/api/summary': { spend: { [month]: cells }, income: {} } });
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  const said = (el: HTMLElement) => [...el.querySelectorAll('app-world .say p, app-world .say small')].map((x) => x.textContent!.trim()).join(' | ');
+
+  it('has Pip judge the whole month, not only fun', async () => {
+    expect(said(await judged({ Groceries: 30000, Kiosk: 5000 }))).toContain("You're within budget, €150.00 free to spend.");
+    TestBed.resetTestingModule();
+    expect(said(await judged({ Groceries: 30000, Kiosk: 12000 }))).toContain('over budget.');
+    TestBed.resetTestingModule();
+    expect(said(await judged({ Gifts: 200000 }))).toContain('more than you earn.');
+  });
+
+  it('counts unplanned spend in the month card, as Pip does', async () => {
+    const el = await judged({ Groceries: 30000, Kiosk: 15000, Gifts: 60000 });
+    const big = el.querySelector('.kpi.big')!;
+    expect(big.textContent).toContain('includes €600.00 unplanned');
+    expect(big.querySelector('.progress i')!.classList).toContain('over');
+    expect(said(el)).toContain('€550.00 over budget.');
+  });
+
+  it('names the reserved core costs that make Pip stricter than the card', async () => {
+    const el = await judged({ Kiosk: 15000, Gifts: 10000 });
+    expect(el.querySelector('.kpi.big')!.textContent).toContain('€300.00 core costs still to come');
+    expect(said(el)).toContain('€50.00 over budget.');
+  });
+
+  it('gives away no amount through Pip when amounts are hidden', async () => {
+    hidden.set(true);
+    const el = await judged({ Gifts: 200000 });
+    expect(el.querySelector('app-world')!.textContent).toContain('Amounts are hidden.');
+    expect(el.querySelector('app-world')!.innerHTML).not.toMatch(/[€$]\s?\d/);
+    expect(el.querySelector('.kpi.big')!.textContent).not.toMatch(/[€$]\s?\d/);
   });
 });

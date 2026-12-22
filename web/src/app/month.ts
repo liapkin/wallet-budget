@@ -3,7 +3,7 @@ import { Component, computed, DestroyRef, effect, inject, resource, signal, untr
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import { map } from 'rxjs';
-import { allocation, capsFor, goalEta, monthStatus, plannedGroups, savings } from '../../../shared/src/budget.ts';
+import { allocation, capsFor, goalEta, monthStatus, monthVerdict, plannedGroups, savings } from '../../../shared/src/budget.ts';
 import { currencySymbol, fmt } from './format.ts';
 import { breakdown, isSpend, projectMonthEnd, trendToDay } from '../../../shared/src/analysis.ts';
 import { athensDay, athensMonth } from '../../../shared/src/month.ts';
@@ -135,6 +135,8 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
           <span class="value"><app-roll [cents]="v.spend" /></span>
           <div class="progress"><i [class.over]="v.spend > v.budget" [style.width.%]="v.spendPct"></i></div>
           <span class="sub">of {{ fmt(v.budget) }} (core {{ fmt(v.alloc.core) }} + fun {{ fmt(v.alloc.fun) }})</span>
+          @if (v.st.unplanned) { <span class="sub">includes {{ fmt(v.st.unplanned) }} unplanned</span> }
+          @if (v.verdict.total > v.spend) { <span class="sub">{{ fmt(v.verdict.total - v.spend) }} core costs still to come</span> }
           @if (current()) { <span class="sub">{{ daysLeft() }} days left</span> }
         </div>
         <div class="kpi" [class.bad]="v.funLeft < 0" [class.good]="v.funLeft >= 0">
@@ -476,8 +478,8 @@ export class Month {
     const st = monthStatus(cfg, groupSpend, this.actuals.value()?.[this.month()] ?? {}, sum.linked?.[this.month()]);
     const skip = new Set([...cfg.wallet.excludedGroups, 'Income']);
     const shown = Object.entries(groupSpend).filter(([g, c]) => !skip.has(g) && c > 0);
-    // same sources as the budget it is measured against: typed core actuals count, unplanned does not
-    const spend = st.core + st.fun;
+    // everything that left, as Pip counts it; unspent reservations are not spend, so they are not in here
+    const spend = st.core + st.fun + st.unplanned;
     const caps = capsFor(this.month(), cfg);
     const max = Math.max(1, ...shown.map(([, c]) => c), ...Object.values(caps ?? {}));
     const bars = shown
@@ -500,6 +502,7 @@ export class Month {
     const funLeft = alloc.fun - st.fun;
     const { total, day, isCurrent } = this.elapsed();
     return {
+      verdict: monthVerdict(cfg, st, { day, total, current: isCurrent }),
       st, spend, bars, caps, takeout, alloc, goals, sav, budget, funLeft,
       funPerDay: Math.round(funLeft / Math.max(1, this.daysLeft())),
       funProjected: isCurrent && day < total ? projectMonthEnd(st.fun, day, total) : null,
@@ -516,8 +519,8 @@ export class Month {
     const v = this.v();
     if (!v) return null;
     return mood({
-      funCents: v.st.fun, funPlanCents: v.alloc.fun, funProjectedCents: v.funProjected,
-      day: this.day(), current: this.current(), hour: Number(athensHour.format(this.now())), month: this.month(),
+      level: v.verdict.level, early: v.verdict.early, left: v.verdict.left, funPlanCents: v.alloc.fun,
+      current: this.current(), hour: Number(athensHour.format(this.now())), month: this.month(),
     });
   });
 
@@ -525,18 +528,37 @@ export class Month {
   protected words = computed(() => {
     const v = this.v();
     if (!v) return { message: '', sub: '' };
-    const { funLeft, alloc, st } = v;
-    const used = `${this.label()}: spent ${fmt(st.fun)} of ${fmt(alloc.fun)} for fun.`;
-    if (!this.current()) {
-      if (!this.day()) return { message: 'This month has not started yet.', sub: `Fun money planned: ${fmt(alloc.fun)}.` };
-      return { message: funLeft < 0 ? `You went over fun money by ${fmt(-funLeft)}.` : `You stayed within fun money, with ${fmt(funLeft)} left.`, sub: used };
+    const { alloc, st } = v;
+    const { level, budget, total, projected, left, keep } = v.verdict;
+    const current = this.current();
+    if (!current && !this.day()) return { message: 'This month has not started yet.', sub: `Budget planned: ${fmt(budget)}.` };
+    if (level === 'none') return { message: 'No budget planned yet.', sub: 'Set core costs and fun money in Budget.' };
+    const funOver = fmt(st.fun - alloc.fun);
+    if (!current) {
+      const spent = `${this.label()}: spent ${fmt(total)} of ${fmt(budget)}.`;
+      if (level === 'deficit') return { message: `You spent ${fmt(-keep)} more than you earned.`, sub: spent };
+      if (level === 'over') return { message: `You went ${fmt(-left)} over budget.`, sub: alloc.salary > 0 ? `You still kept ${fmt(keep)} of that month's salary.` : spent };
+      if (level === 'funOver') return { message: `Within budget, but fun went ${funOver} over.`, sub: spent };
+      return { message: left ? `You stayed within budget, with ${fmt(left)} to spare.` : 'You finished right on budget.', sub: spent };
     }
     const days = this.daysLeft();
-    const left = days ? `${days} ${days === 1 ? 'day' : 'days'} left` : 'Last day of the month';
-    if (funLeft < 0) return { message: `Fun money is over by ${fmt(-funLeft)}.`, sub: `${left}. Spending slower now still helps investing.` };
-    if (!funLeft) return { message: 'Your fun money is used up.', sub: `${left}.` };
-    const sub = v.funProjected === null ? `${left}.` : `${left}, on track for ${fmt(v.funProjected)} of ${fmt(alloc.fun)}.`;
-    return { message: days ? `You can spend ${fmt(v.funPerDay)} a day for fun.` : `You have ${fmt(funLeft)} of fun money left.`, sub };
+    const count = `${days} ${days === 1 ? 'day' : 'days'}`;
+    const remaining = days ? `${count} left` : 'Last day of the month';
+    switch (level) {
+      case 'deficit':
+        return { message: `This month costs ${fmt(-keep)} more than you earn.`, sub: `${remaining}. Your salary in Budget is ${fmt(alloc.salary)}.` };
+      case 'over':
+        return { message: `${fmt(-left)} over budget.`, sub: alloc.salary > 0 ? `You still keep ${fmt(keep)} of this month's salary.` : `${remaining}.` };
+      case 'heading':
+        return { message: `On track to go ${fmt(projected - budget)} over budget.`, sub: left > 0 ? `${fmt(left)} left for ${count}. Slowing down now fixes it.` : `${remaining}.` };
+      case 'funOver':
+        return { message: `Within budget, but fun is ${funOver} over.`, sub: `${fmt(left)} left in total, ${days ? remaining : 'last day of the month'}.` };
+      default: {
+        if (!left) return { message: "You're right on budget.", sub: `${remaining}.` };
+        const sub = days ? `${remaining}, ${fmt(Math.floor(left / days))} a day. Core costs still to come are set aside.` : `${remaining}.`;
+        return { message: `You're within budget, ${fmt(left)} free to spend.`, sub };
+      }
+    }
   });
 
   private forecast = resource({ params: () => (this.current() ? this.tick() : undefined), loader: () => this.api.forecast() });

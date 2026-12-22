@@ -4,7 +4,7 @@ import { db, getConfig } from './db.ts';
 import { memo } from './memo.ts';
 import { activeSource, spendSummary } from './pipeline.ts';
 import { isSpend, projectMonthEnd, trendToDay } from '../../shared/src/analysis.ts';
-import { monthStatus, type Linked } from '../../shared/src/budget.ts';
+import { monthStatus, monthVerdict, type Linked } from '../../shared/src/budget.ts';
 import { classify } from '../../shared/src/classify.ts';
 import { forecast, paydays, usualMonthly, type Forecast } from '../../shared/src/forecast.ts';
 import { merchantOf, suggestGroup } from '../../shared/src/insights.ts';
@@ -184,11 +184,10 @@ export const weeklyFacts = (): WeeklyFacts =>
     const month = today.slice(0, 7);
     const groupSpend = Object.fromEntries(Object.entries(spendSummary()[month] ?? {}).map(([g, c]) => [g, c.cents]));
     const typed = Object.fromEntries((db.prepare('SELECT key, cents FROM core_actuals WHERE month=?').all(month) as { key: string; cents: number }[]).map((r) => [r.key, r.cents]));
-    const spent = monthStatus(cfg, groupSpend, typed, linkedByMonth()[month]).fun;
-    const plan = cfg.allocation.funPerMonth;
     const days = Number(clampedDay(Number(month.slice(0, 4)), Number(month.slice(5)), 31).slice(8));
-    const fun = !plan ? 'none' : spent > plan ? 'over' : projectMonthEnd(spent, Number(today.slice(8)), days) > plan ? 'tight' : 'ok';
+    const st = monthStatus(cfg, groupSpend, typed, linkedByMonth()[month]);
+    const budget = monthVerdict(cfg, st, { day: Number(today.slice(8)), total: days, current: true }).level;
     // a late monthly payment still counts as due
     const billsDue = [...monthly().items, ...nextYearly(cfg.yearlyBills ?? [], today)].filter((b) => daysBetween(today, b.nextDay) <= 6).length;
-    return { fun, billsDue, notices: noticesOutlook().length };
+    return { budget, billsDue, notices: noticesOutlook().length };
   });

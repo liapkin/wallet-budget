@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { allocation, annualInvesting, capsFor, coreActuals, goalEta, monthStatus, plannedGroups, savings, savingsAccounts, suggestSplit } from './budget.ts';
+import { allocation, annualInvesting, capsFor, coreActuals, goalEta, monthStatus, monthVerdict, plannedGroups, savings, savingsAccounts, suggestSplit } from './budget.ts';
 import { seedToConfig } from './seed.ts';
 
 const seed = () => seedToConfig(JSON.parse(readFileSync(new URL('../../config/seed-config.example.json', import.meta.url), 'utf8')));
@@ -161,4 +161,66 @@ test('linked: unknown key ignored, inputs not mutated', () => {
 
 test('linked: a cash split suggestion counts what is already linked', () => {
   assert.deepEqual(suggestSplit(linkCfg(), spent, {}, 9000, { gym: { Fun: 2000 } }).map((p) => [p.key, p.cents]), [['gym', 1000]]);
+});
+
+// budget 1000.00 = rent 500 (typed) + food 300 (record-fed) + fun 200; salary 2000.00
+const verdictCfg = () => {
+  const c = seed();
+  c.income.netSalaryPerMonth = 200000;
+  c.coreExpenses = [
+    { key: 'rent', label: 'Rent', plan: 50000, source: 'manual' },
+    { key: 'food', label: 'Food', plan: 30000, source: 'wallet:Groceries' },
+  ];
+  c.allocation.funGroups = ['Fun'];
+  c.allocation.funPerMonth = 20000;
+  return c;
+};
+const judge = (spend: Record<string, number>, { day = 15, current = true, cfg = verdictCfg(), typed = {} as Record<string, number> } = {}) =>
+  monthVerdict(cfg, monthStatus(cfg, spend, typed), { day, total: 30, current });
+
+test('verdict: unspent record-fed lines stay reserved and are released as the month runs out', () => {
+  assert.equal(judge({}, { day: 1 }).total, 80000);
+  assert.equal(judge({ Groceries: -100 }, { day: 20 }).total, 80000);
+  assert.equal(judge({ Groceries: 6000 }, { day: 3 }).total, 50000 + 30000);
+  assert.equal(judge({ Groceries: 6000 }, { day: 15 }).total, 50000 + 21000);
+  assert.equal(judge({ Groceries: 6000 }, { day: 30 }).total, 56000);
+  assert.equal(judge({ Groceries: 35000 }, { day: 15 }).total, 85000);
+  assert.equal(judge({ Groceries: 6000 }, { day: 30, current: false }).total, 56000);
+  assert.equal(judge({}, { current: false }).total, 50000);
+});
+
+test('verdict: a fed line outside the plan is not reserved', () => {
+  const cfg = verdictCfg();
+  cfg.coreExpenses[1]!.inPlan = false;
+  assert.equal(judge({}, { cfg }).total, 50000);
+});
+
+test('verdict: levels', () => {
+  assert.deepEqual(judge({ Groceries: 30000, Fun: 5000 }), { level: 'within', early: false, budget: 100000, total: 85000, projected: 90000, left: 15000, keep: 115000 });
+  assert.equal(judge({ Groceries: 30000, Fun: 20001 }, { current: false, cfg: verdictCfg(), typed: { rent: 40000 } }).level, 'funOver');
+  assert.equal(judge({ Groceries: 30000, Fun: 12000 }).level, 'heading');
+  const over = judge({ Groceries: 30000, Fun: 15000, Gifts: 10000 });
+  assert.deepEqual([over.level, over.total, over.projected, over.left], ['over', 105000, 120000, -5000]);
+  assert.equal(judge({ Gifts: 200000 }).level, 'deficit');
+  assert.equal(judge({ Gifts: 120000 }).level, 'over', 'exactly the salary is not a deficit');
+  assert.equal(judge({ Gifts: 20000 }, { current: false, typed: { rent: 180000 } }).level, 'over');
+  assert.equal(judge({ Fun: 10000 }, { current: false }).projected, 60000, 'no projection for past months');
+});
+
+test('verdict: in days 1 to 5 a projected overshoot is only flagged', () => {
+  const early = judge({ Fun: 5000 }, { day: 5 });
+  assert.deepEqual([early.level, early.early], ['within', true]);
+  const later = judge({ Fun: 6000 }, { day: 6 });
+  assert.deepEqual([later.level, later.early], ['heading', false]);
+});
+
+test('verdict: no salary means no deficit, no budget means none', () => {
+  const noSalary = verdictCfg();
+  noSalary.income.netSalaryPerMonth = 0;
+  assert.equal(judge({ Gifts: 500000 }, { cfg: noSalary }).level, 'over');
+  const empty = verdictCfg();
+  empty.coreExpenses = [];
+  empty.allocation.funPerMonth = 0;
+  const none = judge({ Fun: 500 }, { cfg: empty, day: 2 });
+  assert.deepEqual([none.level, none.early], ['none', false]);
 });
