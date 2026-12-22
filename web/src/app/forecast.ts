@@ -99,6 +99,8 @@ const FIRST = 12;
             }
             @if (a.sinkingMonths !== null) { <p>Same as {{ a.sinkingMonths }} {{ a.sinkingMonths === 1 ? 'month' : 'months' }} of sinking-fund saving</p> }
             <p class="muted">Invested for 10 years instead: about {{ fmt(a.investedCents) }} in today's money</p>
+          } @else if (!typed()) {
+            <div class="verdict"><app-pip-live mood="calm" [scale]="2" /><span>Type a price and Pip will tell you.</span></div>
           }
         </div>
       </section>

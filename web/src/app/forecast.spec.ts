@@ -152,7 +152,7 @@ describe('forecast', () => {
 
   it('gives the three verdicts', async () => {
     const el = await show();
-    expect(price(el, '')).toBe('');
+    expect(price(el, '')).toBe('Type a price and Pip will tell you.');
     let text = price(el, '1');
     expect(text).toContain('Yes, this fits your fun money.');
     expect(text).toContain('Fun money left after: ' + fmt(fun - 100));
