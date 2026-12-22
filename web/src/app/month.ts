@@ -219,6 +219,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
           <div class="actions">
             @if (showClose() && allDone()) { <span class="badge">Month closed</span> }
             @if (v.payroll !== null) { <span class="muted">Payroll {{ fmt(v.payroll) }}</span> }
+            @if (v.cash !== null) { <span class="muted">Cash {{ fmt(v.cash) }}</span> }
             <span class="muted">Savings {{ fmt(v.sav.total) }}</span>
           </div>
         </div>
@@ -508,6 +509,7 @@ export class Month {
       funProjected: isCurrent && day < total ? projectMonthEnd(st.fun, day, total) : null,
       invested: investmentAccounts.length ? investmentAccounts.reduce((s, n) => s + (byName[n] ?? 0), 0) : null,
       payroll: payrollAccount && payrollAccount in byName ? byName[payrollAccount] : null,
+      cash: byName['Cash'] ?? null,
       spendPct: pct(spend, budget),
       invPct: pct(Math.abs(st.investingSoFar), alloc.investing),
       takeoutOver: !!caps && takeout.cents > caps.Takeout,

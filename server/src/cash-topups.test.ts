@@ -196,6 +196,9 @@ test('after a sync, recent ATM withdrawals get their Cash side once, without con
   assert.deepEqual(sent.map((p) => [p.accountId, p.amount.value, p.transfer]), [['acc-cash', 50, { pairingMode: 'existing', recordId: 'new' }]]);
   assert.equal((db.prepare("SELECT grp FROM records WHERE ext_id='m1'").get() as { grp: string }).grp, 'Cash withdrawal');
 
+  const balance = () => (db.prepare("SELECT balance_cents AS c FROM accounts WHERE name='Cash'").get() as { c: number }).c;
+  assert.equal(balance(), 5000, 'the balance follows at once');
+
   // deleted in Wallet by the user: not recreated
   db.prepare("DELETE FROM records WHERE ext_id='m1'").run();
   await finishSync();
@@ -215,4 +218,5 @@ test('after a sync, recent ATM withdrawals get their Cash side once, without con
   assert.equal(log.mock.callCount(), 1);
   await finishSync();
   assert.equal(sent.length, 3);
+  assert.equal(balance(), 13000, 'a failed attempt adds nothing');
 });

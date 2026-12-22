@@ -21,6 +21,11 @@ describe('shelfColumns', () => {
     expect(shelfColumns({ S: 2000, A: 2000 }, ['S'], ['A']).map((c) => c.name)).toEqual(['Savings', 'A']);
   });
 
+  it('gives Cash its own column unless it is already counted', () => {
+    expect(shelfColumns({ S: 1000, Cash: 500, X: 500 }, ['S'], []).map((c) => [c.name, c.cents])).toEqual([['Savings', 1000], ['Cash', 500], ['Other accounts', 500]]);
+    expect(shelfColumns({ S: 1000, Cash: 500 }, ['S', 'Cash'], []).map((c) => [c.name, c.cents])).toEqual([['Savings', 1500]]);
+  });
+
   it('does not count an account twice when it is both in Savings and an investment account', () => {
     const cols = shelfColumns({ S: 1000, A: 500, X: 500 }, ['S', 'A'], ['A']);
     expect(cols.map((c) => [c.name, c.cents])).toEqual([['Savings', 1500], ['Other accounts', 500]]);

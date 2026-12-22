@@ -18,17 +18,18 @@ type Snap = { day: string; account: string; balanceCents: number };
 export type Column = { name: string; cents: number; coins: number; pct: number };
 
 /**
- * Shelf columns: Savings, each investment account not already counted in Savings, then
- * Other accounts when positive. Coins scale to the largest column (at least 1 when positive, max 12).
+ * Shelf columns: Savings, each investment account not already counted in Savings, Cash when it is
+ * in neither, then Other accounts when positive. Coins scale to the largest column (at least 1 when positive, max 12).
  */
 export function shelfColumns(balances: Record<string, number>, savingsNames: string[], invNames: string[]): Column[] {
   const sum = (names: string[]) => names.reduce((s, n) => s + (balances[n] ?? 0), 0);
   const savings = sum(savingsNames);
   const invs = invNames.filter((n) => !savingsNames.includes(n));
-  const other = Object.values(balances).reduce((s, c) => s + c, 0) - savings - sum(invs);
+  const cash = 'Cash' in balances && !savingsNames.includes('Cash') && !invs.includes('Cash') ? ['Cash'] : [];
+  const other = Object.values(balances).reduce((s, c) => s + c, 0) - savings - sum(invs) - sum(cash);
   const cols = [
     { name: 'Savings', cents: savings },
-    ...invs.map((n) => ({ name: n, cents: balances[n] ?? 0 })),
+    ...[...invs, ...cash].map((n) => ({ name: n, cents: balances[n] ?? 0 })),
     ...(other > 0 ? [{ name: 'Other accounts', cents: other }] : []),
   ];
   const max = Math.max(...cols.map((c) => c.cents));

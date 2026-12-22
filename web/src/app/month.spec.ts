@@ -177,6 +177,13 @@ describe('month', () => {
     expect(said(await judged({ Gifts: 200000 }))).toContain('more than you earn.');
   });
 
+  it('shows the Cash balance only when there is a Cash account', async () => {
+    const cash = { id: 'c1', name: 'Cash', balanceCents: 4500, currency: 'EUR', updatedAt: `${month}-01T00:00:00Z` };
+    expect((await show({ '/api/accounts': [cash] })).textContent).toContain('Cash €45.00');
+    TestBed.resetTestingModule();
+    expect((await show()).textContent).not.toContain('Cash €');
+  });
+
   it('counts unplanned spend in the month card, as Pip does', async () => {
     const el = await judged({ Groceries: 30000, Kiosk: 15000, Gifts: 60000 });
     const big = el.querySelector('.kpi.big')!;

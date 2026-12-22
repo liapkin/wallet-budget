@@ -129,6 +129,8 @@ export async function createCashSide(w: Withdrawal, accountId: string): Promise<
     insertApiRecord(result.record);
     // the Cash side is Income in Wallet; keep it out of income and spending
     db.prepare("UPDATE records SET created_in_app=1, group_override='Cash withdrawal' WHERE ext_id=?").run(result.record.id);
+    // balances were read before this record existed; the next sync replaces the sum with Wallet's own
+    db.prepare('UPDATE accounts SET balance_cents=balance_cents-? WHERE id=?').run(w.cents, accountId);
     runPipeline();
     return { extId: result.record.id };
   } finally {
