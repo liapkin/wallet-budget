@@ -88,6 +88,15 @@ test('cash: count, pocket, gap, and late-entered old records', async () => {
   add(new Date(Date.now() + 1000).toISOString(), -400, { account: 'Cash' });
   assert.equal((await call('/api/cash')).body.pocketCents, 4600);
   assert.equal((await call('/api/cash/count', 'PUT', { cents: 4500 })).body.gapCents, 100);
+  // one Cash figure everywhere, past days before the count keep Wallet's
+  const today = athensDay();
+  const snap = db.prepare("INSERT INTO balance_snapshots (day, account, balance_cents) VALUES (?, 'Cash', 700)");
+  snap.run('2020-01-01');
+  snap.run(today);
+  const { pocketCents } = (await call('/api/cash')).body;
+  assert.notEqual(pocketCents, 700);
+  assert.equal((await call('/api/accounts')).body.find((a: { name: string }) => a.name === 'Cash').balanceCents, pocketCents);
+  assert.deepEqual((await call('/api/balances/history')).body.map((r: { balanceCents: number }) => r.balanceCents), [700, pocketCents]);
   const cfg = getConfig();
   cfg.allocation.hiddenAccounts = ['Cash'];
   setConfig(cfg);

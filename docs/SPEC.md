@@ -171,6 +171,7 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 - A record dated before the count does not change the pocket, even when it arrives later.
 - A count returns the gap: pocket before minus counted. It is stored in `sync_state` key `cash_count`.
 - No `Cash` account, or `Cash` in `allocation.hiddenAccounts`: no pocket.
+- Once counted, the pocket is the `Cash` balance everywhere: Month, Net worth, the balance total and goals. In the balance history it applies from the day of the last count; earlier days keep Wallet's. `/cash` also shows Wallet's own figure when it differs.
 - The list covers the last 60 days.
 
 ### Group limits

@@ -61,7 +61,10 @@ const withdrawal = (r: Row) => r.type === 'Income' && r.grp === 'Cash withdrawal
         <span class="label">{{ c.count ? 'In your pocket' : "Wallet's balance" }}</span>
         <app-roll class="big" [cents]="(c.count ? c.pocketCents : c.walletCents) ?? 0" />
         <div class="muted">
-          @if (c.count) { Counted {{ fmt(c.count.cents) }} on {{ day(c.count.at) }} }
+          @if (c.count) {
+            Counted {{ fmt(c.count.cents) }} on {{ day(c.count.at) }}.
+            @if (c.walletCents !== null && c.walletCents !== c.pocketCents) { Wallet says {{ fmt(c.walletCents) }}. Your count is used in every total here. }
+          }
           @else { Count your cash once and this follows your real pocket from then on. }
         </div>
         <form (submit)="save($event)">
@@ -166,6 +169,7 @@ export class Cash {
       this.data.set(saved);
       this.gap.set(saved.gapCents === null ? null : { cents: saved.gapCents });
       form.reset();
+      this.tick.update((n) => n + 1); // the balance in the top bar follows the count
       this.toast.show('Cash counted');
     } catch (err: any) {
       this.toast.show(err?.error?.error ?? 'Save failed', 'err');

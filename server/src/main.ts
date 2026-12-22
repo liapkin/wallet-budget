@@ -12,12 +12,12 @@ import { dietConfigError } from './diet-config.ts';
 import { habitsConfigError } from './habits-config.ts';
 import { yearlyConfigError } from './yearly-config.ts';
 import { capsConfigError } from './caps-config.ts';
-import { IS_SPLIT, coreKeys, dismissNotice, forecastOutlook, linkedByMonth, monthCloseOutlook, monthGroupSpend, monthTyped, monthly, noticesOutlook, paydayOutlook, suggest, suggestsLine, villageOutlook, yearlyOutlook } from './outlook.ts';
+import { IS_SPLIT, accountRows, cashCount, coreKeys, dismissNotice, forecastOutlook, linkedByMonth, monthCloseOutlook, monthGroupSpend, monthTyped, monthly, noticesOutlook, paydayOutlook, pocketCents, suggest, suggestsLine, villageOutlook, yearlyOutlook } from './outlook.ts';
 import { athensDay, athensLocalToUtc, athensMonth } from '../../shared/src/month.ts';
 import { capsFor, cashLines, suggestSplit, type Linked } from '../../shared/src/budget.ts';
 import { pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
 import { toCents } from '../../shared/src/money.ts';
-import { isPocket, pocket, type CashCount } from '../../shared/src/cash.ts';
+import { isPocket } from '../../shared/src/cash.ts';
 import { holdingsHistory, holdingsSummary, type CryptoQuotes } from '../../shared/src/crypto.ts';
 import type { Config } from '../../shared/src/types.ts';
 import { currentRuntime, runtimeEnv } from './runtime.ts';
@@ -377,8 +377,7 @@ app.get('/api/wallet-categories', (req, res) => {
 });
 
 app.get('/api/accounts', (req, res) => {
-  const hidden = getConfig().allocation.hiddenAccounts;
-  res.json((db.prepare('SELECT id, name, balance_cents AS balanceCents, currency, updated_at AS updatedAt FROM accounts ORDER BY name').all() as { name: string }[]).filter((a) => !hidden.includes(a.name)));
+  res.json(accountRows());
 });
 
 // ---- insights
@@ -580,7 +579,8 @@ app.post('/api/records/bulk-group', (req, res) => {
 
 app.get('/api/balances/history', (req, res) => {
   const hidden = getConfig().allocation.hiddenAccounts;
-  res.json((db.prepare('SELECT day, account, balance_cents AS balanceCents FROM balance_snapshots ORDER BY day, account').all() as { account: string }[]).filter((r) => !hidden.includes(r.account)));
+  const rows = db.prepare('SELECT day, account, balance_cents AS balanceCents FROM balance_snapshots ORDER BY day, account').all() as { day: string; account: string; balanceCents: number }[];
+  res.json(rows.filter((r) => !hidden.includes(r.account)).map((r) => (r.account === 'Cash' ? { ...r, balanceCents: pocketCents(r.day) ?? r.balanceCents } : r)));
 });
 
 app.get('/api/month-close/:month', (req, res) => {
@@ -616,12 +616,10 @@ const cashState = () => {
     ? (db.prepare("SELECT balance_cents AS cents FROM accounts WHERE name='Cash'").get() as { cents: number | null } | undefined)
     : undefined;
   if (!account) return { hasAccount: false, walletCents: null, count: null, pocketCents: null, records: [] };
-  const row = db.prepare("SELECT value FROM sync_state WHERE key='cash_count'").get() as { value: string } | undefined;
-  const count = row ? (JSON.parse(row.value) as CashCount) : null;
   const all = db.prepare(`${SELECT} WHERE account='Cash' AND source IN (?, 'manual') ORDER BY date_utc DESC, id DESC`)
     .all(activeSource()).map(present).filter(isPocket);
   const since = Date.now() - 60 * 86_400_000;
-  return { hasAccount: true, walletCents: account.cents, count, pocketCents: pocket({ count, records: all }), records: all.filter((r) => Date.parse(r.dateUtc) >= since) };
+  return { hasAccount: true, walletCents: account.cents, count: cashCount(), pocketCents: pocketCents(), records: all.filter((r) => Date.parse(r.dateUtc) >= since) };
 };
 
 app.get('/api/cash', (req, res) => {

@@ -5,6 +5,7 @@ import { memo } from './memo.ts';
 import { activeSource, spendSummary } from './pipeline.ts';
 import { isSpend, projectMonthEnd, trendToDay } from '../../shared/src/analysis.ts';
 import { capsFor, closeLimits, monthStatus, monthVerdict, type CloseLimit, type Linked } from '../../shared/src/budget.ts';
+import { pocket, type CashCount } from '../../shared/src/cash.ts';
 import { classify } from '../../shared/src/classify.ts';
 import { forecast, paydays, usualMonthly, type Forecast } from '../../shared/src/forecast.ts';
 import { merchantOf, monthClose, suggestGroup, type Transfer } from '../../shared/src/insights.ts';
@@ -148,9 +149,29 @@ export const monthTyped = (month: string): Record<string, number> =>
 const statusOf = (month: string) => monthStatus(getConfig(), monthGroupSpend(month), monthTyped(month), linkedByMonth()[month]);
 const daysIn = (month: string): number => Number(clampedDay(Number(month.slice(0, 4)), Number(month.slice(5)), 31).slice(8));
 
+export const cashCount = (): CashCount | null => {
+  const row = db.prepare("SELECT value FROM sync_state WHERE key='cash_count'").get() as { value: string } | undefined;
+  return row ? (JSON.parse(row.value) as CashCount) : null;
+};
+
+/** What the last count leaves in the pocket, now or at the end of an Athens day; null before a count. */
+export function pocketCents(day?: string): number | null {
+  const count = cashCount();
+  if (!count || (day && day < athensDay(count.at))) return null;
+  const rows = db.prepare(`SELECT account, payment_type AS paymentType, amount_cents AS amountCents, date_utc AS dateUtc FROM records
+    WHERE account='Cash' AND is_dup=0 AND source IN (?, 'manual')`).all(activeSource()) as { account: string; paymentType: string; amountCents: number; dateUtc: string }[];
+  return pocket({ count, records: rows.filter((r) => !day || athensDay(r.dateUtc) <= day).map((r) => ({ ...r, isDup: false })) });
+}
+
+/** Visible accounts. Counted cash replaces Wallet's own figure, so every screen shows the same Cash. */
+export function accountRows(): { id: string; name: string; balanceCents: number | null; currency: string; updatedAt: string }[] {
+  const { hiddenAccounts } = getConfig().allocation;
+  const rows = db.prepare('SELECT id, name, balance_cents AS balanceCents, currency, updated_at AS updatedAt FROM accounts ORDER BY name').all() as ReturnType<typeof accountRows>;
+  return rows.filter((a) => !hiddenAccounts.includes(a.name)).map((a) => (a.name === 'Cash' ? { ...a, balanceCents: pocketCents() ?? a.balanceCents } : a));
+}
+
 export function monthCloseOutlook(month: string): { transfers: Transfer[]; done: string[] } {
-  const hidden = getConfig().allocation.hiddenAccounts;
-  const balances = Object.fromEntries((db.prepare('SELECT name, balance_cents AS c FROM accounts').all() as { name: string; c: number }[]).filter((a) => !hidden.includes(a.name)).map((a) => [a.name, a.c]));
+  const balances = Object.fromEntries(accountRows().map((a) => [a.name, a.balanceCents ?? 0]));
   const row = db.prepare('SELECT json FROM month_close WHERE month=?').get(month) as { json: string } | undefined;
   return { transfers: monthClose(getConfig(), balances, statusOf(month)), done: row ? JSON.parse(row.json) : [] };
 }
