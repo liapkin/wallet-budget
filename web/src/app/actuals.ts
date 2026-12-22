@@ -48,20 +48,20 @@ const latest = <T>(res: Resource<T | undefined>) =>
             <div class="amt">
               <span class="big" [class.bad]="over(a)">{{ fmt(a.actual ?? 0) }}</span>
               <span class="muted">of {{ fmt(a.plan) }}</span>
-              @if (a.assumed) { <span class="muted sm">assumed</span> }
+              @if (a.assumed) { <span class="muted sm assumed">assumed</span> }
             </div>
             <div class="progress"><i [class.over]="over(a)" [style.width.%]="pct(a)"></i></div>
             @if (a.linked && !a.wallet) {
-              <span class="muted sm">From linked transactions{{ typed()[month()]?.[a.key] ? ', instead of ' + fmt(typed()[month()]![a.key]!) + ' typed' : '' }}</span>
+              <span class="muted sm only">From linked transactions{{ typed()[month()]?.[a.key] ? ', instead of ' + fmt(typed()[month()]![a.key]!) + ' typed' : '' }}</span>
             } @else {
               <label class="entry">
-                <span class="muted sm">{{ a.wallet ? '+ cash' : 'Actual' }}</span>
+                <span class="muted sm" [class.plain]="!a.wallet">{{ a.wallet ? '+ cash' : 'Actual' }}</span>
                 <span class="affix" [attr.data-pre]="currencySymbol()">
                   <input appMoney type="text" [placeholder]="a.wallet ? '0' : a.assumed ? eur(a.plan) : ''" [value]="eur(typed()[month()]?.[a.key])" (change)="save(month(), a.key, $event)" (keydown.enter)="blur($event)" />
                 </span>
                 @if (saved() === month() + a.key) { <span class="ok"><app-icon name="check" [size]="14" /> saved</span> }
               </label>
-              @if (a.linked) { <span class="muted sm">{{ fmt(a.linked) }} from linked transactions</span> }
+              @if (a.linked) { <span class="muted sm extra">{{ fmt(a.linked) }} from linked transactions</span> }
             }
             <button type="button" class="tx" [attr.aria-label]="'Transactions for ' + a.label" (click)="openLine(a, $event)">Transactions</button>
           </div>
@@ -138,6 +138,25 @@ const latest = <T>(res: Resource<T | undefined>) =>
     /* phone: the cards above edit any month through the picker; a month x line matrix does not fit */
     @media (max-width: 640px) { .yr { display: none; } .cards { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); } }
     @media (max-width: 640px) { td input.cell { width: 4.5rem; min-width: 0; } th, td { padding-inline: var(--sp-2); } th { min-width: 4.5rem; } }
+    /* phone: name and amount, bar, then input and button on one row */
+    @media (max-width: 640px) {
+      .line { flex-flow: row wrap; align-items: center; padding: var(--sp-3); }
+      .top { flex: 1 1 6rem; min-width: 0; overflow-wrap: anywhere; }
+      .badges { display: none; }
+      .amt { display: grid; grid-template-columns: auto auto; justify-content: end; column-gap: var(--sp-1); margin-left: auto; }
+      .big { font-size: var(--fs); }
+      .amt .muted { font-size: var(--fs-xs); }
+      .amt .assumed { grid-column: 1 / -1; justify-self: end; line-height: 1.2; }
+      .progress { flex: 0 0 100%; }
+      .entry { position: relative; margin: 0; }
+      .entry .affix input { width: 5rem; }
+      .plain { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .ok { position: absolute; right: var(--sp-1); top: calc(-1 * var(--sp-2)); background: var(--surface); }
+      .line .tx { flex: 1 1 7rem; margin: 0; }
+      .only { flex: 1 1 9rem; }
+      .line .only + .tx { flex: 0 0 auto; margin-left: auto; }
+      .extra { order: 1; flex: 0 0 100%; }
+    }
     td .app-icon, td app-icon { color: var(--good); vertical-align: middle; }
     tr.cur td, tr.cur td:first-child { background: var(--accent-soft); }
   `,

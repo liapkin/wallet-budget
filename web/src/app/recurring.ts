@@ -30,8 +30,16 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     button { min-width: 44px; min-height: 44px; }
     h3 { margin-top: 0; }
     @media (max-width: 640px) {
-      .group a { min-height: 44px; }
+      /* the row is the 44px target: the link's hit area covers both of its lines */
+      .compact .stack-title { position: relative; grid-row: 1 / span 2 !important; }
+      .compact .when { display: inline; margin-left: var(--sp-2); }
+      .group a::after { content: ''; position: absolute; inset: 0; }
       .form > * { flex: 1 1 100%; }
+      .form > .half { flex: 1 1 0; }
+      li > span:first-child { flex-basis: 6rem; }
+      .kpis > :nth-child(2) { order: 1; grid-column: 1 / -1; }
+      .kpis > :nth-child(n + 3) { grid-column: auto !important; }
+      li > button { margin-left: auto; }
     }
   `,
   template: `
@@ -51,7 +59,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
         <div class="kpi"><div class="label">Price rises</div><div class="value">{{ rises() }}</div></div>
       </div>
       <div class="scroll">
-        <table class="stack">
+        <table class="stack compact">
           <thead><tr><th>Payment</th><th>Next due</th><th class="num">Amount</th><th class="num">Times seen</th></tr></thead>
           <tbody>
             @for (i of d.items; track i.merchant) {
@@ -61,8 +69,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
                   {{ i.note }}
                   <span class="group"><a [routerLink]="['/analysis', i.group]"><span class="dot" [class.hollow]="hollow.has(i.group)" [style.--dot]="color(i.group)"></span>{{ i.group }}</a></span>
                 </div></td>
-                <td data-label="Next due"><div>{{ day(i.nextDay) }}<span class="when muted">{{ relative(i.nextDay) }}</span></div></td>
-                <td class="num" data-label="Amount">
+                <td class="stack-side"><div>{{ day(i.nextDay) }}<span class="when muted">{{ relative(i.nextDay) }}</span></div></td>
+                <td class="num stack-main">
                   <div>{{ fmt(i.cents) }}@if (i.rise; as r) { <span class="rise">▲ up from {{ fmt(r.fromCents) }}</span> }</div>
                 </td>
                 <td class="num" data-label="Times seen">{{ i.count }}</td>
@@ -106,8 +114,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
         <form class="form" (submit)="submit($event)">
           <label class="field">Label<input name="label" autocomplete="off" maxlength="80" required /></label>
           <label class="field">Amount<span class="affix" [attr.data-pre]="currencySymbol()"><input name="amount" appMoney type="text" required /></span></label>
-          <label class="field">Day<select name="day">@for (d of days; track d) { <option [value]="d">{{ d }}</option> }</select></label>
-          <label class="field">Month<select name="month">@for (m of months; track m) { <option [value]="$index + 1">{{ m }}</option> }</select></label>
+          <label class="field half">Day<select name="day">@for (d of days; track d) { <option [value]="d">{{ d }}</option> }</select></label>
+          <label class="field half">Month<select name="month">@for (m of months; track m) { <option [value]="$index + 1">{{ m }}</option> }</select></label>
           <button class="primary" type="submit" [disabled]="saving()">Add bill</button>
         </form>
       </section>

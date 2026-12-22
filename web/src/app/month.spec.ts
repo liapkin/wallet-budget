@@ -1,9 +1,13 @@
+import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { athensDay } from '../../../shared/src/month.ts';
 import { Month } from './month';
 import { config, mount, month, row, summary } from './testing/fixtures';
 import { hidden } from './ui/privacy';
+import { phone } from './ui/viewport';
+
+const setPhone = (v: boolean) => (phone as WritableSignal<boolean>).set(v);
 
 vi.mock('echarts/core', () => ({
   use() {}, registerTheme() {}, init: () => ({ setOption() {}, resize() {}, dispose() {} }),
@@ -18,7 +22,40 @@ const show = (over: Record<string, unknown> = {}) =>
   mount(Month, { '/api/notices': [], '/api/forecast': { account: null, forecast: null }, ...over });
 
 describe('month', () => {
-  afterEach(() => hidden.set(false));
+  afterEach(() => {
+    hidden.set(false);
+    setPhone(false);
+  });
+
+  const long = () => {
+    const c = config();
+    c.coreExpenses = Array.from({ length: 7 }, (_, i) => ({ ...c.coreExpenses[0]!, key: `k${i}`, label: `Line ${i}`, source: 'manual', standing: true }));
+    const groups = c.wallet.groups.filter((g) => g !== 'Income' && !c.wallet.excludedGroups.includes(g)).slice(0, 8);
+    return {
+      '/api/config': c,
+      '/api/summary': { spend: { [month]: Object.fromEntries(groups.map((g, i) => [g, { cents: 100 * (i + 1), count: 1 }])) }, income: {} },
+      '/api/recurring': { items: [item('A', 1), item('B', 2), item('C', 3), item('D', 4), item('E', 5)], totalCents: 0 },
+    };
+  };
+  const counts = (el: HTMLElement) => [el.querySelectorAll('.cols a.row[href^="/analysis/"]').length, el.querySelectorAll('.core .row').length, el.querySelectorAll('.due li').length];
+
+  it('shows the whole group, core and due lists on the desktop without a button', async () => {
+    const el = await show(long());
+    expect(counts(el)).toEqual([8, 7, 5]);
+    expect(el.querySelector('.more')).toBeNull();
+  });
+
+  it('shortens the lists on a phone until Show all is pressed', async () => {
+    setPhone(true);
+    const el = await show(long());
+    expect(counts(el)).toEqual([6, 5, 3]);
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('.more')];
+    expect(buttons.map((b) => b.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
+    buttons.forEach((b) => b.click());
+    TestBed.tick();
+    expect(counts(el)).toEqual([8, 7, 3]);
+    expect(buttons.map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'true']);
+  });
 
   it('shows the scene, the calendar and what is due next', async () => {
     const el = await show({ '/api/records': [row(1, { grp: 'Takeout' }), row(2, { grp: 'Takeout', amountCents: -750 })] });

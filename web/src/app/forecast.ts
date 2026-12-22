@@ -105,14 +105,14 @@ const FIRST = 12;
       <section class="card">
         <div class="card-head"><h2>Coming up</h2></div>
         @if (f.events.length) {
-          <table>
+          <table class="stack compact">
             <thead><tr><th>Day</th><th>What</th><th class="num">Amount</th></tr></thead>
             <tbody>
               @for (e of shown(); track $index) {
                 <tr>
-                  <td class="day">{{ day(e.day) }}</td>
-                  <td>{{ e.label }}</td>
-                  <td class="num" [class.pos]="e.kind === 'income'">{{ signed(e.cents) }}</td>
+                  <td class="day stack-sub">{{ day(e.day) }}</td>
+                  <td class="stack-title">{{ e.label }}</td>
+                  <td class="num stack-main" [class.pos]="e.kind === 'income'">{{ signed(e.cents) }}</td>
                 </tr>
               }
             </tbody>

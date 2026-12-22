@@ -23,6 +23,7 @@ import { Pip } from './ui/pip';
 import { Refresh } from './ui/refresh';
 import { Roll } from './ui/roll';
 import { Toast } from './ui/toast';
+import { phone } from './ui/viewport';
 import { World } from './ui/world';
 
 const athensHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Athens', hour: '2-digit', hourCycle: 'h23' });
@@ -33,8 +34,8 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
   selector: 'app-month',
   imports: [Icon, MonthPicker, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, World, MonthStory, Notices],
   styles: `
-    .hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); }
-    .hero .kpi.big { grid-column: span 2; }
+    /* phones use the shared .kpis grid: two per row */
+    @media (min-width: 641px) { .hero { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); } }
     .hero .kpi .over { color: var(--bad); }
     .progress > i { background: var(--dot, var(--accent)); }
     .progress > i.over { background: var(--bad); }
@@ -67,8 +68,6 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
     .goal .progress > i.met { background: var(--good); }
     .goal.done .xf { color: var(--muted); text-decoration: line-through; }
     @media (max-width: 640px) {
-      .hero { grid-template-columns: minmax(0, 1fr); }
-      .hero .kpi.big { grid-column: auto; }
       .hero .kpi .value { font-size: 1.5rem; overflow-wrap: anywhere; }
       .goal { grid-template-columns: minmax(0, 1fr) auto; }
       .goal .name { overflow-wrap: anywhere; }
@@ -77,13 +76,40 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
       .goal > :is(.xf, span:empty) { order: 3; grid-column: 1 / -1; }
       .goal > span:empty { display: none; }
       .card-head h2 { flex: 1 1 100%; }
+      .card-head:has(> a) h2 { flex: 1 1 auto; }
+      .card { padding: var(--sp-3); }
+      .hero .kpi:not(.big) .value { font-size: min(var(--fs-lg), 6vw); }
+      .add { width: 44px; padding: 0; display: inline-grid; place-items: center; }
+      .add span { display: none; }
+      .page-head .actions { gap: var(--sp-2); }
+      .cols { gap: 0; }
+      .card-head a, .safe { display: flex; align-items: center; min-height: 44px; }
+      .card-head a { margin-block: calc(-1 * var(--sp-2)); }
+      .rows { gap: var(--sp-2); }
+      .links { gap: var(--sp-1); }
+      a.row { min-height: 44px; align-content: center; }
+      /* core lines: name left, amount right; the amount drops below only when both cannot fit */
+      .core .row { display: flex; flex-wrap: wrap; justify-content: space-between; }
+      .core .name { display: block; flex: 1 1 6.5rem; overflow-wrap: anywhere; }
+      .core .src { display: none; }
+      .core .name small { margin-left: var(--sp-2); font-size: var(--fs-xs); }
+      .core .num { margin-left: auto; font-size: var(--fs-sm); }
+      .core .progress { flex: 0 0 100%; }
+      .more { width: 100%; margin-top: var(--sp-3); }
+      /* latest records: name and amount, then date and group */
+      .records li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
+      .records li > div { display: contents; }
+      .records .note { flex: 1 1 calc(100% - 7.5rem); min-width: 0; }
+      .records .num { order: 1; margin-left: auto; }
+      .records small { order: 2; margin: 0; }
+      .records .chip { order: 3; min-height: 0; padding: 0; border: 0; background: none; }
     }
   `,
   template: `
     <div class="page-head">
       <h1>Overview</h1>
       <div class="actions">
-        <button class="primary" (click)="addExpense()"><app-icon name="plus" [size]="16" /> Add expense</button>
+        <button type="button" class="primary add" aria-label="Add expense" (click)="addExpense()"><app-icon name="plus" [size]="16" />&ngsp;<span>Add expense</span></button>
         <app-month-picker [(month)]="month" />
         @if (hasRecap()) { <button type="button" (click)="playRecap($event)">Play recap</button> }
         @if (updated()) { <span [class.muted]="!stale()" [class.err]="stale()">{{ stale() ? 'Sync stale, ' + updated().toLowerCase() : updated() }}</span> }
@@ -103,7 +129,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
       <app-world data-slide [state]="scene()!" [message]="words().message" [sub]="words().sub" />
       @if (current()) { <app-notices data-slide /> }
 
-      <div class="hero" data-slide>
+      <div class="hero kpis" data-slide>
         <div class="kpi big">
           <span class="label">{{ current() ? 'Spend this month' : 'Spent in ' + label() }}</span>
           <span class="value"><app-roll [cents]="v.spend" /></span>
@@ -151,12 +177,12 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
           <p class="err">Failed to load records.</p>
         } @else if (records.value()) {
           @if (daily().hasData) {
-            <app-chart [option]="chart()" [height]="280" />
+            <app-chart [option]="chart()" [height]="phone() ? 200 : 280" />
           } @else {
             <div class="empty"><app-pip scene="no-spending" /><strong>No spending yet</strong><span>Nothing recorded for {{ label() }}.</span></div>
           }
         } @else {
-          <div class="skeleton" style="height: 280px"></div>
+          <div class="skeleton" [style.height.px]="phone() ? 200 : 280"></div>
         }
       </section>
 
@@ -172,7 +198,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
             <a class="safe" routerLink="/forecast" [class.err]="s.belowZeroDay">{{ s.until ? 'Safe to spend until payday, ' + s.until : 'Safe to spend for the next 90 days' }}: {{ fmt(s.cents) }}</a>
           }
           <ul class="latest">
-            @for (d of due(); track d.key) {
+            @for (d of phone() ? due().slice(0, 3) : due(); track d.key) {
               <li>
                 <div>
                   <div class="note">{{ d.label }}</div>
@@ -226,8 +252,8 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
           @if (!v.bars.length) {
             <div class="empty"><app-pip scene="no-spending" /><strong>No spending yet</strong><span>Nothing recorded for {{ label() }}.</span></div>
           }
-          <div class="rows">
-            @for (b of v.bars; track b.group) {
+          <div class="rows links">
+            @for (b of phone() && !allGroups() ? v.bars.slice(0, 6) : v.bars; track b.group) {
               <a class="row" [style.--dot]="b.color" routerLink="/analysis/{{ b.group }}" [queryParams]="{ month: month() }">
                 <span class="name"><span class="dot" [class.hollow]="b.hollow"></span>{{ b.group }}</span>
                 <span class="num" [class.err]="b.over">{{ fmt(b.cents) }}@if (b.target) { <span class="muted"> / {{ fmt(b.target) }}</span> }@if (trendOf(b.group); as t) { <span class="trend" [class.worse]="t.worse" [class.better]="!t.worse" title="vs average of prior months at this day">{{ t.text }}</span> }</span>
@@ -241,12 +267,15 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
               </a>
             }
           </div>
+          @if (phone() && v.bars.length > 6) {
+            <button type="button" class="more" [attr.aria-expanded]="allGroups()" (click)="allGroups.set(!allGroups())">{{ allGroups() ? 'Show fewer' : 'Show all' }}</button>
+          }
         </section>
 
-        <section class="card">
+        <section class="card core">
           <div class="card-head"><h2>Core lines</h2></div>
           <div class="rows">
-            @for (l of v.st.lines; track l.key) {
+            @for (l of phone() && !allCore() ? v.st.lines.slice(0, 5) : v.st.lines; track l.key) {
               <div class="row">
                 <span class="name">{{ l.label }}@if (l.wallet) { <span class="src" title="From records" aria-label="From records"><app-icon name="wallet" [size]="14" /></span> } @else { <span class="src muted" title="Entered by hand" aria-label="Entered by hand"><app-icon name="pencil" [size]="14" /></span> }@if (l.assumed) { <small class="muted">assumed</small> }</span>
                 <span class="num">
@@ -257,12 +286,15 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
               </div>
             }
           </div>
+          @if (phone() && v.st.lines.length > 5) {
+            <button type="button" class="more" [attr.aria-expanded]="allCore()" (click)="allCore.set(!allCore())">{{ allCore() ? 'Show fewer' : 'Show all' }}</button>
+          }
         </section>
 
         @if (byAccount().length) {
           <section class="card">
             <div class="card-head"><h2>Spend by account</h2></div>
-            <div class="rows">
+            <div class="rows links">
               @for (a of byAccount(); track a.key) {
                 <a class="row" routerLink="/records" [queryParams]="{ month: month(), account: a.key }">
                   <span class="name">{{ a.key }}</span>
@@ -283,7 +315,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
         @if (records.value() && !latest().length) {
           <div class="empty"><app-pip scene="no-records" /><strong>No records</strong><span>Nothing recorded for {{ label() }}.</span></div>
         }
-        <ul class="latest">
+        <ul class="latest records">
           @for (r of latest(); track r.id) {
             <li>
               <div>
@@ -300,7 +332,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
       </section>
     } @else if (!error()) {
       <div class="skeleton sk-world"></div>
-      <div class="hero">
+      <div class="hero kpis">
         <div class="skeleton sk-kpi" style="grid-column: span 2"></div>
         @for (i of [1, 2, 3]; track i) {
           <div class="skeleton sk-kpi"></div>
@@ -316,6 +348,9 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
 export class Month {
   protected fmt = fmt;
   protected pct = pct;
+  protected phone = phone;
+  protected allGroups = signal(false);
+  protected allCore = signal(false);
   protected dayLabel = dayLabel;
   protected color = groupColor;
   protected hollow = (g: string) => HOLLOW.has(g);

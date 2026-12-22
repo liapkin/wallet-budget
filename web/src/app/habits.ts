@@ -39,7 +39,15 @@ function keyBytes(b64url: string) {
     .cells i { width: 0.6rem; height: 0.6rem; border-radius: 2px; background: var(--border); }
     .cells i.on { background: var(--accent); }
     .edit { display: grid; grid-template-columns: 2fr 8rem 3fr auto; gap: var(--sp-2); margin-bottom: var(--sp-2); align-items: center; }
-    @media (max-width: 40rem) { .edit { grid-template-columns: 1fr 1fr; } .edit > * { min-width: 0; width: 100%; } }
+    @media (max-width: 640px) {
+      .tick { width: 44px; height: 44px; }
+      .edit { grid-template-columns: 9.5rem minmax(0, 1fr) auto; }
+      .edit > * { min-width: 0; width: 100%; }
+      .edit > :nth-child(1) { grid-area: 1 / 1 / 2 / 3; }
+      .edit > :nth-child(2) { grid-area: 2 / 1; }
+      .edit > :nth-child(3) { grid-area: 2 / 2 / 3 / 4; }
+      .edit > :nth-child(4) { grid-area: 1 / 3; width: auto; }
+    }
   `,
   template: `
     <div class="page-head"><h1>Habits</h1></div>

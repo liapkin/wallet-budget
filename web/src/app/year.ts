@@ -19,7 +19,13 @@ type YearData = {
 @Component({
   selector: 'app-year',
   imports: [Icon, Pip, Roll, RouterLink, YearStory],
-  styles: `.stack-title a { color: inherit; text-decoration: none; cursor: pointer; } .stack-title a:hover { text-decoration: underline; } .kpis { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } td .dot { margin-right: var(--sp-2); } .neg { color: var(--good); } .delta.up { color: var(--bad); } .delta.down { color: var(--good); }`,
+  styles: `.stack-title a { color: inherit; text-decoration: none; cursor: pointer; } .stack-title a:hover { text-decoration: underline; } .kpis { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } td .dot { margin-right: var(--sp-2); } .neg { color: var(--good); } .delta.up { color: var(--bad); } .delta.down { color: var(--good); }
+    @media (max-width: 640px) {
+      a.ghost { min-height: 44px; display: inline-flex; align-items: center; }
+      /* the hit area covers both lines of the row */
+      .stack-title { position: relative; }
+      .stack-title a::after { content: ''; position: absolute; inset: -6px 0 -28px; }
+    }`,
   template: `
     <div class="page-head">
       <h1>Year</h1>
@@ -52,15 +58,15 @@ type YearData = {
         @if (d.worst; as w) { <div class="kpi"><div class="label">Highest month</div><div class="value"><app-roll [cents]="w.cents" /></div><div class="sub">{{ month(w.month) }}</div></div> }
       </div>
       <div class="scroll tall">
-        <table class="stack">
+        <table class="stack compact">
           <thead><tr><th>Group</th><th class="num">{{ d.year }}</th><th class="num">{{ d.year - 1 }}</th><th class="num">Change</th></tr></thead>
           <tbody>
             @for (g of groups(); track g.group) {
               <tr>
                 <td class="stack-title"><a [routerLink]="['/analysis', g.group]" [queryParams]="{ year: year() }"><span class="dot" [style.--dot]="color(g.group)"></span>{{ g.group }}</a></td>
-                <td class="num" [attr.data-label]="d.year">{{ fmt(g.cents) }}</td>
-                <td class="num muted" [attr.data-label]="d.year - 1">{{ fmt(g.prevCents) }}</td>
-                <td class="num" data-label="Change" [class.pos]="g.deltaCents < 0" [class.err]="g.deltaCents > 0">{{ sign(g.deltaCents) }}{{ fmt(abs(g.deltaCents)) }}</td>
+                <td class="num stack-main">{{ fmt(g.cents) }}</td>
+                <td class="num muted stack-sub" [attr.data-label]="d.year - 1">{{ fmt(g.prevCents) }}</td>
+                <td class="num stack-side" [class.pos]="g.deltaCents < 0" [class.err]="g.deltaCents > 0">{{ sign(g.deltaCents) }}{{ fmt(abs(g.deltaCents)) }}</td>
               </tr>
             }
           </tbody>

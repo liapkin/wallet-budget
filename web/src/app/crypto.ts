@@ -29,6 +29,7 @@ import { Toast } from './ui/toast';
       .stack td.tag { order: 1; }
       .stack td.big { order: 2; font-weight: 600; font-size: var(--fs-lg); }
       p.btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+      .summary { margin-bottom: var(--sp-4); }
     }
   `,
   template: `
@@ -38,7 +39,7 @@ import { Toast } from './ui/toast';
     } @else if (!data.value()) {
       <div class="card"><div class="skeleton" style="height: 240px"></div></div>
     } @else {
-      <div>
+      <div class="summary">
         <div class="total">{{ fmt(s().totals.valueCents) }}</div>
         <span [style.color]="tone(s().totals.pct24h)">{{ pct(s().totals.pct24h) }} 24h</span>
         @if (updated()) { <span class="muted"> {{ updated() }}</span> }

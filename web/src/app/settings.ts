@@ -15,6 +15,7 @@ import { Toast } from './ui/toast';
     .weekly, .habits { min-height: 44px; }
     .habits { display: inline-flex; align-items: center; }
     @media (max-width: 640px) { select { width: 100%; } }
+    @media (hover: none) { .shortcut { display: none; } }
   `,
   template: `
     <div class="page-head"><h1>Settings</h1></div>
@@ -43,9 +44,9 @@ import { Toast } from './ui/toast';
         <option value="light">Light</option>
         <option value="dark">Dark</option>
       </select>
-      <p class="muted">Applies immediately on this browser. Shift+T also switches theme.</p>
+      <p class="muted">Applies immediately on this browser.<span class="shortcut"> Shift+T also switches theme.</span></p>
       <label class="switch"><input type="checkbox" [checked]="hidden()" (change)="togglePrivacy()" /> Hide amounts</label>
-      <p class="muted">Applies immediately on this browser. Shift+H also toggles hidden amounts.</p>
+      <p class="muted">Applies immediately on this browser.<span class="shortcut"> Shift+H also toggles hidden amounts.</span></p>
     </section>
     <section class="card">
       <h2>Notifications</h2>

@@ -25,6 +25,14 @@ const LIST_CAP = 50;
     .list li:last-child { border-bottom: 0; }
     .list .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
     .list small { display: block; }
+    @media (max-width: 640px) {
+      .page-head .actions > button { width: 44px; height: 44px; padding: 0; }
+      .cards { gap: var(--sp-3); margin-bottom: var(--sp-3); }
+      .cards > .card { margin-bottom: 0; }
+      .brow { grid-template-columns: minmax(0, 1fr) auto auto; }
+      .brow .name, .list .note { white-space: normal; overflow-wrap: anywhere; }
+      .card-head a { min-height: 44px; display: inline-flex; align-items: center; }
+    }
   `,
   template: `
     <div class="page-head">

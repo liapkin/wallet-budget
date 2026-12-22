@@ -54,6 +54,7 @@ export function shelfColumns(balances: Record<string, number>, savingsNames: str
     .ground { width: 100%; height: 3px; background: var(--border); }
     .name { margin-top: 6px; overflow-wrap: anywhere; }
     .amt { font-variant-numeric: tabular-nums; }
+    @media (max-width: 640px) { .shelf { grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); } }
     @keyframes drop { from { transform: translateY(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
   `,
   template: `
