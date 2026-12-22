@@ -16,6 +16,7 @@ export const TABLES = {
   habit_log: ['day', 'habit'],
   cash_splits: ['record_id', 'decision'],
   cash_topups: ['ext_id'],
+  notice_dismissed: ['key', 'day'],
 } as const;
 
 export type TableName = keyof typeof TABLES;

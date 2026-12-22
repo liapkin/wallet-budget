@@ -1,6 +1,8 @@
 import type { SyncJob } from '../../shared/src/sync-job.ts';
 import { athensDay } from '../../shared/src/month.ts';
 import { dueReminders } from '../../shared/src/habits.ts';
+import { nextWeeklyAt, weeklyDue, weeklyText } from '../../shared/src/weekly.ts';
+import type { WeeklyFacts } from '../../server/src/outlook.ts';
 import type { Habit } from '../../shared/src/types.ts';
 import type { Database } from '../../server/src/runtime.ts';
 import { sendPush, type PushSubscription, type VapidKeys } from './push.ts';
@@ -17,10 +19,24 @@ export const nextAlarmAt = (job: Pick<SyncJob, 'status' | 'nextRetryAt'>, now: n
 export const canRunSync = (state: { ready: boolean; migrationEnabled: boolean; recoveryEnabled: boolean }): boolean =>
   state.ready && !state.migrationEnabled && !state.recoveryEnabled;
 
+const subscriptions = (db: Database): PushSubscription[] =>
+  (db.prepare('SELECT json FROM push_subscriptions').all() as { json: string }[]).map((r) => JSON.parse(r.json) as PushSubscription);
+
+/** One failing device does not stop the others. Subscriptions reported gone (404/410) are deleted. */
+async function sendToAll(db: Database, subs: PushSubscription[], payload: string, keys: VapidKeys, send: typeof sendPush): Promise<void> {
+  for (const sub of subs) {
+    try {
+      const status = await send(sub, payload, keys);
+      if (status === 404 || status === 410) db.prepare('DELETE FROM push_subscriptions WHERE endpoint=?').run(sub.endpoint);
+    } catch (e) {
+      console.error('push failed:', (e as Error).name); // the message could carry the endpoint
+    }
+  }
+}
+
 /**
  * Sends one notification per habit due since the last check, then records the check.
  * The first run only records it, so enabling reminders never replays earlier times.
- * Subscriptions the push service reports gone (404/410) are deleted.
  */
 export async function sendReminders(
   db: Database, habits: Habit[], keys: VapidKeys | undefined, now: number, send: typeof sendPush = sendPush,
@@ -31,12 +47,24 @@ export async function sendReminders(
   const nowIso = new Date(now).toISOString();
   const done = (db.prepare('SELECT habit FROM habit_log WHERE day=?').all(athensDay(nowIso)) as { habit: string }[]).map((r) => r.habit);
   const due = dueReminders(habits, state.value, nowIso, done);
-  const subs = (db.prepare('SELECT json FROM push_subscriptions').all() as { json: string }[]).map((r) => JSON.parse(r.json) as PushSubscription);
+  const subs = subscriptions(db);
   for (const habit of due) {
-    const payload = JSON.stringify({ title: habit.name, body: habit.note ?? '', tag: habit.id, url: '/habits' });
-    for (const sub of subs) {
-      const status = await send(sub, payload, keys);
-      if (status === 404 || status === 410) db.prepare('DELETE FROM push_subscriptions WHERE endpoint=?').run(sub.endpoint);
-    }
+    await sendToAll(db, subs, JSON.stringify({ title: habit.name, body: habit.note ?? '', tag: habit.id, url: '/habits' }), keys, send);
   }
+}
+
+/** Sends the weekly summary when its time has passed. The first run only records the check. */
+export async function sendWeekly(
+  db: Database, facts: () => WeeklyFacts, enabled: boolean, keys: VapidKeys | undefined, now: number, send: typeof sendPush = sendPush,
+): Promise<void> {
+  const state = db.prepare("SELECT value FROM sync_state WHERE key='weekly_check_at'").get() as { value: string } | undefined;
+  // the alarm can run every second, so the check is written only when a summary time has passed since the last one;
+  // it is written before sending, so a retry never sends twice, and also when nothing is sent, so nothing is replayed
+  if (state && nextWeeklyAt(state.value) > now) return;
+  const nowIso = new Date(now).toISOString();
+  db.prepare("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('weekly_check_at', ?)").run(nowIso);
+  if (!state || !enabled || !keys || !weeklyDue(state.value, nowIso)) return;
+  const subs = subscriptions(db);
+  if (!subs.length) return;
+  await sendToAll(db, subs, JSON.stringify({ ...weeklyText(facts()), tag: 'weekly', url: '/month' }), keys, send);
 }

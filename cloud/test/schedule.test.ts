@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { canRunSync, nextAlarmAt, sendReminders, SYNC_INTERVAL_MS } from '../src/schedule.ts';
+import { canRunSync, nextAlarmAt, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from '../src/schedule.ts';
 import type { Database } from '../../server/src/runtime.ts';
 import type { PushSubscription } from '../src/push.ts';
 
@@ -65,4 +65,53 @@ test('reminders: no keys or no habits sends nothing but still advances the check
     await sendReminders(db, [...h], k, t('2026-07-10T05:00:00Z'), async () => assert.fail('must not send'));
     assert.deepEqual({ ...sqlite.prepare("SELECT value FROM sync_state WHERE key='reminder_check_at'").get() }, { value: '2026-07-10T05:00:00.000Z' });
   }
+});
+
+// 2026-07-12 is a Sunday; 18:00 Athens is 15:00 UTC
+const facts = () => ({ fun: 'ok' as const, billsDue: 1, notices: 0 });
+const noFacts = () => assert.fail('facts must not be computed');
+const checkedAt = (sqlite: DatabaseSync) => (sqlite.prepare("SELECT value FROM sync_state WHERE key='weekly_check_at'").get() as { value: string }).value;
+
+test('weekly: first run silent, then once per week, no writes in between', async () => {
+  const { sqlite, db } = setup();
+  const sent: any[] = [];
+  const send = async (_: PushSubscription, payload: string) => (sent.push(JSON.parse(payload)), 201);
+  await sendWeekly(db, noFacts, true, keys, t('2026-07-12T16:00:00Z'), send);
+  assert.equal(checkedAt(sqlite), '2026-07-12T16:00:00.000Z');
+  await sendWeekly(db, noFacts, true, keys, t('2026-07-19T14:59:00Z'), send);
+  assert.equal(checkedAt(sqlite), '2026-07-12T16:00:00.000Z');
+  await sendWeekly(db, facts, true, keys, t('2026-07-19T15:00:00Z'), send);
+  await sendWeekly(db, noFacts, true, keys, t('2026-07-19T15:00:01Z'), send);
+  assert.deepEqual(sent.map((p) => [p.title, p.tag, p.url]), [['Your week', 'weekly', '/month'], ['Your week', 'weekly', '/month']]);
+  assert.match(sent[0].body, /1 bill due this week/);
+});
+
+test('weekly: disabled or without keys sends nothing and does not replay later', async () => {
+  for (const [enabled, k] of [[false, keys], [true, undefined]] as const) {
+    const { sqlite, db } = setup();
+    sqlite.prepare("INSERT INTO sync_state VALUES ('weekly_check_at', '2026-07-10T00:00:00.000Z')").run();
+    await sendWeekly(db, noFacts, enabled, k, t('2026-07-12T15:01:00Z'), async () => assert.fail('must not send'));
+    await sendWeekly(db, noFacts, true, keys, t('2026-07-12T15:02:00Z'), async () => assert.fail('must not send'));
+    assert.equal(checkedAt(sqlite), '2026-07-12T15:01:00.000Z');
+  }
+});
+
+test('weekly: a gone device is removed, a throwing one does not stop the others', async () => {
+  const { sqlite, db } = setup();
+  sqlite.prepare("INSERT INTO push_subscriptions VALUES (?, ?)").run('https://last.test/3', JSON.stringify({ endpoint: 'https://last.test/3', keys: { p256dh: 'x', auth: 'y' } }));
+  sqlite.prepare("INSERT INTO sync_state VALUES ('weekly_check_at', '2026-07-10T00:00:00.000Z')").run();
+  const sent: string[] = [];
+  const logged = console.error;
+  console.error = () => {};
+  try {
+    await sendWeekly(db, facts, true, keys, t('2026-07-12T15:00:00Z'), async (s) => {
+      sent.push(s.endpoint);
+      if (s.endpoint.includes('ok')) throw new Error('network');
+      return s.endpoint.includes('gone') ? 410 : 201;
+    });
+  } finally {
+    console.error = logged;
+  }
+  assert.deepEqual(sent, ['https://ok.test/1', 'https://gone.test/2', 'https://last.test/3']);
+  assert.deepEqual(sqlite.prepare('SELECT endpoint FROM push_subscriptions ORDER BY endpoint').all().map((r) => r.endpoint), ['https://last.test/3', 'https://ok.test/1']);
 });

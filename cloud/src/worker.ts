@@ -13,8 +13,10 @@ import { DurableDatabase, type DurableStorage } from './database.ts';
 import { MigrationStore } from './migration.ts';
 import { routeKey, UsageMeter } from './meter.ts';
 import { nextReminderAt } from '../../shared/src/habits.ts';
-import type { Habit } from '../../shared/src/types.ts';
-import { canRunSync, nextAlarmAt, sendReminders, SYNC_INTERVAL_MS } from './schedule.ts';
+import { nextWeeklyAt } from '../../shared/src/weekly.ts';
+import type { Config } from '../../shared/src/types.ts';
+import { weeklyFacts } from '../../server/src/outlook.ts';
+import { canRunSync, nextAlarmAt, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from './schedule.ts';
 
 const BLOCKED_RETRY_MS = 300_000;
 
@@ -106,20 +108,23 @@ export class BudgetObject extends DurableObject<Env> {
     });
   }
 
-  private habits(): Habit[] {
+  private config(): Partial<Config> {
     const row = this.db.prepare('SELECT json FROM config').get() as { json: string } | undefined;
-    return row ? (JSON.parse(row.json).habits ?? []) : [];
+    return row ? JSON.parse(row.json) : {};
   }
 
   private syncDue(): number {
     return this.ctx.storage.kv.get<number>('sync_due_at') ?? 0;
   }
 
-  /** One DO alarm serves both: the sync schedule (kept in DO kv as sync_due_at) and the next habit reminder. */
+  /** One DO alarm serves all: the sync schedule (kept in DO kv as sync_due_at), the next habit reminder and the weekly summary. */
   private async arm(syncDue: number): Promise<void> {
     this.ctx.storage.kv.put('sync_due_at', syncDue); // not in SQL: the migration needs sync_state empty
-    const reminder = this.env.VAPID_PRIVATE_KEY && this.env.VAPID_PUBLIC_KEY ? nextReminderAt(this.habits(), new Date().toISOString()) : undefined;
-    await this.ctx.storage.setAlarm(Math.min(syncDue, reminder ?? Infinity));
+    const push = this.env.VAPID_PRIVATE_KEY && this.env.VAPID_PUBLIC_KEY ? this.config() : undefined;
+    const nowIso = new Date().toISOString();
+    const reminder = push && nextReminderAt(push.habits ?? [], nowIso);
+    const weekly = push && push.weeklySummary !== false ? nextWeeklyAt(nowIso) : undefined;
+    await this.ctx.storage.setAlarm(Math.min(syncDue, reminder ?? Infinity, weekly ?? Infinity));
   }
 
   private async recoveryRequest(request: Request): Promise<Response> {
@@ -163,7 +168,7 @@ export class BudgetObject extends DurableObject<Env> {
     if (!path.startsWith('/api/')) return withRuntime(this.runtime, () => handleAsNodeRequest(EXPRESS_PORT, request));
     const { result, meter } = await this.usage.track(routeKey(request.method, path), () =>
       withRuntime(this.runtime, () => handleAsNodeRequest(EXPRESS_PORT, request)));
-    if (request.method === 'PUT' && path === '/api/config' && result.ok) await this.arm(this.syncDue()); // habit times may have changed
+    if (request.method === 'PUT' && path === '/api/config' && result.ok) await this.arm(this.syncDue()); // habit times or the weekly summary may have changed
     const response = new Response(result.body, result);
     response.headers.set('x-rows-read', String(meter.rowsRead));
     response.headers.set('x-rows-written', String(meter.rowsWritten));
@@ -178,11 +183,16 @@ export class BudgetObject extends DurableObject<Env> {
     }
     const now = Date.now();
     const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, OWNER_EMAIL } = this.env;
+    const keys = publicKey && privateKey ? { publicKey, privateKey, subject: `mailto:${OWNER_EMAIL ?? 'owner@example.invalid'}` } : undefined;
     try {
-      const keys = publicKey && privateKey ? { publicKey, privateKey, subject: `mailto:${OWNER_EMAIL ?? 'owner@example.invalid'}` } : undefined;
-      await sendReminders(this.db, this.habits(), keys, now);
+      await sendReminders(this.db, this.config().habits ?? [], keys, now);
     } catch (e) {
       console.error('reminders failed:', (e as Error).message); // must not end the sync schedule
+    }
+    try {
+      await withRuntime(this.runtime, () => sendWeekly(this.db, weeklyFacts, this.config().weeklySummary !== false, keys, now));
+    } catch (e) {
+      console.error('weekly summary failed:', (e as Error).message);
     }
     if (now < this.syncDue()) return this.arm(this.syncDue());
     await this.usage.track('alarm:sync', () => withRuntime(this.runtime, () => this.sync.step()));

@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS habit_log (day TEXT, habit TEXT, PRIMARY KEY(day, hab
 CREATE TABLE IF NOT EXISTS cash_splits (record_id INTEGER PRIMARY KEY, decision TEXT);
 CREATE TABLE IF NOT EXISTS cash_topups (ext_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, json TEXT);
+CREATE TABLE IF NOT EXISTS notice_dismissed (key TEXT PRIMARY KEY, day TEXT);
 CREATE INDEX IF NOT EXISTS records_month ON records(month);
 CREATE INDEX IF NOT EXISTS records_source_date ON records(source, date_utc);
 CREATE INDEX IF NOT EXISTS records_grp ON records(grp);

@@ -10,12 +10,12 @@ import { importCrypto, refreshHoldings } from './holdings.ts';
 import { walletPayload } from './wallet-payload.ts';
 import { dietConfigError } from './diet-config.ts';
 import { habitsConfigError } from './habits-config.ts';
+import { yearlyConfigError } from './yearly-config.ts';
+import { dismissNotice, forecastOutlook, monthly, noticesOutlook, suggest, yearlyOutlook } from './outlook.ts';
 import { athensDay, athensLocalToUtc, athensMonth } from '../../shared/src/month.ts';
 import { capsFor, cashLines, monthStatus, suggestSplit } from '../../shared/src/budget.ts';
 import { monthClose, pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
 import { toCents } from '../../shared/src/money.ts';
-import { isSpend } from '../../shared/src/analysis.ts';
-import { recurring, recurringTotal, type RecurringRow } from '../../shared/src/recurring.ts';
 import { holdingsHistory, holdingsSummary, type CryptoQuotes } from '../../shared/src/crypto.ts';
 import type { Config } from '../../shared/src/types.ts';
 import { currentRuntime, runtimeEnv } from './runtime.ts';
@@ -65,11 +65,13 @@ app.get('/api/config', (req, res) => {
 export function updateConfig(req: Request, res: Response) {
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) bad('config must be an object');
-  for (const k of Object.keys(getConfig())) if (k !== 'currency' && k !== 'habits' && !(k in body)) bad(`missing config key: ${k}`);
+  for (const k of Object.keys(getConfig())) if (k !== 'currency' && k !== 'habits' && k !== 'yearlyBills' && k !== 'weeklySummary' && !(k in body)) bad(`missing config key: ${k}`);
   const dietError = dietConfigError(body.diet);
   if (dietError) bad(dietError);
   const habitsError = habitsConfigError(body.habits);
   if (habitsError) bad(habitsError);
+  const yearlyError = yearlyConfigError(body.yearlyBills, body.weeklySummary);
+  if (yearlyError) bad(yearlyError);
   try {
     setConfig(body as Config);
   } catch (e) {
@@ -566,17 +568,26 @@ app.get('/api/year/:y', (req, res) => {
 });
 
 app.get('/api/recurring', (req, res) => {
-  const today = athensDay();
-  res.json(memo(`recurring:${today}`, () => {
-    const s = scope();
-    const [y, m] = today.split('-').map(Number) as [number, number];
-    const since = new Date(Date.UTC(y, m - 13, 1)).toISOString().slice(0, 7); // 13 months including the current one
-    const cfg = getConfig();
-    const rows = (db.prepare(`SELECT note, type, grp, amount_cents AS amountCents, date_utc AS dateUtc FROM records WHERE is_dup=0 AND month>=? AND ${s.sql}`)
-      .all(since, ...s.args) as (RecurringRow & { type: string })[]).filter((r) => isSpend({ ...r, isDup: false }, cfg));
-    const items = recurring(rows, today);
-    return { items, totalCents: recurringTotal(items) };
-  }));
+  res.json({ ...monthly(), yearly: yearlyOutlook() });
+});
+
+app.get('/api/forecast', (req, res) => {
+  res.json(forecastOutlook());
+});
+
+app.get('/api/notices', (req, res) => {
+  res.json(noticesOutlook());
+});
+
+app.post('/api/notices/dismiss', (req, res) => {
+  const key = req.body?.key;
+  if (typeof key !== 'string' || !key || key.length > 300) bad('key must be 1 to 300 characters');
+  dismissNotice(key);
+  res.status(204).end();
+});
+
+app.get('/api/suggest', (req, res) => {
+  res.json(suggest(str(req.query.note)));
 });
 
 const dayParam = (v: unknown): string => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : bad('day must be YYYY-MM-DD'));
