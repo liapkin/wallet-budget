@@ -1,4 +1,4 @@
-import { Component, Injectable, inject, signal } from '@angular/core';
+import { Component, ElementRef, Injectable, effect, inject, signal, viewChild } from '@angular/core';
 
 export type ToastItem = { id: number; msg: string; kind: 'ok' | 'err' };
 
@@ -15,12 +15,22 @@ export class Toast {
 
 @Component({
   selector: 'app-toasts',
-  template: `<div class="toast-stack" role="status" aria-live="polite">
+  template: `<div #stack class="toast-stack" popover="manual" role="status" aria-live="polite">
     @for (t of toast.items(); track t.id) {
-      <div class="toast" [class.err]="t.kind === 'err'">{{ t.msg }}</div>
+      <div class="toast" [class.err]="t.kind === 'err'" animate.enter="toast-enter" animate.leave="toast-leave">{{ t.msg }}</div>
     }
   </div>`,
 })
 export class Toasts {
   protected toast = inject(Toast);
+  private stack = viewChild.required<ElementRef<HTMLElement>>('stack');
+
+  constructor() {
+    // re-showing puts the stack on top of any open modal dialog (top layer); jsdom has no popover API
+    effect(() => {
+      const el = this.stack().nativeElement;
+      el.hidePopover?.();
+      if (this.toast.items().length) el.showPopover?.();
+    });
+  }
 }

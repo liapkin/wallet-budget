@@ -11,9 +11,17 @@
  * Tokens:   --sp-1..6 --r-sm/--r/--r-lg --shadow-sm/--shadow --fs-xs..--fs-xl --c1..--c8 --c-other
  *           --good/--warn/--bad (+ -bg) --accent --accent-soft --bg --surface --surface-2 --text --muted --border
  */
+@import '@fontsource/pixelify-sans/latin-600.css';
+/* An installed Ubuntu Mono (newer, sharper on 1x screens) wins; phones get the bundled one. */
+@font-face { font-family: 'Ubuntu Mono'; font-weight: 400; font-display: swap; unicode-range: U+0000-024F, U+2000-22FF, U+25A0-25FF; src: local('Ubuntu Mono Regular'), local('Ubuntu Mono'), local('UbuntuMono-Regular'), url('@fontsource/ubuntu-mono/files/ubuntu-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Ubuntu Mono'; font-weight: 700; font-display: swap; unicode-range: U+0000-024F, U+2000-22FF, U+25A0-25FF; src: local('Ubuntu Mono Bold'), local('UbuntuMono-Bold'), local('UbuntuMonoRoman-Bold'), url('@fontsource/ubuntu-mono/files/ubuntu-mono-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Ubuntu Mono'; font-weight: 400; font-display: swap; unicode-range: U+0370-03FF; src: local('Ubuntu Mono Regular'), local('Ubuntu Mono'), local('UbuntuMono-Regular'), url('@fontsource/ubuntu-mono/files/ubuntu-mono-greek-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Ubuntu Mono'; font-weight: 700; font-display: swap; unicode-range: U+0370-03FF; src: local('Ubuntu Mono Bold'), local('UbuntuMono-Bold'), local('UbuntuMonoRoman-Bold'), url('@fontsource/ubuntu-mono/files/ubuntu-mono-greek-700-normal.woff2') format('woff2'); }
+
 :root {
   color-scheme: light dark;
   --font: 'Ubuntu Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-display: 'Pixelify Sans', var(--font);
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
   --r-sm: 6px; --r: 6px; --r-lg: 6px;
   --fs-xs: 0.8125rem; --fs-sm: 0.875rem; --fs: 0.96875rem; --fs-lg: 1.125rem; --fs-xl: 1.5rem;
@@ -196,9 +204,14 @@ label.switch input:checked::after { transform: translateX(1rem); }
 .savebar { position: sticky; bottom: var(--sp-4); z-index: 20; display: flex; align-items: center; gap: var(--sp-3); justify-content: flex-end; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow-pop); }
 
 /* Toast */
-.toast-stack { position: fixed; right: var(--sp-4); bottom: var(--sp-4); z-index: 100; display: flex; flex-direction: column; gap: var(--sp-2); max-width: calc(100vw - 2rem); }
+.toast-stack { position: fixed; inset: auto var(--sp-4) var(--sp-4) auto; margin: 0; border: 0; padding: 0; background: none; overflow: visible; z-index: 100; display: flex; flex-direction: column; gap: var(--sp-2); max-width: calc(100vw - 2rem); }
 .toast { padding: var(--sp-3) var(--sp-4); background: var(--text); color: var(--bg); border-radius: var(--r); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); border-left: 4px solid var(--good); }
 .toast.err { border-left-color: var(--bad); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+.toast.toast-enter { animation: toast-in 0.2s ease-out; }
+.toast.toast-leave { animation: toast-out 0.2s ease-in forwards; }
+@media (prefers-reduced-motion: reduce) { .toast.toast-enter, .toast.toast-leave { animation: none; } }
 
 /* Skeleton and empty */
 .skeleton { display: block; min-height: 1em; border-radius: var(--r); background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }

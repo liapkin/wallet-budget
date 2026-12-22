@@ -53,3 +53,23 @@ test('notificationclick navigates the open window to the notification url', asyn
   await promise;
   assert.deepEqual(calls, ['/habits', 'focus']);
 });
+
+test('asset cache keeps javascript and css only, never the SPA html fallback', async () => {
+  const cached = [];
+  const cache = { match: async () => undefined, put: async (req) => { cached.push(req.url); }, keys: async () => [], delete: async () => {} };
+  const reply = (type) => ({ ok: true, type: 'basic', headers: new Headers({ 'content-type': type }), clone() { return this; } });
+  const fetchFor = (type) => async () => reply(type);
+  const run = async (type, url) => {
+    cached.length = 0;
+    let promise;
+    const self = { location: { origin: 'https://x.test' }, addEventListener: (t, fn) => { if (t === 'fetch') promise = fn; } };
+    new Function('self', 'caches', 'fetch', 'Response', src)(self, { open: async () => cache }, fetchFor(type), {});
+    let p;
+    promise({ request: { url, method: 'GET', mode: 'cors' }, respondWith(x) { p = x; } });
+    await p;
+    return cached.slice();
+  };
+  assert.deepEqual(await run('text/html; charset=utf-8', 'https://x.test/inbox-ABCD1234.js'), []);
+  assert.deepEqual(await run('text/javascript', 'https://x.test/main-ABCD1234.js'), ['https://x.test/main-ABCD1234.js']);
+  assert.deepEqual(await run('text/css', 'https://x.test/styles-ABCD1234.css'), ['https://x.test/styles-ABCD1234.css']);
+});

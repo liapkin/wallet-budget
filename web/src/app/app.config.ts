@@ -1,9 +1,36 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
-import { provideRouter, withInMemoryScrolling, withViewTransitions } from '@angular/router';
+import { NavigationError, PreloadAllModules, provideRouter, withInMemoryScrolling, withNavigationErrorHandler, withPreloading, withViewTransitions } from '@angular/router';
 import { routes } from './app.routes';
 import { accessInterceptor } from './access';
 
+const CHUNK_RELOAD_KEY = 'chunk-reload';
+const CHUNK_RELOAD_WINDOW_MS = 10_000;
+
+// After a deploy, a stale tab requests a removed lazy chunk and gets index.html back; reload once to fetch the new build.
+export function reloadOnStaleChunk(e: NavigationError, store: Storage = sessionStorage, now = Date.now(), assign = (url: string) => location.assign(url)): boolean {
+  if (!isChunkLoadError(e.error)) return false;
+  const last: { url: string; at: number } | null = JSON.parse(store.getItem(CHUNK_RELOAD_KEY) ?? 'null');
+  if (last?.url === e.url && now - last.at < CHUNK_RELOAD_WINDOW_MS) return false;
+  store.setItem(CHUNK_RELOAD_KEY, JSON.stringify({ url: e.url, at: now }));
+  assign(e.url);
+  return true;
+}
+
+function isChunkLoadError(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'ChunkLoadError' || /dynamically imported module|Importing a module script failed/.test(error.message));
+}
+
 export const appConfig: ApplicationConfig = {
-  providers: [provideBrowserGlobalErrorListeners(), provideHttpClient(withFetch(), withInterceptors([accessInterceptor])), provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }), withViewTransitions({ skipInitialTransition: true }))],
+  providers: [
+    provideBrowserGlobalErrorListeners(),
+    provideHttpClient(withFetch(), withInterceptors([accessInterceptor])),
+    provideRouter(
+      routes,
+      withPreloading(PreloadAllModules),
+      withNavigationErrorHandler((e) => void reloadOnStaleChunk(e)),
+      withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }),
+      withViewTransitions({ skipInitialTransition: true }),
+    ),
+  ],
 };

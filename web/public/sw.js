@@ -47,7 +47,9 @@ async function asset(request) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const r = await fetch(request);
-  if (r.ok && r.type === 'basic') {
+  // the SPA fallback answers missing chunks with index.html at 200; never cache that
+  const type = r.headers.get('content-type') ?? '';
+  if (r.ok && r.type === 'basic' && /javascript|text\/css/.test(type)) {
     await cache.put(request, r.clone());
     const keys = await cache.keys();
     // ponytail: crude cap, old deploy chunks age out

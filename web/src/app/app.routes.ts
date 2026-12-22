@@ -1,40 +1,25 @@
 import { Routes } from '@angular/router';
-import { Actuals } from './actuals';
-import { Analysis } from './analysis';
-import { BudgetEdit } from './budget-edit';
-import { CryptoComponent } from './crypto';
-import { GroceriesComponent } from './groceries';
-import { HabitsComponent } from './habits';
-import { History } from './history';
-import { InvestingComponent } from './investing';
-import { GoalsComponent } from './goals';
-import { MealsComponent } from './meals';
-import { Month } from './month';
-import { NetWorth } from './networth';
-import { Records } from './records';
-import { Settings } from './settings';
-import { Year } from './year';
 import { unsaved } from './ui/config-draft';
 
 const pages: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'month' },
-  { path: 'month', component: Month },
-  { path: 'analysis/:group', component: Analysis },
-  { path: 'history', component: History },
+  { path: 'month', loadComponent: () => import('./month').then((m) => m.Month) },
+  { path: 'analysis/:group', loadComponent: () => import('./analysis').then((m) => m.Analysis) },
+  { path: 'history', loadComponent: () => import('./history').then((m) => m.History) },
   { path: 'inbox', loadComponent: () => import('./inbox').then((m) => m.Inbox) },
-  { path: 'networth', component: NetWorth },
-  { path: 'year', component: Year },
-  { path: 'records', component: Records },
-  { path: 'budget', component: BudgetEdit },
-  { path: 'actuals', component: Actuals },
-  { path: 'meals', component: MealsComponent },
-  { path: 'groceries', component: GroceriesComponent },
-  { path: 'habits', component: HabitsComponent },
-  { path: 'investing', component: InvestingComponent },
-  { path: 'goals', component: GoalsComponent },
-  { path: 'crypto', component: CryptoComponent, data: { kind: 'crypto', title: 'Crypto', configKey: 'crypto', import: true } },
-  { path: 'etfs', component: CryptoComponent, data: { kind: 'etf', title: 'ETFs', configKey: 'etfs', import: false } },
-  { path: 'settings', component: Settings },
+  { path: 'networth', loadComponent: () => import('./networth').then((m) => m.NetWorth) },
+  { path: 'year', loadComponent: () => import('./year').then((m) => m.Year) },
+  { path: 'records', loadComponent: () => import('./records').then((m) => m.Records) },
+  { path: 'budget', loadComponent: () => import('./budget-edit').then((m) => m.BudgetEdit) },
+  { path: 'actuals', loadComponent: () => import('./actuals').then((m) => m.Actuals) },
+  { path: 'meals', loadComponent: () => import('./meals').then((m) => m.MealsComponent) },
+  { path: 'groceries', loadComponent: () => import('./groceries').then((m) => m.GroceriesComponent) },
+  { path: 'habits', loadComponent: () => import('./habits').then((m) => m.HabitsComponent) },
+  { path: 'investing', loadComponent: () => import('./investing').then((m) => m.InvestingComponent) },
+  { path: 'goals', loadComponent: () => import('./goals').then((m) => m.GoalsComponent) },
+  { path: 'crypto', loadComponent: () => import('./crypto').then((m) => m.CryptoComponent), data: { kind: 'crypto', title: 'Crypto', configKey: 'crypto', import: true } },
+  { path: 'etfs', loadComponent: () => import('./crypto').then((m) => m.CryptoComponent), data: { kind: 'etf', title: 'ETFs', configKey: 'etfs', import: false } },
+  { path: 'settings', loadComponent: () => import('./settings').then((m) => m.Settings) },
 ];
 
 // in-app navigation would otherwise drop a config draft silently; beforeunload only covers reloads
