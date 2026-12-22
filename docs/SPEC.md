@@ -10,6 +10,8 @@ Non-goals: multi-user, bank connections of its own, investment execution, native
 
 Optional hosting: the owner's private Cloudflare deployment uses Workers Static Assets, one SQLite-backed Durable Object and owner-only Cloudflare Access on a free `workers.dev` address. The Android app installs from Chrome as an online-only PWA. Local mode and demo remain supported; hosted and local databases do not synchronize. Hosting stays on the free tier and must be verified against its limits before migration and cutover. See `docs/HOSTING.md` for deployment and recovery.
 
+Read cache: results are cached until a write changes data they read. Hosted, the costly small ones are also kept in the `read_cache` table so they survive eviction; it is emptied on any such write and on a new Worker version, is off during migration and recovery, and is never migrated or exported.
+
 ## 2. Data source: Wallet (BudgetBakers)
 
 ### API

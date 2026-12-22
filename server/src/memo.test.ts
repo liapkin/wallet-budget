@@ -15,14 +15,23 @@ test('memo caches, db writes invalidate, cap evicts, day key changes', async () 
   const f = () => ++n;
   assert.equal(memo('a', f), 1);
   assert.equal(memo('a', f), 1);
-  db.prepare('UPDATE sync_state SET value=1').run(); // no rows needed: any run() bumps
+  db.prepare("INSERT INTO month_close (month, json) VALUES ('2026-01', '[]')").run();
   assert.equal(memo('a', f), 2);
+  db.prepare("UPDATE month_close SET json='x' WHERE month='1999-01'").run();
+  db.transaction(() => 0);
+  db.prepare('SELECT 1').get();
+  assert.equal(memo('a', f), 2, 'reads, empty writes and empty transactions do not invalidate');
+  db.prepare("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('k', '1')").run();
+  db.prepare("INSERT OR IGNORE INTO habit_log (day, habit) VALUES ('2026-01-01', 'h')").run();
+  db.prepare("INSERT OR REPLACE INTO push_subscriptions (endpoint, json) VALUES ('e', '{}')").run();
+  db.prepare("DELETE FROM sync_state WHERE key='k'").run();
+  assert.equal(memo('a', f), 2, 'no cached value reads these tables');
   db.exec('SELECT 1');
   assert.equal(memo('a', f), 3);
-  db.transaction(() => 0);
+  assert.throws(() => db.transaction(() => { throw new Error('no'); }));
   assert.equal(memo('a', f), 4);
-  db.prepare('SELECT 1').get();
-  assert.equal(memo('a', f), 4, 'reads do not invalidate');
+  assert.throws(() => db.prepare("INSERT INTO month_close (month, json) VALUES ('2026-01', '[]')").run());
+  assert.equal(memo('a', f), 5, 'a failed write invalidates');
 
   bumpVersion();
   let calls = 0;

@@ -38,6 +38,7 @@ interface Env extends AccessSettings {
   COINMARKETCAP_API_KEY?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
+  CF_VERSION_METADATA?: { id: string };
 }
 
 const runtimeEnv = (env: Env): Record<string, string | undefined> => ({
@@ -105,12 +106,18 @@ export class BudgetObject extends DurableObject<Env> {
     this.recovery = ctx.storage;
     this.sync = new CloudSyncController((time) => this.arm(time));
     this.demo = ctx.id.equals(env.BUDGET.idFromName('demo'));
+    // migration and recovery write around the invalidating proxy, so nothing is kept while either is on
+    const maintenance = env.MIGRATION_ENABLED === '1' || env.RECOVERY_ENABLED === '1';
+    const cacheVersion = maintenance ? undefined : env.CF_VERSION_METADATA?.id;
     // the demo gets no credentials and no sync controller, so nothing in it can reach outside or arm an alarm
-    this.runtime = this.demo ? { db: this.db, env: { HOSTED: env.HOSTED, DEMO: '1' } } : { db: this.db, env: runtimeEnv(env), sync: this.sync };
+    this.runtime = this.demo
+      ? { db: this.db, env: { HOSTED: env.HOSTED, DEMO: '1' }, cacheVersion }
+      : { db: this.db, env: runtimeEnv(env), sync: this.sync, cacheVersion };
     ctx.blockConcurrencyWhile(async () => {
-      if (this.demo) return initializeSchema(this.db);
-      const initial = env.PREVIEW_SEED === '1' ? seedToConfig(seed as Parameters<typeof seedToConfig>[0]) : undefined;
+      const initial = !this.demo && env.PREVIEW_SEED === '1' ? seedToConfig(seed as Parameters<typeof seedToConfig>[0]) : undefined;
       initializeSchema(this.db, initial);
+      if (maintenance) this.db.exec('DELETE FROM read_cache');
+      if (this.demo) return;
       if (env.PREVIEW_SEED === '1') this.migration.markReady();
       if ((await ctx.storage.getAlarm()) === null) await this.arm(Date.now());
     });
@@ -227,21 +234,23 @@ export class BudgetObject extends DurableObject<Env> {
     const now = Date.now();
     const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, OWNER_EMAIL } = this.env;
     const keys = publicKey && privateKey ? { publicKey, privateKey, subject: `mailto:${OWNER_EMAIL ?? 'owner@example.invalid'}` } : undefined;
-    try {
-      await sendReminders(this.db, this.config().habits ?? [], keys, now);
-    } catch (e) {
-      console.error('reminders failed:', (e as Error).message); // must not end the sync schedule
-    }
-    try {
-      await withRuntime(this.runtime, () => sendWeekly(this.db, weeklyFacts, this.config().weeklySummary !== false, keys, now));
-    } catch (e) {
-      console.error('weekly summary failed:', (e as Error).message);
-    }
-    try {
-      await withRuntime(this.runtime, () => sendLimits(this.db, limitFacts, this.config().limitAlerts !== false, keys));
-    } catch (e) {
-      console.error('limit alert failed:', (e as Error).name); // the message could carry record data
-    }
+    await this.usage.track('alarm:checks', async () => {
+      try {
+        await sendReminders(this.db, this.config().habits ?? [], keys, now);
+      } catch (e) {
+        console.error('reminders failed:', (e as Error).message); // must not end the sync schedule
+      }
+      try {
+        await withRuntime(this.runtime, () => sendWeekly(this.db, weeklyFacts, this.config().weeklySummary !== false, keys, now));
+      } catch (e) {
+        console.error('weekly summary failed:', (e as Error).message);
+      }
+      try {
+        await withRuntime(this.runtime, () => sendLimits(this.db, limitFacts, this.config().limitAlerts !== false, keys));
+      } catch (e) {
+        console.error('limit alert failed:', (e as Error).name); // the message could carry record data
+      }
+    });
     if (now < this.syncDue()) return this.arm(this.syncDue());
     await this.usage.track('alarm:sync', () => withRuntime(this.runtime, () => this.sync.step()));
   }

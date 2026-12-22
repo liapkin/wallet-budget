@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { db, getConfig, requireWalletCurrency, tx } from './db.ts';
 import { get, post, RetryAfterError, secret } from './wallet.ts';
 import { runPipeline } from './pipeline.ts';
-import { fetchCryptoQuotes, fetchEtfMarket, rateToEur, saveHoldingQuotes, type Quotes } from './holdings.ts';
+import { fetchCryptoQuotes, fetchEtfMarket, rateToEur, saveHoldingQuotes, UPSERT_ACCOUNT, UPSERT_SNAPSHOT, type Quotes } from './holdings.ts';
 import { toDelete } from './reconcile.ts';
 import { toCents } from '../../shared/src/money.ts';
 import { athensDay } from '../../shared/src/month.ts';
@@ -193,8 +193,8 @@ export async function runSyncStep({ maxRequests = 20 }: { maxRequests?: number }
       if (cursor.stage === 'accounts') {
         const result = await page('/v1/api/accounts', 'accounts', {}, cursor.offset); requests++;
         tx(() => {
-          const snap = db.prepare('INSERT OR REPLACE INTO balance_snapshots (day, account, balance_cents) VALUES (?, ?, ?)');
-          const up = db.prepare('INSERT OR REPLACE INTO accounts (id, name, balance_cents, currency, updated_at) VALUES (?, ?, ?, ?, ?)');
+          const snap = db.prepare(UPSERT_SNAPSHOT);
+          const up = db.prepare(UPSERT_ACCOUNT);
           for (const a of result.rows) {
             const balance = a.balance?.currentBalance;
             up.run(a.id, a.name, balance == null ? null : toCents(balance), a.currencyCode, cursor!.startedAt);
@@ -209,7 +209,8 @@ export async function runSyncStep({ maxRequests = 20 }: { maxRequests?: number }
       if (cursor.stage === 'categories') {
         const result = await page('/v1/api/categories', 'categories', {}, cursor.offset); requests++;
         tx(() => {
-          const up = db.prepare('INSERT OR REPLACE INTO categories (id, name, parent) VALUES (?, ?, ?)');
+          const up = db.prepare(`INSERT INTO categories (id, name, parent) VALUES (?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET name=excluded.name, parent=excluded.parent WHERE name IS NOT excluded.name OR parent IS NOT excluded.parent`);
           for (const c of result.rows) up.run(c.id, CATEGORY_ALIAS[c.name] ?? c.name, c.group?.name ?? c.parentName ?? '');
           cursor!.offset = result.next;
           if (result.next === undefined) { cursor!.stage = 'records'; delete cursor!.offset; }

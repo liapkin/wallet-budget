@@ -19,6 +19,8 @@
       { "name": "BUDGET", "class_name": "BudgetObject" }
     ]
   },
+  // keeps saved read results from outliving the code that computed them
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["BudgetObject"] }
   ],
@@ -31,6 +33,7 @@
     "preview": {
       "name": "budget-tracker-preview",
       "workers_dev": true,
+      "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "durable_objects": {
         "bindings": [
           { "name": "BUDGET", "class_name": "BudgetObject" }

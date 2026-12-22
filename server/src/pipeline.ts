@@ -1,5 +1,5 @@
 import { db, getConfig, tx } from './db.ts';
-import { memo } from './memo.ts';
+import { memo, stored } from './memo.ts';
 import { dedupe } from '../../shared/src/dedupe.ts';
 import { classify } from '../../shared/src/classify.ts';
 import { recordMonth } from '../../shared/src/month.ts';
@@ -13,6 +13,23 @@ export const toRec = (r: Record<string, any>): Rec => ({
 });
 
 export const activeSource = (): 'api' | 'import' => memo('activeSource', () => (db.prepare("SELECT 1 FROM records WHERE source='api' LIMIT 1").get() ? 'api' : 'import'));
+
+export type BaseRow = {
+  id: number; account: string; category: string; note: string; type: string; grp: string; amountCents: number; paymentType: string; dateUtc: string; month: string; isDup: number;
+};
+
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Records of the active source and manual ones, light columns only: one read that most aggregates derive from. */
+// NOT INDEXED: a scan through an index counts two rows per record. Sorted here, as ORDER BY is metered too; the order is the one that index gave.
+export const baseRows = (): BaseRow[] => memo('baseRows', () => (db.prepare(`SELECT id, source, account, category, note, type, grp,
+  amount_cents AS amountCents, payment_type AS paymentType, date_utc AS dateUtc, month, is_dup AS isDup FROM records NOT INDEXED
+  WHERE source IN (?, 'manual')`).all(activeSource()) as (BaseRow & { source: string })[])
+  .sort((a, b) => compare(a.source, b.source) || compare(a.dateUtc, b.dateUtc)));
+
+/** SQLite's text order: NULL first, then by bytes. */
+export const sqlOrder = (a: string | null, b: string | null): number =>
+  a === b ? 0 : a === null ? -1 : b === null ? 1 : Buffer.compare(Buffer.from(a), Buffer.from(b));
 
 export function runPipeline(): void {
   const cfg = getConfig();
@@ -53,34 +70,33 @@ export function runPipeline(): void {
   });
 }
 
-export const spendSummary = (): Summary => memo('spendSummary', spendSummaryQuery);
-
-function spendSummaryQuery(): Summary {
+export const spendSummary = (): Summary => stored('spendSummary', () => {
   const inc = getConfig().wallet.incomeGroups;
-  const rows = db
-    .prepare(
-      `SELECT month, grp, amount_cents AS amountCents FROM records WHERE is_dup=0 AND source IN (?, 'manual') AND (type='Expenses' OR grp NOT IN (${inc.map(() => '?').join(',')}))`,
-    )
-    .all(activeSource(), ...inc) as { month: string; grp: string; amountCents: number }[];
-  return summarize(rows);
-}
+  // as SQL reads `grp NOT IN (...)`: unknown for NULL, unless the list is empty
+  const notIncome = (grp: string | null) => !inc.length || (grp !== null && !inc.includes(grp));
+  return summarize(baseRows().filter((r) => r.isDup === 0 && (r.type === 'Expenses' || notIncome(r.grp))));
+});
 
 /** Income that arrived per month: only income groups, so no transfers, top-ups or paybacks. */
-export const incomeByMonth = (): Record<string, number> => memo('incomeByMonth', () => {
+export const incomeByMonth = (): Record<string, number> => stored('incomeByMonth', () => {
   const inc = getConfig().wallet.incomeGroups;
-  const rows = db
-    .prepare(`SELECT month, SUM(amount_cents) AS c FROM records WHERE is_dup=0 AND type='Income' AND grp IN (${inc.map(() => '?').join(',')}) AND source IN (?, 'manual') GROUP BY month`)
-    .all(...inc, activeSource()) as { month: string; c: number }[];
-  return Object.fromEntries(rows.map((r) => [r.month, r.c]));
+  const sums = new Map<string, number>();
+  for (const r of baseRows()) {
+    if (r.isDup === 0 && r.type === 'Income' && inc.includes(r.grp)) sums.set(r.month, (sums.get(r.month) ?? 0) + r.amountCents);
+  }
+  return Object.fromEntries([...sums].sort((a, b) => sqlOrder(a[0], b[0])));
 });
 
 /** Single purchases of at least 100, by month and group: a new TV says nothing about a usual month. Linked core costs are not in here. */
-export const bigBuys = (): Record<string, Record<string, number>> => memo('bigBuys', () => {
-  const rows = db
-    .prepare(`SELECT month, grp, -SUM(amount_cents) AS c FROM records WHERE is_dup=0 AND type='Expenses' AND amount_cents<=-10000
-      AND source IN (?, 'manual') AND id NOT IN (SELECT record_id FROM core_links) GROUP BY month, grp`)
-    .all(activeSource()) as { month: string; grp: string; c: number }[];
+export const bigBuys = (): Record<string, Record<string, number>> => stored('bigBuys', () => {
+  const linked = new Set((db.prepare('SELECT record_id AS id FROM core_links').all() as { id: number }[]).map((r) => r.id));
+  const rows = baseRows()
+    .filter((r) => r.isDup === 0 && r.type === 'Expenses' && r.amountCents <= -10000 && !linked.has(r.id))
+    .sort((a, b) => sqlOrder(a.month, b.month) || sqlOrder(a.grp, b.grp));
   const out: Record<string, Record<string, number>> = {};
-  for (const r of rows) (out[r.month] ??= {})[r.grp] = r.c;
+  for (const r of rows) {
+    const month = (out[r.month] ??= {});
+    month[r.grp] = (month[r.grp] ?? 0) - r.amountCents;
+  }
   return out;
 });

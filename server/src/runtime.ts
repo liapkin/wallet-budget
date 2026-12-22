@@ -25,6 +25,8 @@ export type Runtime = {
   db: Database;
   env: Record<string, string | undefined>;
   sync?: SyncController;
+  /** Set by a hosted runtime to keep some results across eviction. A new value drops what was kept. */
+  cacheVersion?: string;
 };
 
 const storage = new AsyncLocalStorage<Runtime>();

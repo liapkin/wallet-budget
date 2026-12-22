@@ -62,6 +62,8 @@ const normalizeConfig = (cfg: Config): Config => ({
 /** Creates/migrates schema without reading local files. Cloud callers pass their seed explicitly. */
 export function initializeSchema(database: Database, initialConfig?: Config): void {
   database.exec(SCHEMA);
+  // outside SCHEMA so it is not in APP_TABLES: a cache is neither seeded, migrated nor exported
+  database.exec('CREATE TABLE IF NOT EXISTS read_cache (key TEXT PRIMARY KEY, json TEXT) WITHOUT ROWID');
   if (!(database.prepare('PRAGMA table_info(records)').all() as { name: string }[]).some((c) => c.name === 'created_in_app')) {
     database.exec('ALTER TABLE records ADD COLUMN created_in_app INTEGER DEFAULT 0');
   }
@@ -112,6 +114,9 @@ const openLocal = (): Database => {
   return database;
 };
 
+// no cached value reads these tables, so writing them keeps the cache
+const UNCACHED_WRITE = /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:sync_state|push_subscriptions|habit_log)\b/i;
+
 const activeDatabase = (): Database => currentRuntime()?.db ?? openLocal();
 
 /** Existing imports stay valid; each operation resolves DB from current async runtime. */
@@ -119,13 +124,26 @@ export const db: Database & { close(): void } = new Proxy({} as Database & { clo
   get(_target, property) {
     if (property === 'close' && !activeDatabase().close) return () => undefined;
     const active = activeDatabase();
-    // every write goes through exec/run/transaction here, so the read memo is invalidated centrally
+    // every write goes through exec/run here, so the read cache is invalidated centrally
     if (property === 'exec') return (sql: string) => { try { return active.exec(sql); } finally { bumpVersion(); } };
-    if (property === 'transaction') return (fn: () => unknown) => { try { return active.transaction(fn); } finally { bumpVersion(); } };
+    // writes inside bump on their own; a rollback must drop what was cached from the undone rows
+    if (property === 'transaction') return (fn: () => unknown) => { try { return active.transaction(fn); } catch (e) { bumpVersion(true); throw e; } };
     if (property === 'prepare') {
       return (sql: string) => {
         const st = active.prepare(sql);
-        return { get: (...a: any[]) => st.get(...a), all: (...a: any[]) => st.all(...a), run: (...a: any[]) => { try { return st.run(...a); } finally { bumpVersion(); } } };
+        const cached = !UNCACHED_WRITE.test(sql);
+        const run = (...a: any[]) => {
+          let result;
+          try {
+            result = st.run(...a);
+          } catch (e) {
+            bumpVersion();
+            throw e;
+          }
+          if (cached && Number(result.changes)) bumpVersion();
+          return result;
+        };
+        return { get: (...a: any[]) => st.get(...a), all: (...a: any[]) => st.all(...a), run };
       };
     }
     const value = (active as any)[property];

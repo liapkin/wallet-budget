@@ -25,6 +25,13 @@ export const parseQuotes = (json: any): Quotes => {
 };
 
 export type Kind = 'crypto' | 'etf';
+// write only what differs: a sync with nothing new keeps the read cache. updated_at alone is not a difference
+export const UPSERT_ACCOUNT = `INSERT INTO accounts (id, name, balance_cents, currency, updated_at) VALUES (?, ?, ?, ?, ?)
+  ON CONFLICT(id) DO UPDATE SET name=excluded.name, balance_cents=excluded.balance_cents, currency=excluded.currency, updated_at=excluded.updated_at
+  WHERE name IS NOT excluded.name OR balance_cents IS NOT excluded.balance_cents OR currency IS NOT excluded.currency`;
+export const UPSERT_SNAPSHOT = `INSERT INTO balance_snapshots (day, account, balance_cents) VALUES (?, ?, ?)
+  ON CONFLICT(day, account) DO UPDATE SET balance_cents=excluded.balance_cents WHERE balance_cents IS NOT excluded.balance_cents`;
+
 const LOCAL = { crypto: { id: 'local:crypto', name: 'Crypto' }, etf: { id: 'local:etf', name: 'ETFs' } } as const;
 
 export const parseYahoo = (json: any): { price: number; prevClose: number; currency: string } => {
@@ -104,9 +111,9 @@ export function saveHoldingQuotes(kind: Kind, quotes: Quotes): void {
   for (const h of holdings) amounts.set(h.symbol.toUpperCase(), (amounts.get(h.symbol.toUpperCase()) ?? 0) + h.amount);
   tx(() => {
     for (const [symbol, amount] of amounts) snap.run(ts, symbol, amount, Math.round(quotes[symbol].price * 100), quotes[symbol].pct24h, kind);
-    db.prepare('INSERT OR REPLACE INTO accounts (id, name, balance_cents, currency, updated_at) VALUES (?, ?, ?, ?, ?)')
+    db.prepare(UPSERT_ACCOUNT)
       .run(local.id, local.name, cents, 'EUR', ts);
-    db.prepare('INSERT OR REPLACE INTO balance_snapshots (day, account, balance_cents) VALUES (?, ?, ?)').run(athensDay(), local.name, cents);
+    db.prepare(UPSERT_SNAPSHOT).run(athensDay(), local.name, cents);
   });
 }
 

@@ -26,8 +26,7 @@ const sign = async (): Promise<string> => {
   return `${head}.${body}.${Buffer.from(sig).toString('base64url')}`;
 };
 
-const start = (extra: Record<string, string> = {}): Miniflare => {
-  const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{
+const options = (extra: Record<string, unknown> = {}) => convertV4MiniflareOptions({ workers: [{
     name: 'worker',
     modules: true,
     scriptPath: script,
@@ -37,7 +36,10 @@ const start = (extra: Record<string, string> = {}): Miniflare => {
     bindings: { ...vars, ...cfg.vars, ...extra },
     durableObjects: { BUDGET: { className: 'BudgetObject', useSQLite: true } },
     outboundService: () => Response.json({ keys: [{ ...jwk, kid: 'k1', alg: 'RS256', use: 'sig' }] }) as never,
-  }] }));
+  }] });
+
+const start = (extra: Record<string, unknown> = {}): Miniflare => {
+  const mf = new Miniflare(options(extra));
   instances.push(mf);
   return mf;
 };
@@ -171,5 +173,53 @@ test('runtime on workerd', { timeout: 300_000 }, async (t) => {
     assert.equal(first.status, 200);
     console.log(`demo seed rows written: ${first.headers.get('x-rows-written')}`);
     assert.equal((await as(preview, '/api/meta', '1', { method: 'GET' })).headers.get('x-rows-written'), '0', 'seeded once a day');
+  });
+
+  await t.test('h) results survive a restart, until a write or a new version; demo and owner stay apart', async () => {
+    const version = (id: string) => ({ PREVIEW_SEED: '1', CF_VERSION_METADATA: { id, tag: '', timestamp: '' } });
+    const mf = start(version('v1'));
+    const request = async (path: string, demo: '0' | '1', method = 'GET', body?: unknown) => {
+      const r = await mf.dispatchFetch(`http://localhost${path}`, {
+        method, body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { 'cf-access-jwt-assertion': await sign(), origin: 'http://localhost', 'content-type': 'application/json', 'x-demo': demo },
+      });
+      const text = await r.text();
+      assert.ok(r.ok, `${method} ${path} ${r.status}`);
+      return { text, read: Number(r.headers.get('x-rows-read')) };
+    };
+    const load = async (demo: '0' | '1') => {
+      let read = 0;
+      const bodies: string[] = [];
+      for (const path of ['/api/summary', '/api/meta', '/api/recurring', '/api/cash', '/api/notices', '/api/unclassified']) {
+        const r = await request(path, demo);
+        read += r.read;
+        bodies.push(r.text);
+      }
+      return { read, bodies };
+    };
+    // a restarted runtime has nothing in memory, as after eviction; storage stays
+    const restart = (id: string) => mf.setOptions(options(version(id)));
+
+    const cold = await load('1');
+    const owner = await load('0');
+    assert.notDeepEqual(owner.bodies, cold.bodies);
+
+    await restart('v1');
+    const kept = await load('1');
+    assert.deepEqual(kept.bodies, cold.bodies);
+    assert.ok(kept.read < cold.read / 10, `after restart ${kept.read} of ${cold.read}`);
+    assert.deepEqual((await load('0')).bodies, owner.bodies);
+
+    await request(`/api/habits/2026-01-01/read`, '1', 'PUT');
+    await restart('v1');
+    assert.ok((await load('1')).read < cold.read / 10, 'a habit tick changes nothing cached');
+
+    await request('/api/records', '1', 'POST', { date: '2026-01-15T12:00', amount: 10, note: 'guest entry' });
+    await restart('v1');
+    assert.notDeepEqual((await load('1')).bodies, cold.bodies);
+    assert.deepEqual((await load('0')).bodies, owner.bodies);
+
+    await restart('v2');
+    assert.ok((await load('1')).read > cold.read / 2, 'a new version computes again');
   });
 });

@@ -1,8 +1,8 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { db, getConfig, setConfig, currencyLocked, tx } from './db.ts';
-import { memo } from './memo.ts';
-import { activeSource, runPipeline, bigBuys, incomeByMonth, spendSummary, toRec } from './pipeline.ts';
+import { memo, stored } from './memo.ts';
+import { activeSource, baseRows, runPipeline, bigBuys, incomeByMonth, spendSummary, sqlOrder, toRec } from './pipeline.ts';
 import { CATEGORY_ALIAS, SETTLED, UNPAIRED_ATM, cashAccount, createCashSide, insertApiRecord, lastSync, localSyncController } from './sync.ts';
 import { del, post } from './wallet.ts';
 import { startScheduler } from './scheduler.ts';
@@ -91,12 +91,11 @@ app.put('/api/config', updateConfig);
 const scope = () => ({ sql: "source IN (?, 'manual')", args: [activeSource()] });
 
 export const getMeta = () => {
-  const s = scope();
-  const col = (c: string, order = '') =>
-    memo(`meta:${c}`, () => (db.prepare(`SELECT DISTINCT ${c} AS v FROM records WHERE ${s.sql} ${order}`).all(...s.args) as { v: string }[]).map((r) => r.v));
+  const col = (c: 'account' | 'month', order: typeof sqlOrder) =>
+    stored(`meta:${c}`, () => [...new Set(baseRows().map((r) => r[c]))].sort(order));
   const cfg = getConfig();
   const { groups, excludedGroups } = cfg.wallet;
-  return { demo: isDemo(), currency: cfg.currency, currencyLocked: isDemo() || currencyLocked(), groups, excludedGroups, accounts: col('account', 'ORDER BY 1'), months: col('month', 'ORDER BY 1 DESC'), lastSync: lastSync(), completeFrom: cfg.wallet.completeFrom ?? null, ...(runtimeEnv().HOSTED === '1' && { demoSwitch: true }) };
+  return { demo: isDemo(), currency: cfg.currency, currencyLocked: isDemo() || currencyLocked(), groups, excludedGroups, accounts: col('account', sqlOrder), months: col('month', (a, b) => sqlOrder(b, a)), lastSync: lastSync(), completeFrom: cfg.wallet.completeFrom ?? null, ...(runtimeEnv().HOSTED === '1' && { demoSwitch: true }) };
 };
 
 app.get('/api/meta', (req, res) => {
@@ -388,7 +387,7 @@ const liveRows = (since: string, extra = ''): any[] =>
 app.get('/api/cash-topups', (req, res) => {
   // ponytail: 60-day window so old history does not flood the inbox.
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
-  const items = memo(`topups:${athensDay()}`, () => db.prepare(`${SELECT} WHERE ${UNPAIRED_ATM} AND ${SETTLED} AND date_utc>=? ORDER BY date_utc DESC`).all(since).map(present));
+  const items = stored(`topups:${athensDay()}:${since.slice(0, 10)}`, () => db.prepare(`${SELECT} WHERE ${UNPAIRED_ATM} AND ${SETTLED} AND date_utc>=? ORDER BY date_utc DESC`).all(since).map(present));
   res.json({ cashAccountId: cashAccount()?.id ?? null, items });
 });
 
@@ -433,14 +432,18 @@ const linkedWithout = (r: { month: string; grp: string; amountCents: number; cor
 };
 
 app.get('/api/cash-splits', (req, res) => {
-  const cfg = getConfig();
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
+  res.json(stored(`splits:${athensDay()}:${since.slice(0, 10)}`, () => cashSplits(since)));
+});
+
+const cashSplits = (since: string) => {
+  const cfg = getConfig();
   const unpaired = new Set((db.prepare(`SELECT id FROM records WHERE ${UNPAIRED_ATM}`).all() as { id: number }[]).map((r) => r.id));
   const items = (db.prepare(`${SELECT} WHERE ${PAYROLL_ATM} AND date_utc>=? AND id NOT IN (SELECT record_id FROM cash_splits) ORDER BY date_utc DESC`)
     .all(cfg.allocation.payrollAccount ?? '', since) as any[])
     .map((r) => ({ ...present(r), paired: !unpaired.has(r.id), parts: suggestSplit(cfg, monthGroupSpend(r.month), monthTyped(r.month), -r.amountCents, linkedWithout(present(r))) }));
-  res.json({ cashAccountId: cashAccount()?.id ?? null, emergency: emergencyAccount()?.name ?? null, items });
-});
+  return { cashAccountId: cashAccount()?.id ?? null, emergency: emergencyAccount()?.name ?? null, items };
+};
 
 app.post('/api/cash-splits/:id/skip', (req, res) => {
   if (isDemo()) bad('Disabled in demo mode');
@@ -533,10 +536,13 @@ app.post('/api/cash-splits/:id', async (req, res, next) => {
 });
 
 app.get('/api/possible-duplicates', (req, res) => {
-  const rows = liveRows(monthsAgo(13));
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const decided = memo('dupDecisions', () => new Set((db.prepare('SELECT a, b FROM dup_decisions').all() as { a: number; b: number }[]).map((d) => pairKey(d.a, d.b))));
-  res.json(possibleDuplicates(rows.map(toRec), decided).map((p) => ({ a: byId.get(p.a.id), b: byId.get(p.b.id) })));
+  const since = monthsAgo(13);
+  res.json(stored(`possibleDups:${athensDay()}:${since.slice(0, 10)}`, () => {
+    const rows = liveRows(since);
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const decided = memo('dupDecisions', () => new Set((db.prepare('SELECT a, b FROM dup_decisions').all() as { a: number; b: number }[]).map((d) => pairKey(d.a, d.b))));
+    return possibleDuplicates(rows.map(toRec), decided).map((p) => ({ a: byId.get(p.a.id), b: byId.get(p.b.id) }));
+  }));
 });
 
 app.post('/api/possible-duplicates', (req, res) => {
@@ -551,9 +557,11 @@ app.post('/api/possible-duplicates', (req, res) => {
 
 app.get('/api/unclassified', (req, res) => {
   const since = monthsAgo(24);
-  const rows = liveRows(since);
-  const classified = rows.filter((r) => r.grp !== 'Other').map((r) => ({ note: r.note, group: r.grp }));
-  res.json(rows.filter((r) => r.grp === 'Other').map((r) => ({ ...r, suggestion: suggestGroup(toRec(r), classified) })));
+  res.json(stored(`unclassified:${athensDay()}:${since.slice(0, 10)}`, () => {
+    const rows = liveRows(since);
+    const classified = rows.filter((r) => r.grp !== 'Other').map((r) => ({ note: r.note, group: r.grp }));
+    return rows.filter((r) => r.grp === 'Other').map((r) => ({ ...r, suggestion: suggestGroup(toRec(r), classified) }));
+  }));
 });
 
 app.post('/api/records/bulk-group', (req, res) => {
@@ -607,10 +615,12 @@ const cashState = () => {
     ? (db.prepare("SELECT balance_cents AS cents FROM accounts WHERE name='Cash'").get() as { cents: number | null } | undefined)
     : undefined;
   if (!account) return { hasAccount: false, walletCents: null, count: null, pocketCents: null, records: [] };
-  const all = db.prepare(`${SELECT} WHERE account='Cash' AND source IN (?, 'manual') ORDER BY date_utc DESC, id DESC`)
-    .all(activeSource()).map(present).filter(isPocket);
   const since = Date.now() - 60 * 86_400_000;
-  return { hasAccount: true, walletCents: account.cents, count: cashCount(), pocketCents: pocketCents(), records: all.filter((r) => Date.parse(r.dateUtc) >= since) };
+  const inWindow = (r: { dateUtc: string }) => Date.parse(r.dateUtc) >= since;
+  const kept = stored('cashRecords', () => db.prepare(`${SELECT} NOT INDEXED WHERE account='Cash' AND source IN (?, 'manual') ORDER BY date_utc DESC, id DESC`)
+    .all(activeSource()).map(present).filter((r) => isPocket(r) && inWindow(r)));
+  // the window only moves forward, so filtering a kept list again is exact
+  return { hasAccount: true, walletCents: account.cents, count: cashCount(), pocketCents: pocketCents(), records: kept.filter(inWindow) };
 };
 
 app.get('/api/cash', (req, res) => {

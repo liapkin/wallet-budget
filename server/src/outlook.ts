@@ -1,8 +1,8 @@
 // What lies ahead and what is worth saying: queries and assembly for the routes and the hosted worker.
 // Never selects payee.
 import { db, getConfig } from './db.ts';
-import { memo } from './memo.ts';
-import { activeSource, incomeByMonth, spendSummary } from './pipeline.ts';
+import { memo, stored } from './memo.ts';
+import { activeSource, baseRows, incomeByMonth, spendSummary, type BaseRow } from './pipeline.ts';
 import { isSpend, projectMonthEnd, trendToDay } from '../../shared/src/analysis.ts';
 import { capsFor, closeLimits, monthStatus, monthVerdict, type CloseLimit, type Linked } from '../../shared/src/budget.ts';
 import { pocket, type CashCount } from '../../shared/src/cash.ts';
@@ -20,23 +20,22 @@ import { clampedDay, nextYearly, suggestYearly, yearlySetAside } from '../../sha
 
 export type WeeklyFacts = Parameters<typeof weeklyText>[0];
 
-type Row = { id: number; account: string; category: string; note: string; type: string; grp: string; amountCents: number; dateUtc: string; month: string };
-
 /** 'YYYY-MM', `back` months before the month of `today`. */
 const monthBack = (today: string, back: number): string => clampedDay(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - back, 1).slice(0, 7);
 
-const daily = <T>(key: string, compute: (today: string) => T): T => {
+const daily = <T>(key: string, compute: (today: string) => T, cache = stored<T>): T => {
   const today = athensDay();
-  return memo(`outlook:${key}:${today}`, () => compute(today));
+  return cache(`outlook:${key}:${today}`, () => compute(today));
 };
 
 // non-dup records of the last `months` months, the current one included
-const records = (months: number): Row[] =>
-  daily(`records:${months}`, (today) =>
-    db.prepare(`SELECT id, account, category, note, type, grp, amount_cents AS amountCents, date_utc AS dateUtc, month FROM records
-      WHERE is_dup=0 AND source IN (?, 'manual') AND month>=?`).all(activeSource(), monthBack(today, months - 1)) as Row[]);
+const records = (months: number): BaseRow[] =>
+  daily(`records:${months}`, (today) => {
+    const from = monthBack(today, months - 1);
+    return baseRows().filter((r) => r.isDup === 0 && r.month !== null && r.month >= from);
+  }, memo);
 
-const spendRows = (months: number): Row[] => {
+const spendRows = (months: number): BaseRow[] => {
   const cfg = getConfig();
   return records(months).filter((r) => isSpend({ ...r, isDup: false }, cfg));
 };
@@ -48,9 +47,10 @@ export const coreKeys = (): Set<string> => memo('coreKeys', () => new Set(getCon
 export const IS_SPLIT = "EXISTS (SELECT 1 FROM cash_splits WHERE cash_splits.record_id=records.id AND decision<>'skip')";
 
 export const linkedByMonth = (): Record<string, Linked> =>
-  memo('linked', () => {
-    const rows = db.prepare(`SELECT core_links.key AS key, month, grp, amount_cents AS cents FROM core_links JOIN records ON records.id=core_links.record_id
-      WHERE is_dup=0 AND type='Expenses' AND source IN (?, 'manual') AND NOT ${IS_SPLIT}`).all(activeSource()) as { key: string; month: string; grp: string; cents: number }[];
+  stored('linked', () => {
+    // CROSS JOIN keeps the few links as the outer loop; otherwise every record is read
+    const rows = db.prepare(`SELECT core_links.key AS key, month, grp, amount_cents AS cents FROM core_links CROSS JOIN records ON records.id=core_links.record_id
+      WHERE is_dup=0 AND type='Expenses' AND source IN (?, 'manual') AND NOT ${IS_SPLIT} ORDER BY source, date_utc, records.id`).all(activeSource()) as { key: string; month: string; grp: string; cents: number }[];
     const out: Record<string, Linked> = {};
     for (const r of rows) {
       if (!coreKeys().has(r.key)) continue;
@@ -62,7 +62,7 @@ export const linkedByMonth = (): Record<string, Linked> =>
 
 /** Expenses the user would recognise for a line: same merchant as linked before, or a word of its label in the note. */
 export function suggestsLine(key: string, label: string): (note: string) => boolean {
-  const merchants = new Set((db.prepare('SELECT note FROM core_links JOIN records ON records.id=core_links.record_id WHERE core_links.key=? AND month>=?')
+  const merchants = new Set((db.prepare('SELECT note FROM core_links CROSS JOIN records ON records.id=core_links.record_id WHERE core_links.key=? AND month>=?')
     .all(key, monthBack(athensDay(), 12)) as { note: string | null }[]).map((r) => merchantOf(r.note ?? '')));
   merchants.delete('');
   const words = plain(label).match(/\p{L}{4,}/gu) ?? [];
@@ -158,9 +158,12 @@ export const cashCount = (): CashCount | null => {
 export function pocketCents(day?: string): number | null {
   const count = cashCount();
   if (!count || (day && day < athensDay(count.at))) return null;
-  const rows = db.prepare(`SELECT account, payment_type AS paymentType, amount_cents AS amountCents, date_utc AS dateUtc FROM records
-    WHERE account='Cash' AND is_dup=0 AND source IN (?, 'manual')`).all(activeSource()) as { account: string; paymentType: string; amountCents: number; dateUtc: string }[];
-  return pocket({ count, records: rows.filter((r) => !day || athensDay(r.dateUtc) <= day).map((r) => ({ ...r, isDup: false })) });
+  const sum = () => pocket({
+    count,
+    records: baseRows().filter((r) => r.account === 'Cash' && r.isDup === 0 && (!day || athensDay(r.dateUtc) <= day)).map((r) => ({ ...r, isDup: false })),
+  });
+  // only today's figure is kept: one entry per past day would push everything else out of the cache
+  return day ? sum() : stored(`pocket:${count.at}:${count.cents}`, sum);
 }
 
 /** Visible accounts. Counted cash replaces Wallet's own figure, so every screen shows the same Cash. */
@@ -188,7 +191,7 @@ export function paydayOutlook(): { account: string | null; plan: PaydayPlan | nu
       balanceCents: f.days[0]!.cents,
       forecast: f,
       // the same threshold as for paydays, so a small refund filed as salary is not payday
-      salaries: incomeOn(account, payGroups()).filter((i) => i.cents > 0 && i.cents * 5 >= salary),
+      salaries: daily(`salaries:${account}`, () => incomeOn(account, payGroups()).filter((i) => i.cents > 0 && i.cents * 5 >= salary)),
       ...monthCloseOutlook(monthBack(today, 1)),
     }),
   };
@@ -208,7 +211,7 @@ export function villageOutlook(markSeen = false): { months: string[]; items: str
   const current = today.slice(0, 7);
   // years of history must not finish the village on the first day
   const from = monthBack(today, 6);
-  const judged = memo(`village:${current}`, () => Object.entries(spendSummary())
+  const judged = stored(`village:${current}`, () => Object.entries(spendSummary())
     .filter(([month, groups]) => month < current && month >= from && !(completeFrom && month < completeFrom)
       && Object.entries(groups).some(([g, c]) => c.cents > 0 && g !== 'Income' && !excludedGroups.includes(g)))
     .map(([month]) => {
@@ -216,12 +219,12 @@ export function villageOutlook(markSeen = false): { months: string[]; items: str
       return { month, level: monthVerdict(cfg, statusOf(month), { day: days, total: days, current: false }).level };
     }));
   const row = db.prepare("SELECT value FROM sync_state WHERE key='village'").get() as { value: string } | undefined;
-  const stored = row ? (JSON.parse(row.value) as { months: string[]; seen: number }) : null;
-  const months = earnedMonths(stored?.months ?? [], judged);
+  const saved = row ? (JSON.parse(row.value) as { months: string[]; seen: number }) : null;
+  const months = earnedMonths(saved?.months ?? [], judged);
   const items = VILLAGE_ITEMS.slice(0, months.length);
   // the first call ever shows what is already there as seen
-  const seen = markSeen || !stored ? items.length : stored.seen;
-  if (!stored || seen !== stored.seen || months.join() !== stored.months.join()) {
+  const seen = markSeen || !saved ? items.length : saved.seen;
+  if (!saved || seen !== saved.seen || months.join() !== saved.months.join()) {
     db.prepare("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('village', ?)").run(JSON.stringify({ months, seen }));
   }
   return { months, items, newest: items.length > seen ? items.at(-1)! : null };
