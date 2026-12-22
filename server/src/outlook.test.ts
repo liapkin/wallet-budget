@@ -72,6 +72,30 @@ test('forecast needs a payroll account with a balance; a loan is a bill, investi
   assert.equal(forecast.perDayCents, 0);
 });
 
+test('only salary on the payroll account is expected as pay', async () => {
+  db.prepare("INSERT INTO accounts (id, name, balance_cents, currency) VALUES ('a', 'Main Bank', 500000, 'USD')").run();
+  const [y, m] = athensDay().split('-').map(Number) as [number, number];
+  const income = db.prepare(`INSERT INTO records (source, account, category, amount_cents, type, note, date_utc, is_dup, grp, month)
+    VALUES ('api', ?, '', ?, 'Income', '', ?, 0, ?, ?)`);
+  for (const back of [1, 2, 3]) {
+    const month = new Date(Date.UTC(y, m - 1 - back)).toISOString().slice(0, 7);
+    const on = (day: number, cents: number, grp: string, account = 'Main Bank') => income.run(account, cents, `${month}-${day}T10:00:00Z`, grp, month);
+    on(15, 120_000, 'Salary');
+    on(27, 80_000, 'Salary');
+    on(17, 230_000, 'Invoices');
+    on(20, 150_000, 'Salary', 'Other Bank');
+  }
+  setConfig({
+    ...getConfig(),
+    income: { ...getConfig().income, netSalaryPerMonth: 200_000, bonusMonths: {} },
+    allocation: { ...getConfig().allocation, payrollAccount: 'Main Bank' },
+    wallet: { ...getConfig().wallet, incomeGroups: ['Salary', 'Invoices', 'Income'] },
+  });
+  const { forecast } = (await call('/api/forecast')).body;
+  const pay = forecast.events.filter((e: { kind: string }) => e.kind === 'income').map((e: { cents: number }) => e.cents);
+  assert.deepEqual([...new Set(pay)].sort(), [120_000, 80_000]);
+});
+
 test('a dismissed notice stays away', async () => {
   setConfig({ ...getConfig(), yearlyBills: [yearlyBill(10)] });
   const before = (await call('/api/notices')).body as { key: string; kind: string }[];

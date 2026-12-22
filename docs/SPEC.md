@@ -104,10 +104,10 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 `shared/src/forecast.ts`, `forecastOutlook` in `server/src/outlook.ts`, served by `GET /api/forecast`.
 
 - Start balance: the payroll account (`allocation.payrollAccount`). No forecast when it is unset or has no balance.
-- Paydays: from income in the 3 complete months before today, in `wallet.incomeGroups`, of at least a fifth of net salary. The number of paydays is the fewest in any of those months; each is the median day and amount of the largest ones. With no such income, one payday on day 31 at net salary.
-- Bonuses: `income.bonusMonths` fractions of salary, paid with the last payday of the month.
+- Paydays: from income on the payroll account in the `Salary` group (every income group when there is no such group) of at least a fifth of net salary. A payday is pay within 5 days of the same day of the month in at least 2 of the 3 complete months before today; the month end and the first days of the next month count as neighbours. Its day is the median, the later of two middle days; its amount the median, the lower of two middle amounts. The largest payday then takes net salary minus the others, so back pay, overtime and bonuses in a deposit do not raise the forecast. With no such income, one payday on day 31 at net salary.
+- Bonuses: `income.bonusMonths` fractions of salary, paid with the last payday of the month, unless extra pay of at least a fifth of net salary already arrived on the payroll account that month (salary or unmatched `Income`), on its own or on top of a salary.
 - Bills: recurring items from non-duplicate spend, plus records in `wallet.excludedGroups` other than Transfer, Cash withdrawal and Investing (loans leave the account).
-- Pay already received within 5 days of a payday settles it, also across a month boundary; pay up to 5 days late is expected tomorrow.
+- Pay already received within 5 days of a payday settles it (the closest amount first), also across a month boundary; pay up to 5 days late is expected tomorrow.
 - Usual spend: median of the non-bill spend of up to the last 3 complete months (from `wallet.completeFrom`); spread per day as × 12 ÷ 365.
 - Daily path: 90 days ahead (horizon); each day subtracts the usual spend and adds the events of that day.
 - Safe to spend: the lowest balance before the next payday (the whole horizon without one), floored at 0. `belowZeroDay` is the first day below 0 in that window.

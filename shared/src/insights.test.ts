@@ -101,6 +101,6 @@ test('yearReview: totals, deltas, best and worst month', () => {
 
 test('merchantOf folds Greek lookalike capitals in mixed-script words to Latin', () => {
   assert.equal(merchantOf('\u039cARKET LOCAL A\u039dO'), 'market local ano'); // Greek Mu, Nu among Latin letters
-  assert.equal(merchantOf('\u03a5ES STORES GL\u03a5FADA'), 'yes stores glyfada'); // Greek Upsilon
+  assert.equal(merchantOf('\u03a5ELLOW STORES CIT\u03a5'), 'yellow stores city'); // Greek Upsilon
   assert.equal(merchantOf('\u03a3\u039f\u03a5\u03a0\u0395\u03a1'), '\u03c3\u03bf\u03c5\u03c0\u03b5\u03c1'); // all-Greek word stays Greek
 });

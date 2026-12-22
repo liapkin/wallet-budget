@@ -112,8 +112,10 @@ export const forecastOutlook = (): { account: string | null; forecast: Forecast 
       totals.push(rows.reduce((sum, r) => (billed.has(merchantOf(r.note)) ? sum : sum - r.amountCents), 0));
     }
 
-    const incomes = records(13)
-      .filter((r) => r.type === 'Income' && incomeGroups.includes(r.grp))
+    // only pay that lands on this account; invoices, gifts and other income are not something to count on
+    const payGroups = incomeGroups.includes('Salary') ? ['Salary'] : incomeGroups;
+    const incomeOf = (groups: string[]) => records(13)
+      .filter((r) => r.type === 'Income' && r.account === account && groups.includes(r.grp))
       .map((r) => ({ day: athensDay(r.dateUtc), cents: r.amountCents }));
     const salaryCents = cfg.income.netSalaryPerMonth;
     return {
@@ -121,13 +123,14 @@ export const forecastOutlook = (): { account: string | null; forecast: Forecast 
       forecast: forecast({
         today,
         balanceCents: balance,
-        paydays: paydays(incomes, salaryCents, today),
+        paydays: paydays(incomeOf(payGroups), salaryCents, today),
         bonusMonths: cfg.income.bonusMonths,
         salaryCents,
         bills,
         yearly: cfg.yearlyBills ?? [],
         usualMonthlyCents: usualMonthly(totals),
-        recentIncome: incomes.filter((i) => i.day <= today && daysBetween(i.day, today) <= 40),
+        // a bonus can come under a note no keyword knows
+        recentIncome: incomeOf([...payGroups, 'Income']).filter((i) => i.day <= today && daysBetween(i.day, today) <= 40),
       }),
     };
   });

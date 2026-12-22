@@ -17,23 +17,42 @@ export type Forecast = {
 type Income = { day: string; cents: number };
 
 const addDays = (day: string, n: number): string => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+const dayOf = (i: Income) => Number(i.day.slice(8));
 const yearMonth = (day: string) => day.split('-').map(Number) as [number, number, number];
 
-/** The usual paydays, from the 3 complete months before today's. */
+/** Days apart in the monthly cycle: the 31st and the 1st are neighbours. */
+const cycleGap = (a: number, b: number) => Math.min(Math.abs(a - b), 31 - Math.abs(a - b));
+
+const sortedNums = (xs: number[]) => [...xs].sort((a, b) => a - b);
+
+/**
+ * The usual paydays: pay around the same day in at least 2 of the 3 complete months before today's.
+ * Back pay, overtime and bonuses land in the same deposits, so the amounts are made to add up to the net salary.
+ */
 export function paydays(incomes: Income[], salaryCents: number, today: string): Payday[] {
   const [y, m] = yearMonth(today);
-  const months = [1, 2, 3].map((back) => {
-    const month = clampedDay(y, m - back, 1).slice(0, 7);
-    return incomes.filter((i) => i.day.startsWith(month) && i.cents > 0 && i.cents * 5 >= salaryCents);
-  });
-  // the fewest payments in any month, so a one-off does not become a payday
-  const count = Math.min(...months.map((list) => list.length));
-  if (!count) return salaryCents ? [{ day: 31, cents: salaryCents }] : [];
-  const kept = months.map((list) => [...list].sort((a, b) => b.cents - a.cents).slice(0, count).sort((a, b) => a.day.localeCompare(b.day)));
-  return Array.from({ length: count }, (_, k) => ({
-    day: median(kept.map((list) => Number(list[k]!.day.slice(8)))),
-    cents: median(kept.map((list) => list[k]!.cents)),
-  }));
+  const from = clampedDay(y, m - 3, 1);
+  const to = clampedDay(y, m, 5); // last month's pay can slip into the first days of this one
+  const groups: Income[][] = [];
+  for (const i of incomes) {
+    if (i.day < from || i.day > to || i.day > today || i.cents <= 0 || i.cents * 5 < salaryCents) continue;
+    const near = groups.find((g) => g.some((o) => cycleGap(dayOf(o), dayOf(i)) <= 5));
+    if (near) near.push(i);
+    else groups.push([i]);
+  }
+  const usual = groups
+    .filter((g) => new Set(g.map((i) => i.day.slice(0, 7))).size >= 2)
+    .map((g) => {
+      const wraps = g.some((i) => dayOf(i) > 20);
+      // the later middle day, as weekends move pay earlier; the lower middle amount, as extras only add
+      const day = sortedNums(g.map((i) => (wraps && dayOf(i) <= 10 ? dayOf(i) + 31 : dayOf(i))))[Math.floor(g.length / 2)]!;
+      return { day: day > 31 ? day - 31 : day, cents: sortedNums(g.map((i) => i.cents))[Math.floor((g.length - 1) / 2)]! };
+    });
+  if (!usual.length) return salaryCents ? [{ day: 31, cents: salaryCents }] : [];
+  const main = usual.reduce((a, b) => (b.cents > a.cents ? b : a));
+  const rest = salaryCents - usual.reduce((sum, p) => sum + (p === main ? 0 : p.cents), 0);
+  if (rest > 0) main.cents = rest;
+  return usual.sort((a, b) => a.day - b.day);
 }
 
 export const usualMonthly = (monthTotals: number[]): number => (monthTotals.length ? Math.max(0, Math.round(median(monthTotals))) : 0);
@@ -65,17 +84,24 @@ export function forecast({ today, balanceCents, paydays, bonusMonths, salaryCent
   for (let offset = -1; offset <= months; offset++) {
     const name = new Date(Date.UTC(year, month - 1 + offset)).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' }).toLowerCase();
     const bonus = Math.round((bonusMonths[name] ?? 0) * salaryCents);
+    const monthKey = clampedDay(year, month + offset, 1).slice(0, 7);
+    const isExtra = (cents: number) => cents * 5 >= salaryCents;
+    let extraPaid = false;
     const sorted = [...paydays].sort((a, b) => a.day - b.day);
     sorted.forEach((p, k) => {
       const due = clampedDay(year, month + offset, p.day);
-      const hit = unused.findIndex((i) => i.cents * 2 >= p.cents && Math.abs(daysBetween(i.day, due)) <= 5);
-      if (hit >= 0) {
-        unused.splice(hit, 1);
-        return;
+      // the closest amount, so a bonus paid the same week is not taken for the salary
+      const hit = unused
+        .filter((i) => i.cents * 2 >= p.cents && Math.abs(daysBetween(i.day, due)) <= 5)
+        .sort((a, b) => Math.abs(a.cents - p.cents) - Math.abs(b.cents - p.cents))[0];
+      if (hit) {
+        unused.splice(unused.indexOf(hit), 1);
+        extraPaid ||= hit.day.startsWith(monthKey) && isExtra(hit.cents - p.cents);
       }
-      if (due < addDays(today, -5)) return;
-      add(due > today ? due : tomorrow, 'Salary', p.cents, 'income');
-      if (bonus && k === sorted.length - 1 && due > today) add(due, 'Bonus', bonus, 'income');
+      if (!hit && due >= addDays(today, -5)) add(due > today ? due : tomorrow, 'Salary', p.cents, 'income');
+      // the bonus can arrive on its own day or inside a salary, and be smaller than planned
+      const paid = extraPaid || unused.some((i) => i.day.startsWith(monthKey) && isExtra(i.cents));
+      if (bonus && !paid && k === sorted.length - 1 && due > today) add(due, 'Bonus', bonus, 'income');
     });
   }
 

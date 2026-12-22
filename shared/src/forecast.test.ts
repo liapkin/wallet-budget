@@ -132,3 +132,46 @@ test('pay that lands around a month boundary counts once', () => {
   const late = run({ today: '2026-12-02', paydays: [{ day: 30, cents: 200000 }], recentIncome: [inc('2026-10-30', 200000)], horizon: 30 });
   assert.deepEqual(eventDays(late, 'income'), ['2026-12-03', '2026-12-30']);
 });
+
+const MID = MONTHS.map((m) => inc(`${m}-15`, 120000));
+const TWICE = [{ day: 15, cents: 120000 }, { day: 30, cents: 80000 }];
+const second = (...days: string[]) => days.map((d) => inc(d, 80000));
+
+test('any pay schedule adds up to the net salary each month', () => {
+  const every = (step: number, cents: number) => Array.from({ length: Math.floor(109 / step) + 1 }, (_, n) =>
+    inc(new Date(Date.UTC(2026, 8, 4 + n * step)).toISOString().slice(0, 10), cents));
+  const schedules = {
+    monthly: MONTHS.map((m) => inc(`${m}-28`, 200000)),
+    twiceMonthly: MONTHS.flatMap((m) => [inc(`${m}-01`, 100000), inc(`${m}-15`, 100000)]),
+    biweekly: every(14, 92308),
+    weekly: every(7, 46154),
+  };
+  for (const [name, incomes] of Object.entries(schedules)) {
+    assert.equal(paydays(incomes, 200000, '2026-12-22').reduce((sum, p) => sum + p.cents, 0), 200000, name);
+  }
+});
+
+test('pay that slips past the month end or skips a month stays a payday', () => {
+  assert.deepEqual(paydays([...MID, ...second('2026-10-01', '2026-10-30', '2026-11-30')], 200000, '2026-12-22'), TWICE);
+  assert.deepEqual(paydays([...MID.slice(1), ...second('2026-09-30', '2026-10-30', '2026-11-30')], 200000, '2026-12-22'), TWICE);
+  assert.deepEqual(paydays([...MID, ...second('2026-09-30', '2026-11-01', '2026-12-01')], 200000, '2026-12-22').map((p) => p.day), [1, 15]);
+});
+
+test('back pay and bonuses inside a deposit do not raise the usual pay', () => {
+  const late = second('2026-09-30', '2026-10-30', '2026-11-30');
+  // one deposit with back pay on top, then a normal one paid early
+  assert.deepEqual(paydays([inc('2026-10-15', 215000), inc('2026-11-13', 121500), ...late], 200000, '2026-12-22'), TWICE);
+  // a month later: back pay, normal, an allowance on top, and a separate bonus
+  const after = [inc('2026-10-15', 215000), inc('2026-11-13', 121500), inc('2026-12-15', 190000), inc('2026-12-17', 90000)];
+  assert.deepEqual(paydays([...after, ...second('2026-10-30', '2026-11-30', '2026-12-30')], 200000, '2027-01-10'), TWICE);
+});
+
+test('a bonus that already arrived is not expected again, nor taken for the salary', () => {
+  const labels = (...recentIncome: { day: string; cents: number }[]) =>
+    run({ paydays: TWICE, bonusMonths: { december: 1 }, horizon: 30, recentIncome }).events.map((e) => `${e.day} ${e.label}`);
+  const paid = ['2026-12-30 Salary', '2027-01-15 Salary'];
+  assert.deepEqual(labels(inc('2026-12-15', 120000)), ['2026-12-30 Salary', '2026-12-30 Bonus', '2027-01-15 Salary']);
+  assert.deepEqual(labels(inc('2026-12-18', 200000), inc('2026-12-15', 120000)), paid);
+  assert.deepEqual(labels(inc('2026-12-15', 190000), inc('2026-12-17', 90000)), paid); // smaller than planned
+  assert.deepEqual(labels(inc('2026-12-15', 190000)), paid); // inside the salary
+});
