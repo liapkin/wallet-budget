@@ -17,7 +17,7 @@ type YearData = {
 @Component({
   selector: 'app-year',
   imports: [Icon, Pip, RouterLink],
-  styles: `.stack-title a { color: inherit; text-decoration: none; cursor: pointer; } .stack-title a:hover { text-decoration: underline; } .kpis { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } td .dot { margin-right: var(--sp-2); } .neg { color: var(--good); } .up { color: var(--bad); }`,
+  styles: `.stack-title a { color: inherit; text-decoration: none; cursor: pointer; } .stack-title a:hover { text-decoration: underline; } .kpis { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } td .dot { margin-right: var(--sp-2); } .neg { color: var(--good); } .delta.up { color: var(--bad); } .delta.down { color: var(--good); }`,
   template: `
     <div class="page-head">
       <h1>Year</h1>
@@ -39,7 +39,7 @@ type YearData = {
       <div class="kpis">
         <div class="kpi big">
           <div class="label">Spent in {{ d.year }}</div><div class="value">{{ fmt(d.totalCents) }}</div>
-          <div class="delta" [class.down]="d.totalCents <= d.prevTotalCents" [class.up]="d.totalCents > d.prevTotalCents">
+          <div class="delta" [class.up]="d.totalCents > d.prevTotalCents" [class.down]="d.totalCents < d.prevTotalCents">
             {{ sign(d.totalCents - d.prevTotalCents) }}{{ fmt(abs(d.totalCents - d.prevTotalCents)) }} vs {{ fmt(d.prevTotalCents) }} in {{ d.year - 1 }}
           </div>
         </div>

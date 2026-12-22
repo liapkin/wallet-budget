@@ -9,6 +9,7 @@ import { Api } from './api';
 import { dayLabel, groupColor, HOLLOW } from './format';
 import { ChartView } from './ui/chart';
 import { Icon } from './ui/icons';
+import { isDark } from './ui/theme';
 import { MonthPicker } from './ui/month-picker';
 import { Pip } from './ui/pip';
 import { Refresh } from './ui/refresh';
@@ -35,11 +36,12 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
     .trend.worse { color: var(--bad); }
     .trend.better { color: var(--good); }
     .latest { list-style: none; margin: 0; padding: 0; }
-    .latest li { display: grid; grid-template-columns: 1fr auto auto; gap: var(--sp-3); align-items: center; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
+    .latest li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
     .latest li:last-child { border-bottom: 0; }
     .latest .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
     .latest small { display: block; margin-top: var(--sp-1); }
     .latest .chip { font-size: var(--fs-sm); }
+    .latest .amt { display: flex; flex-direction: column; align-items: flex-end; }
     .sk-kpi { height: 6.5rem; border-radius: var(--r-lg); }
     .sk-card { height: 16rem; border-radius: var(--r-lg); margin-bottom: var(--sp-4); }
     .src { display: inline-flex; align-items: center; margin-left: 6px; vertical-align: middle; color: var(--accent); }
@@ -238,12 +240,14 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
         <ul class="latest">
           @for (r of latest(); track r.id) {
             <li>
-              <div style="grid-column:1/3">
+              <div>
                 <div class="note">{{ r.note || r.category }}</div>
                 <small class="muted">{{ dayLabel(r.dateUtc) }}</small>
               </div>
-              <span class="chip" style="grid-column:3; justify-self:end"><span class="dot" [class.hollow]="hollow(r.grp)" [style.--dot]="color(r.grp)"></span>{{ r.grp }}</span>
-              <span class="num" [class.pos]="r.amountCents > 0" style="grid-column:3; text-align:right">{{ fmt(r.amountCents) }}</span>
+              <div class="amt">
+                <span class="chip"><span class="dot" [class.hollow]="hollow(r.grp)" [style.--dot]="color(r.grp)"></span>{{ r.grp }}</span>
+                <span class="num" [class.pos]="r.amountCents > 0">{{ fmt(r.amountCents) }}</span>
+              </div>
             </li>
           }
         </ul>
@@ -443,6 +447,8 @@ export class Month {
   });
 
   protected chart = computed(() => {
+    // Reads the theme so the chart recomputes on toggle; the getComputedStyle reads below are not reactive.
+    isDark();
     const symbol = currencySymbol();
     const d = this.daily();
     const budget = this.v()?.alloc.fun ?? 0;

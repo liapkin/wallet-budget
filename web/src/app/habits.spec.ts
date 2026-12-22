@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
+import { vi } from 'vitest';
 import { athensDay } from '../../../shared/src/month.ts';
 import { config, mount } from './testing/fixtures';
 import { HabitsComponent } from './habits';
@@ -11,6 +12,7 @@ const open = (log: { day: string; habit: string }[] = [], key: string | null = n
 Object.assign(window, { Notification: { permission: 'default' }, PushManager: class {} });
 Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration: async () => undefined }, configurable: true });
 const tick = () => new Promise((r) => setTimeout(r, 0));
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
 describe('Habits', () => {
   it('lists today sorted by time with ticks and streak', async () => {
@@ -34,6 +36,27 @@ describe('Habits', () => {
     expect(btn.getAttribute('aria-pressed')).toBe('true');
     btn.click();
     http.expectOne({ method: 'DELETE', url: `/api/habits/${today}/read` }).flush(null);
+  });
+
+  it('counts a streak longer than the 30-day grid', async () => {
+    const log = Array.from({ length: 45 }, (_, i) => ({ day: addDays(today, -i), habit: 'read' }));
+    const el = await open(log);
+    expect(el.textContent).toContain('Streak 45');
+  });
+
+  it('rolls the grid over at Athens midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-22T21:59:30Z')); // 23:59:30 in Athens
+      const el = await open();
+      const lastCell = () => el.querySelector('.cells i:last-child')!.getAttribute('title');
+      expect(lastCell()).toBe('2026-12-22');
+      vi.advanceTimersByTime(60_000);
+      TestBed.tick();
+      expect(lastCell()).toBe('2026-12-23');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows the empty state with no habits', async () => {

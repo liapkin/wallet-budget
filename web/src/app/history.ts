@@ -5,6 +5,7 @@ import { byYear, type Cell } from '../../../shared/src/summary.ts';
 import { Api } from './api';
 import { chartColor, shortMonth } from './format';
 import { ChartView } from './ui/chart';
+import { isDark } from './ui/theme';
 import { Pip } from './ui/pip';
 import { Refresh } from './ui/refresh';
 import { phone } from './ui/viewport';
@@ -226,6 +227,8 @@ export class History {
   });
 
   protected chart = computed(() => {
+    // Reads the theme so the chart recomputes on toggle; the getComputedStyle reads below are not reactive.
+    isDark();
     const symbol = currencySymbol();
     const ps = this.periods();
     const cols = this.cols();

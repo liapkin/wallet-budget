@@ -108,6 +108,16 @@ describe('screen smoke tests', () => {
     const el = await mount(Year, { [`/api/year/${y}`]: yearData });
     expect(el.querySelector('.kpi .value')?.textContent).toContain('900');
   });
+  it.each([
+    [90000, 'up'],
+    [70000, 'down'],
+    [80000, 'none'],
+  ])('year: KPI delta for %i spent is %s', async (totalCents, dir) => {
+    const el = await mount(Year, { [`/api/year/${y}`]: { ...yearData, totalCents } });
+    const cls = el.querySelector('.kpi .delta')!.classList;
+    expect(cls.contains('up')).toBe(dir === 'up');
+    expect(cls.contains('down')).toBe(dir === 'down');
+  });
   it('year: privacy mask hides money', async () => {
     togglePrivacy();
     const el = await mount(Year, { [`/api/year/${y}`]: yearData });

@@ -18,7 +18,7 @@
     <button class="chip bal" type="button" popovertarget="balances" aria-label="Account balances">{{ fmt(total()) }}</button>
     <div id="balances" popover class="bal-pop">
       @for (a of shown(); track a.id) {
-        <div class="bal-row"><span>{{ a.name }}</span><span class="num">{{ a.currency === 'EUR' ? fmt(a.balanceCents!) : foreign(a.balanceCents!, a.currency) }}</span></div>
+        <div class="bal-row"><span>{{ a.name }}</span><span class="num">{{ a.currency === currency() ? fmt(a.balanceCents!) : foreign(a.balanceCents!, a.currency) }}</span></div>
       }
     </div>
   }

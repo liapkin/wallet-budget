@@ -6,6 +6,7 @@ import { App } from './app';
 import { Api } from './api';
 import { routes } from './app.routes';
 import { setTheme, theme } from './ui/theme';
+import { currency } from './format';
 import { Access } from './access';
 import { vi } from 'vitest';
 
@@ -16,6 +17,20 @@ describe('App', () => {
       providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
     });
     expect(TestBed.createComponent(App).componentInstance).toBeTruthy();
+  });
+
+  it('balance chip sums accounts in the selected currency', async () => {
+    currency.set('USD');
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: Api, useValue: { accounts: async () => [{ id: 'u1', name: 'US', balanceCents: 2000, currency: 'USD', updatedAt: null }, { id: 'e1', name: 'Home', balanceCents: 1000, currency: 'EUR', updatedAt: null }], meta: () => new Promise(() => {}) } }],
+    });
+    const f = TestBed.createComponent(App);
+    f.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    f.detectChanges();
+    currency.set('EUR');
+    expect(f.nativeElement.querySelector('.bal')?.textContent).toContain('20');
+    expect(f.nativeElement.querySelector('#balances')?.textContent).toContain('Home');
   });
 
   it('toggles theme with Shift+T and shows demo mode in both shells', async () => {

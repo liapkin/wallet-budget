@@ -9,6 +9,8 @@ import { Toast } from './ui/toast';
 import { configDraft, editDraft } from './ui/config-draft';
 
 const DAYS = 30;
+// Streaks count back through the whole loaded log, not only the drawn grid.
+const LOG_DAYS = 365;
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const hhmm = () => new Date().toLocaleTimeString('en-GB', { timeZone: 'Europe/Athens', hour: '2-digit', minute: '2-digit' });
 
@@ -31,7 +33,7 @@ function keyBytes(b64url: string) {
     .cells i { width: 0.6rem; height: 0.6rem; border-radius: 2px; background: var(--border); }
     .cells i.on { background: var(--accent); }
     .edit { display: grid; grid-template-columns: 2fr 8rem 3fr auto; gap: var(--sp-2); margin-bottom: var(--sp-2); align-items: center; }
-    @media (max-width: 40rem) { .edit { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 40rem) { .edit { grid-template-columns: 1fr 1fr; } .edit > * { min-width: 0; width: 100%; } }
   `,
   template: `
     <div class="page-head"><h1>Habits</h1></div>
@@ -43,8 +45,8 @@ function keyBytes(b64url: string) {
           <h2>Today</h2>
           @for (h of today(); track h.id) {
             <div class="row">
-              <button class="tick" type="button" [attr.aria-pressed]="isDone(h.id, day)" [attr.aria-label]="h.name" (click)="toggle(h.id, day)">
-                @if (isDone(h.id, day)) { <app-icon name="check" /> }
+              <button class="tick" type="button" [attr.aria-pressed]="isDone(h.id, day())" [attr.aria-label]="h.name" (click)="toggle(h.id, day())">
+                @if (isDone(h.id, day())) { <app-icon name="check" /> }
               </button>
               <div class="grow">
                 <strong>{{ h.name }}</strong>
@@ -61,7 +63,7 @@ function keyBytes(b64url: string) {
               <div class="grow">
                 <strong>{{ h.name }}</strong>
                 <div class="cells" role="img" [attr.aria-label]="h.name + ' history'">
-                  @for (d of grid; track d) { <i [class.on]="isDone(h.id, d)" [title]="d"></i> }
+                  @for (d of grid(); track d) { <i [class.on]="isDone(h.id, d)" [title]="d"></i> }
                 </div>
               </div>
               <span class="muted">Streak {{ streakOf(h.id) }}</span>
@@ -122,8 +124,8 @@ export class HabitsComponent {
   protected save = this.cd.save;
 
   protected days = DAYS;
-  protected day = athensDay();
-  protected grid = Array.from({ length: DAYS }, (_, i) => addDays(this.day, i - DAYS + 1));
+  protected day = signal(athensDay());
+  protected grid = computed(() => Array.from({ length: DAYS }, (_, i) => addDays(this.day(), i - DAYS + 1)));
   private now = signal(hhmm());
   /** "habit|day" keys; edited optimistically on toggle. */
   protected done = signal(new Set<string>());
@@ -138,9 +140,12 @@ export class HabitsComponent {
   );
 
   constructor() {
-    const t = setInterval(() => this.now.set(hhmm()), 60_000);
+    const t = setInterval(() => {
+      this.day.set(athensDay());
+      this.now.set(hhmm());
+    }, 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(t));
-    this.api.habitLog(this.grid[0], this.day).then(
+    this.api.habitLog(addDays(this.day(), 1 - LOG_DAYS), this.day()).then(
       (rows) => this.done.set(new Set(rows.map((r) => `${r.habit}|${r.day}`))),
       () => this.toast.show('Failed to load habit log', 'err'),
     );
@@ -150,8 +155,9 @@ export class HabitsComponent {
   }
 
   protected isDone = (habit: string, day: string) => this.done().has(`${habit}|${day}`);
-  protected overdue = (h: Habit) => !!h.time && h.time <= this.now() && !this.isDone(h.id, this.day);
-  protected streakOf = (habit: string) => streak(this.grid.filter((d) => this.isDone(habit, d)), this.day);
+  protected overdue = (h: Habit) => !!h.time && h.time <= this.now() && !this.isDone(h.id, this.day());
+  protected streakOf = (habit: string) =>
+    streak([...this.done()].filter((k) => k.startsWith(habit + '|')).map((k) => k.slice(habit.length + 1)), this.day());
   protected val = (e: Event) => (e.target as HTMLInputElement).value;
 
   private mark(habit: string, day: string, on: boolean) {

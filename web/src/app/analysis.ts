@@ -6,6 +6,7 @@ import { merchantOf } from '../../../shared/src/insights.ts';
 import { Api } from './api';
 import { addMonths, axisEuro, chartColor, currencySymbol, currentMonth, dayLabel, fmt, groupColor, monthLabel, shortMonth } from './format';
 import { ChartView } from './ui/chart';
+import { isDark } from './ui/theme';
 import { Pip } from './ui/pip';
 
 const LIST_CAP = 50;
@@ -151,6 +152,8 @@ export class Analysis {
   });
 
   protected chart = computed(() => {
+    // Reads the theme so the chart recomputes on toggle; the getComputedStyle reads below are not reactive.
+    isDark();
     const y = this.year();
     const sel = this.month();
     const months = y ? Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, '0')}`) : Array.from({ length: 12 }, (_, i) => addMonths(sel, i - 11));

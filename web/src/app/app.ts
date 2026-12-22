@@ -3,7 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { dayLabel, fmt } from './format';
+import { currency, dayLabel, fmt } from './format';
 import { Api } from './api';
 import { Brand } from './ui/brand';
 import { Icon, IconName } from './ui/icons';
@@ -70,8 +70,9 @@ export class App {
   protected dayLabel = dayLabel;
   protected accounts = resource({ params: () => this.refresh.tick(), loader: () => this.api.accounts() });
   protected shown = computed(() => (this.accounts.value() ?? []).filter((a) => !a.id.startsWith('local:') && a.balanceCents !== null));
-  protected total = computed(() => this.shown().filter((a) => a.currency === 'EUR').reduce((s, a) => s + a.balanceCents!, 0));
+  protected total = computed(() => this.shown().filter((a) => a.currency === currency()).reduce((s, a) => s + a.balanceCents!, 0));
   protected fmt = fmt;
+  protected currency = currency;
   protected foreign = (cents: number, cur: string) => (hidden() ? '••••' : new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur }).format(cents / 100));
   protected meta = resource({ params: () => this.refresh.tick(), loader: () => this.api.meta() });
 
