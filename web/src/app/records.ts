@@ -24,19 +24,20 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
   selector: 'app-records',
   imports: [Combo, DateTime, Icon, MoneyInput, MonthPicker, Pip],
   template: `
+    <div class="top">
     <div class="page-head">
       <h1>Records</h1>
       <div class="actions">
-        <button type="button" [disabled]="!visible().length" (click)="exportCsv()">Export CSV</button>
-        <button class="primary" (click)="openAdd()"><app-icon name="plus" [size]="16" /> Add expense</button>
+        @if (!phone()) { <button type="button" [disabled]="!visible().length" (click)="exportCsv()">Export CSV</button> }
+        <button class="primary add" [attr.aria-label]="phone() ? 'Add expense' : null" (click)="openAdd()"><app-icon name="plus" [size]="16" /> {{ phone() ? 'Add' : 'Add expense' }}</button>
       </div>
     </div>
 
     <div class="filters">
       <input class="search desk" type="search" placeholder="Search notes" aria-label="Search notes" [value]="searchText()" (input)="onSearch($event)" />
       <app-month-picker [(month)]="month" [months]="meta.value()?.months ?? null" />
-      <app-combo [options]="accountOptions()" [value]="account()" (changed)="account.set($event)" ariaLabel="Account" />
-      <label class="switch"><input type="checkbox" [checked]="showDups()" (change)="showDups.set(!showDups())" /> Show duplicates</label>
+      @if (!phone()) { <app-combo [options]="accountOptions()" [value]="account()" (changed)="account.set($event)" ariaLabel="Account" /> }
+      <label class="switch"><input type="checkbox" [checked]="showDups()" (change)="showDups.set(!showDups())" /> {{ phone() ? 'Duplicates' : 'Show duplicates' }}</label>
     </div>
     <div class="phone-filters">
       <input class="search" type="search" placeholder="Search notes" aria-label="Search notes" [value]="searchText()" (input)="onSearch($event)" />
@@ -48,6 +49,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
         <button class="chip unclassified" [class.on]="group() === 'Other'" (click)="toggle('Other')"><span class="dot" [style.--dot]="color('Other')"></span>Unclassified</button>
         <button class="chip" [class.on]="group() === 'Income'" (click)="toggle('Income')">Income</button>
       </div>
+    </div>
     </div>
     <div class="chips all">
       @for (g of groups(); track g) {
@@ -84,8 +86,8 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
                   </div>
                   <div class="meta">
                     <span class="muted sm">{{ r.account }}</span>
-                    @if (r.category) { <span class="muted sm">{{ r.category }}</span> }
-                    <span class="chip sm pg">{{ r.grp || 'Unclassified' }}</span>
+                    @if (r.category) { <span class="muted sm cat">{{ r.category }}</span> }
+                    <span class="muted sm pg"><span class="dot" [class.hollow]="hollow(r.grp)" [style.--dot]="color(r.grp)"></span>{{ r.grp || 'Unclassified' }}</span>
                     @if (phone() && coreLabel(r); as core) { <span class="badge core">Core: {{ core }}</span> }
                   </div>
                 </td>
@@ -124,6 +126,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
         </table>
       </div>
     }
+    @if (phone()) { <button type="button" class="export" [disabled]="!visible().length" (click)="exportCsv()">Export CSV</button> }
 
     <dialog #dlg (click)="onBackdrop($event)">
       <form (submit)="add($event)">
@@ -218,31 +221,54 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
     .field input:not([type='checkbox']), .field select { width: 100%; }
     .hint { color: var(--muted); font-size: var(--fs-sm); margin-top: var(--sp-1); }
     @media (max-width: 640px) {
-      .phone-filters { display: flex; flex-direction: column; gap: var(--sp-2); margin-bottom: var(--sp-2); }
-      .phone-filters .search { flex: none; width: 100%; }
-      .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+      /* toolbar: the header, filters and phone filters flow as one wrapping row set */
+      .top { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); }
+      .top .page-head, .top .actions, .filters, .phone-filters { display: contents; }
+      app-month-picker { order: 1; flex: 1; }
+      app-month-picker ::ng-deep .mp { display: flex; }
+      app-month-picker ::ng-deep .lbl { flex: 1; min-width: 0; }
+      .add { order: 2; }
+      .phone-filters .search { order: 3; flex: 1 0 100%; }
+      .pair { order: 4; flex: 1 0 100%; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
       .pair app-combo { display: block; }
-      .phone-filters .chips { margin: 0; }
+      .phone-filters .chips { order: 5; margin: 0; gap: var(--sp-1); }
+      .phone-filters .chip { padding-inline: var(--sp-2); }
+      .phone-filters .chip .dot { display: none; }
+      .top .switch { order: 6; margin-left: auto; gap: var(--sp-1); }
       .chips.all, .search.desk { display: none; }
-      .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); margin-bottom: var(--sp-2); }
-      .summary .stat { min-width: 0; }
+      .summary { flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); margin-bottom: var(--sp-2); }
       .summary .value { font-size: var(--fs); overflow-wrap: anywhere; }
-      .summary .clear { grid-column: 1 / -1; justify-self: start; }
-      .search { min-width: 0; max-width: none; flex: 1 1 100%; }
-      /* compact two-line row; tap expands the group and delete controls */
-      .stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); }
-      .stack td.stack-title { grid-area: 1 / 1; }
-      .stack td.amt { grid-area: 1 / 2; width: auto; align-items: flex-start; }
-      .stack td.date { grid-area: 2 / 1 / auto / -1; justify-content: flex-start; font-size: var(--fs-xs); }
+      .summary .clear { flex-basis: 100%; text-align: left; }
+      .search { min-width: 0; max-width: none; }
+      /* one list card, two lines per record; tap shows category, group and delete controls */
+      table.stack { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow); }
+      .stack tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-content: center; column-gap: var(--sp-2); min-height: 44px; margin: 0; border: 0; border-radius: 0; background: none; padding-inline: var(--sp-2); }
+      .stack tr + tr { border-top: 1px dashed var(--border); }
+      .stack td { width: auto; padding: 0; }
+      .stack td.stack-title { display: contents; }
+      .stack-title > .strong { grid-area: 1 / 1 / auto / 3; text-align: left; overflow-wrap: anywhere; }
+      .stack td.amt { grid-area: 1 / 3; align-items: flex-start; }
+      .stack td.date { grid-area: 2 / 1; align-self: baseline; font-size: var(--fs-xs); }
       .stack td.date::before, .stack td.amt::before { content: none; }
+      .meta { gap: 0 var(--sp-2); grid-area: 2 / 2 / auto / -1; align-self: baseline; flex-wrap: wrap; row-gap: 0; margin: 0; font-weight: 400; text-align: left; }
+      .cat { display: none; }
+      .open .cat { display: inline; }
+      /* closed rows stay two lines: a long group name is cut, the open row shows it whole */
+      tr:not(.open) .meta:not(:has(.badge)) { flex-wrap: nowrap; }
+      tr:not(.open) .meta > span { white-space: nowrap; }
+      tr:not(.open) .pg { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      tr:not(.open) .pg .dot { margin-right: var(--sp-1); }
+      .pg { display: inline-flex; align-items: center; gap: var(--sp-1); }
+      .pg .dot { width: 8px; height: 8px; }
       .stack td.gcell, .stack td.act { display: none; grid-column: 1 / -1; }
       .stack tr.open td.gcell, .stack tr.open td.act { display: flex; }
-      .meta { flex-wrap: wrap; }
-      .pg { display: inline-flex; min-height: 0; padding: 0 var(--sp-2); border: 1px solid var(--border); }
+      .stack td.gcell::before { content: none; }
+      .stack .gcell > app-combo { flex: 1; width: auto; min-width: 0; }
       .gcell { flex-wrap: wrap; justify-content: flex-start; }
       .stack td.act { justify-content: flex-end; flex-wrap: wrap; }
       .act button.icon { min-width: 44px; min-height: 44px; }
       .inline { flex: 1 0 100%; text-align: left; white-space: normal; margin-top: var(--sp-1); }
+      .export { width: 100%; margin-top: var(--sp-3); }
     }
   `,
 })

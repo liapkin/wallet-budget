@@ -6,6 +6,7 @@ import type { Config } from '../../../shared/src/types.ts';
 import { ChartView } from './ui/chart';
 import { MoneyInput } from './ui/money-input';
 import { Roll } from './ui/roll';
+import { isDark } from './ui/theme';
 import { configDraft, editDraft } from './ui/config-draft';
 
 type Inv = Config['investing'];
@@ -53,7 +54,18 @@ const HOUSE: Field[] = [
     tr.hit td { background: var(--accent-soft); font-weight: 600; }
     .layout > * { min-width: 0; }
     @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } .layout > aside { position: static; } }
-    @media (max-width: 640px) { aside .field, aside .affix, aside .affix input { width: 100%; } .card { min-width: 0; overflow: hidden; } }
+    @media (max-width: 640px) {
+      .card { min-width: 0; overflow: hidden; }
+      /* results before inputs; flex with contents so the savebar sticks across both */
+      .layout { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+      .results { display: contents; }
+      .layout > aside { order: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sp-3); align-items: end; }
+      aside h3, aside .switch { grid-column: 1 / -1; }
+      aside .field, aside .affix, aside .affix input { width: 100%; min-width: 0; }
+      .savebar { order: 2; }
+      details { margin: 0; }
+      summary { min-height: 44px; padding: 10px 0; margin: 0; }
+    }
   `,
   template: `
     <div class="page-head"><h1>Investing</h1></div>
@@ -80,7 +92,7 @@ const HOUSE: Field[] = [
           }
         </aside>
 
-        <div>
+        <div class="results">
           <div class="kpis">
             <div class="kpi"><span class="label">Annual investing</span><span class="value"><app-roll [cents]="annual()" /></span><span class="sub">from budget</span></div>
             <div class="kpi"><span class="label">After {{ rows().length }}y, nominal</span><span class="value"><app-roll [cents]="last().total" /></span></div>
@@ -153,6 +165,8 @@ export class InvestingComponent {
   protected last = computed(() => this.rows()[this.rows().length - 1]);
 
   protected chart = computed(() => {
+    isDark();
+    const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
     const symbol = currencySymbol();
     const rows = this.rows();
     const eur = (v: number) => fmt(Math.round(v * 100));
@@ -170,7 +184,7 @@ export class InvestingComponent {
             symbol: 'none',
             silent: true,
             lineStyle: { type: 'dashed' },
-            label: { formatter: 'House cash', position: 'insideEndTop' },
+            label: { formatter: 'House cash', position: 'insideEndTop', color: css('--muted'), textBorderWidth: 0 },
             data: [{ yAxis: this.houseCash() / 100 }],
           },
         }),

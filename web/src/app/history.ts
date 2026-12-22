@@ -5,6 +5,7 @@ import { byYear, type Cell } from '../../../shared/src/summary.ts';
 import { Api } from './api';
 import { chartColor, shortMonth } from './format';
 import { ChartView } from './ui/chart';
+import { Icon } from './ui/icons';
 import { isDark } from './ui/theme';
 import { Pip } from './ui/pip';
 import { Refresh } from './ui/refresh';
@@ -17,7 +18,7 @@ const RANGES = [{ label: '12 mo', n: 12 }, { label: '24 mo', n: 24 }, { label: '
 
 @Component({
   selector: 'app-history',
-  imports: [ChartView, Pip],
+  imports: [ChartView, Icon, Pip],
   styles: `
     .sep { border-left: 2px solid var(--border); }
     td small { display: block; font-size: var(--fs-xs); line-height: 1.2; }
@@ -29,11 +30,31 @@ const RANGES = [{ label: '12 mo', n: 12 }, { label: '24 mo', n: 24 }, { label: '
     th:first-child { min-width: 0; }
     .zero { color: var(--muted); opacity: 0.6; }
     @media (max-width: 640px) {
-      /* one card per period; heat tints only read across a grid */
-      .stack td { background: none !important; position: static; }
+      /* one list card, one compact line pair per period; tap shows the rest. Heat tints only read across a grid. */
+      table.stack { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow); }
+      .stack tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--sp-3); margin: 0; border: 0; border-radius: 0; cursor: pointer; }
+      .stack tbody tr + tr, .stack tfoot tr { border-top: 1px dashed var(--border); }
+      .stack tbody tr { background: none; }
+      .stack tr { padding-block: var(--sp-2); min-height: 44px; }
+      .stack tr td, .stack tbody tr:last-child td { padding-block: 0; }
+      .stack tr.open td:not(.stack-hide) { padding-block: var(--sp-1); }
+      .stack td { background: none !important; position: static; width: auto; }
       .stack .sep { border-left: 0; }
-      .stack td small { display: inline; margin-left: var(--sp-2); }
       .stack tfoot td { border-top: 0; }
+      .stack tr td { display: none; grid-column: 1 / -1; }
+      .stack tr.open td:not(.stack-hide) { display: flex; }
+      .stack tbody tr td.stack-title, .stack tfoot td.stack-title { display: block; grid-area: 1 / 1 / auto / 3; text-align: left; }
+      .stack tr td.tot { display: block; grid-area: 1 / 3; align-self: center; font-weight: 700; }
+      .stack tr td.sav:not(.stack-hide), .stack tr td.inc:not(.stack-hide) { display: flex; gap: var(--sp-1); justify-content: flex-start; font-size: var(--fs-xs); }
+      .stack tr td.sav { grid-area: 2 / 1; padding-left: calc(14px + var(--sp-1)); }
+      .stack tr td.inc { grid-area: 2 / 2 / auto / -1; }
+      .stack td.tot::before { content: none; }
+      .stack td.sav::before, .stack td.inc::before { font-size: var(--fs-xs); }
+      .stack td small { display: inline; margin-left: var(--sp-2); }
+      button.period:not(.icon) { min-height: 0; display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0; border: 0; background: none; box-shadow: none; text-align: left; }
+      .period app-icon { display: inline-flex; color: var(--muted); }
+      .open .period app-icon { transform: rotate(90deg); }
+      .card-head .seg button { white-space: normal; }
     }
   `,
   template: `
@@ -91,9 +112,13 @@ const RANGES = [{ label: '12 mo', n: 12 }, { label: '24 mo', n: 24 }, { label: '
           </thead>
           <tbody>
             @for (r of rows(); track r.period) {
-              <tr>
+              <tr [class.open]="phone() && open() === r.period" (click)="toggle(r.period)">
                 <td class="nowrap stack-title">
-                  {{ r.label }}
+                  @if (phone()) {
+                    <button type="button" class="period" [attr.aria-expanded]="open() === r.period"><app-icon name="chevronRight" [size]="14" />{{ r.label }}</button>
+                  } @else {
+                    {{ r.label }}
+                  }
                   @if (r.lower) {
                     <span class="badge" title="records are incomplete before the configured month">lower bound</span>
                   }
@@ -108,10 +133,10 @@ const RANGES = [{ label: '12 mo', n: 12 }, { label: '24 mo', n: 24 }, { label: '
                     </span>
                   </td>
                 }
-                <td class="num strong" data-label="Total spend">{{ fmt(r.total) }}</td>
+                <td class="num strong tot" data-label="Total spend">{{ fmt(r.total) }}</td>
                 <td class="num sep" [class.stack-hide]="!r.invested" data-label="Invested">@if (r.invested) { {{ fmt(r.invested) }} } @else { <span class="zero">–</span> }</td>
-                <td class="num" [class.stack-hide]="!r.income" data-label="Income">@if (r.income) { {{ fmt(r.income) }} } @else { <span class="zero">–</span> }</td>
-                <td class="num" [class.stack-hide]="r.income <= 0" data-label="Saved" [class.err]="r.income > 0 && r.total > r.income">@if (r.income > 0) { {{ saved(r.income, r.total) }} } @else { <span class="zero">–</span> }</td>
+                <td class="num inc" [class.stack-hide]="!r.income" data-label="Income">@if (r.income) { {{ fmt(r.income) }} } @else { <span class="zero">–</span> }</td>
+                <td class="num sav" [class.stack-hide]="r.income <= 0" data-label="Saved" [class.err]="r.income > 0 && r.total > r.income">@if (r.income > 0) { {{ saved(r.income, r.total) }} } @else { <span class="zero">–</span> }</td>
                 @if (yearly()) {
                   <td class="num" data-label="Avg / month">{{ fmt(r.avg) }}</td>
                 }
@@ -120,15 +145,21 @@ const RANGES = [{ label: '12 mo', n: 12 }, { label: '24 mo', n: 24 }, { label: '
           </tbody>
           <tfoot>
             @for (f of foot(); track f.label) {
-              <tr>
-                <td class="nowrap stack-title">{{ f.label }}</td>
+              <tr [class.open]="phone() && open() === f.label" (click)="toggle(f.label)">
+                <td class="nowrap stack-title">
+                  @if (phone()) {
+                    <button type="button" class="period" [attr.aria-expanded]="open() === f.label"><app-icon name="chevronRight" [size]="14" />{{ f.label }}</button>
+                  } @else {
+                    {{ f.label }}
+                  }
+                </td>
                 @for (c of cols(); track c) {
                   <td class="num" [class.stack-hide]="!f.cells[c]" [attr.data-label]="c">@if (f.cells[c]) { {{ fmt(f.cells[c]) }} } @else { <span class="zero">–</span> }</td>
                 }
-                <td class="num" data-label="Total spend">{{ fmt(f.total) }}</td>
+                <td class="num tot" data-label="Total spend">{{ fmt(f.total) }}</td>
                 <td class="num sep" [class.stack-hide]="!f.invested" data-label="Invested">@if (f.invested) { {{ fmt(f.invested) }} } @else { <span class="zero">–</span> }</td>
-                <td class="num" [class.stack-hide]="!f.income" data-label="Income">@if (f.income) { {{ fmt(f.income) }} } @else { <span class="zero">–</span> }</td>
-                <td class="num" [class.stack-hide]="f.income <= 0" data-label="Saved">@if (f.income > 0) { {{ saved(f.income, f.total) }} } @else { <span class="zero">–</span> }</td>
+                <td class="num inc" [class.stack-hide]="!f.income" data-label="Income">@if (f.income) { {{ fmt(f.income) }} } @else { <span class="zero">–</span> }</td>
+                <td class="num sav" [class.stack-hide]="f.income <= 0" data-label="Saved">@if (f.income > 0) { {{ saved(f.income, f.total) }} } @else { <span class="zero">–</span> }</td>
                 @if (yearly()) {
                   <td class="num stack-hide"></td>
                 }
@@ -142,6 +173,12 @@ const RANGES = [{ label: '12 mo', n: 12 }, { label: '24 mo', n: 24 }, { label: '
 })
 export class History {
   protected fmt = fmt;
+  protected phone = phone;
+  /** Period or footer label expanded on phones. */
+  protected open = signal('');
+  protected toggle(key: string) {
+    if (phone()) this.open.update((v) => (v === key ? '' : key));
+  }
   protected chartH = computed(() => (phone() ? 260 : 320));
   protected counted = COUNTED;
   protected ranges = RANGES;
@@ -268,7 +305,7 @@ export class History {
       }),
     }));
     return {
-      grid: { left: 8, right: 16, top: 44, bottom: 8, containLabel: true },
+      grid: { left: 8, right: 16, top: phone() ? 60 : 44, bottom: 8, containLabel: true },
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },

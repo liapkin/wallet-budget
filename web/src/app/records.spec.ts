@@ -1,4 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
+import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Location } from '@angular/common';
@@ -11,6 +12,7 @@ import { Records } from './records';
 import { config, mount, row } from './testing/fixtures';
 import { Refresh } from './ui/refresh';
 import { Toast } from './ui/toast';
+import { phone } from './ui/viewport';
 
 describe('Records Wallet guard', () => {
   const api = {
@@ -189,6 +191,24 @@ describe('Records quick entry and group guess', () => {
     expect(el.querySelector('.review')!.textContent).toContain('Takeout');
     expect(el.querySelector('.review')!.textContent).toContain('Cafe');
     localStorage.removeItem('addToWallet');
+  });
+});
+
+describe('Records phone layout', () => {
+  const set = (v: boolean) => (phone as WritableSignal<boolean>).set(v);
+  afterEach(() => set(false));
+
+  it('has one account filter and expands a record on tap', async () => {
+    set(true);
+    const el = await mount(Records);
+    expect(el.querySelectorAll('.top [aria-label="Account"]')).toHaveLength(1);
+    expect(el.querySelector('.export')!.textContent).toContain('Export CSV');
+    const tr = el.querySelector('tbody tr') as HTMLElement;
+    expect(tr.getAttribute('aria-expanded')).toBe('false');
+    tr.click();
+    TestBed.tick();
+    expect(tr.getAttribute('aria-expanded')).toBe('true');
+    expect(tr.classList).toContain('open');
   });
 });
 

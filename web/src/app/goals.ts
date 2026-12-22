@@ -6,6 +6,7 @@ import { Api } from './api';
 import { Jar } from './ui/jar';
 import { MoneyInput } from './ui/money-input';
 import { configDraft, editDraft } from './ui/config-draft';
+import { phone } from './ui/viewport';
 
 type Key = keyof Config['allocation']['goals'];
 const GOALS: { key: Key; label: string }[] = [
@@ -30,6 +31,14 @@ const GOALS: { key: Key; label: string }[] = [
     .goal { display: flex; align-items: center; gap: var(--sp-4); }
     .goal > div { flex: 1; min-width: 0; }
     .met { display: block; margin-top: var(--sp-2); color: var(--text); }
+    summary { display: block; pointer-events: none; }
+    @media (max-width: 640px) {
+      summary { display: list-item; pointer-events: auto; cursor: pointer; min-height: 44px; padding: var(--sp-2) 0; }
+      summary h3 { display: inline; margin: 0; }
+      summary span { display: block; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+      .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); align-items: end; }
+      .field input, .field select { min-width: 0; }
+    }
   `,
   template: `
     <div class="page-head"><h1>Goals</h1></div>
@@ -44,12 +53,14 @@ const GOALS: { key: Key; label: string }[] = [
               @if (pct(g.key) >= 100) { <strong class="met">Goal met</strong> }
             </div>
           </div>
-          <h3>Accounts</h3>
-          <div class="acct">
-            @for (a of accounts.value() ?? []; track a.name) {
-              <label><input type="checkbox" [checked]="c.allocation.goals[g.key].accounts.includes(a.name)" (change)="toggle(g.key, a.name, $any($event.target).checked)" />{{ a.name }}<span class="bal">{{ a.balanceCents === null ? '' : fmt(a.balanceCents) }}</span></label>
-            }
-          </div>
+          <details [open]="!phone()">
+            <summary [attr.tabindex]="phone() ? null : -1"><h3>Accounts</h3>@if (phone()) { <span class="muted">{{ c.allocation.goals[g.key].accounts.join(', ') || 'None' }}</span> }</summary>
+            <div class="acct">
+              @for (a of accounts.value() ?? []; track a.name) {
+                <label><input type="checkbox" [checked]="c.allocation.goals[g.key].accounts.includes(a.name)" (change)="toggle(g.key, a.name, $any($event.target).checked)" />{{ a.name }}<span class="bal">{{ a.balanceCents === null ? '' : fmt(a.balanceCents) }}</span></label>
+              }
+            </div>
+          </details>
           <div class="grid">
             <label class="field">Target<span class="affix" [attr.data-pre]="currencySymbol()"><input type="text" appMoney [value]="eur(c.allocation.goals[g.key].target)" (change)="money(g.key, 'target', $event)" /></span></label>
             <label class="field">Deposit into
@@ -77,18 +88,22 @@ const GOALS: { key: Key; label: string }[] = [
             }
           </select>
         </label>
-        <h3>Investment accounts</h3>
-        <div class="acct">
-          @for (a of accounts.value() ?? []; track a.name) {
-            <label><input type="checkbox" [checked]="c.allocation.investmentAccounts.includes(a.name)" (change)="toggleInvest(a.name, $any($event.target).checked)" />{{ a.name }}<span class="bal">{{ a.balanceCents === null ? '' : fmt(a.balanceCents) }}</span></label>
-          }
-        </div>
-        <h3>Hide accounts</h3>
-        <div class="acct">
-          @for (n of hideable(); track n) {
-            <label><input type="checkbox" [checked]="c.allocation.hiddenAccounts.includes(n)" (change)="toggleHidden(n, $any($event.target).checked)" />{{ n }}</label>
-          }
-        </div>
+        <details [open]="!phone()">
+          <summary [attr.tabindex]="phone() ? null : -1"><h3>Investment accounts</h3>@if (phone()) { <span class="muted">{{ c.allocation.investmentAccounts.join(', ') || 'None' }}</span> }</summary>
+          <div class="acct">
+            @for (a of accounts.value() ?? []; track a.name) {
+              <label><input type="checkbox" [checked]="c.allocation.investmentAccounts.includes(a.name)" (change)="toggleInvest(a.name, $any($event.target).checked)" />{{ a.name }}<span class="bal">{{ a.balanceCents === null ? '' : fmt(a.balanceCents) }}</span></label>
+            }
+          </div>
+        </details>
+        <details [open]="!phone()">
+          <summary [attr.tabindex]="phone() ? null : -1"><h3>Hide accounts</h3>@if (phone()) { <span class="muted">{{ c.allocation.hiddenAccounts.join(', ') || 'None' }}</span> }</summary>
+          <div class="acct">
+            @for (n of hideable(); track n) {
+              <label><input type="checkbox" [checked]="c.allocation.hiddenAccounts.includes(n)" (change)="toggleHidden(n, $any($event.target).checked)" />{{ n }}</label>
+            }
+          </div>
+        </details>
         <p class="muted">Hidden accounts are left out of totals (e.g. a Wallet account replaced by tracked holdings).</p>
       </section>
 
@@ -108,6 +123,7 @@ const GOALS: { key: Key; label: string }[] = [
 })
 export class GoalsComponent {
   protected fmt = fmt;
+  protected phone = phone;
   protected currencySymbol = currencySymbol;
   protected goals = GOALS;
   private api = inject(Api);

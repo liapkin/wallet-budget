@@ -41,6 +41,14 @@ describe('groceries shopping mode', () => {
     expect(JSON.parse(localStorage.getItem('grocery-checks')!)).toBeTruthy();
   });
 
+  it('tapping anywhere on the row toggles it', async () => {
+    const el = await open(true);
+    click(rows(el)[0].querySelector<HTMLElement>('.name')!);
+    expect(rows(el)[0].classList.contains('done')).toBe(true);
+    click(rows(el)[0].querySelector<HTMLElement>('.cost')!);
+    expect(rows(el)[0].classList.contains('done')).toBe(false);
+  });
+
   it('Reset list clears checks', async () => {
     const el = await open(true);
     click(rows(el)[0].querySelector('input')!);

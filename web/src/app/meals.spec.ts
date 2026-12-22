@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
+import type { WritableSignal } from '@angular/core';
 import { vi } from 'vitest';
 import type { Config } from '../../../shared/src/types.ts';
 import { Api } from './api';
 import { MealsComponent } from './meals';
 import { Toast } from './ui/toast';
+import { phone } from './ui/viewport';
 
 describe('Meal editing', () => {
   let stored: Config;
@@ -41,6 +43,46 @@ describe('Meal editing', () => {
     };
     return { fixture, component, input };
   }
+
+  afterEach(() => { (phone as WritableSignal<boolean>).set(false); vi.useRealTimers(); });
+
+  it('phone shows one day, starting on the Athens weekday, and edits that day', async () => {
+    stored.diet.week.push({ day: 'Tuesday', breakfast: '', lunch: '', snack: '', dinner: '', shake: '' });
+    // Sunday evening in UTC, already Monday in Athens
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-27T22:30:00Z'));
+    (phone as WritableSignal<boolean>).set(true);
+    const { fixture, component } = await mount();
+    const el = fixture.nativeElement as HTMLElement;
+    const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('.days button')];
+    const pressed = () => buttons().map((b) => b.getAttribute('aria-pressed'));
+    const picker = (label: string) => el.querySelector(`.day button[aria-label="${label}"]`);
+    expect(el.querySelector('.plan')).toBeNull();
+    expect(pressed()).toEqual(['true', 'false']);
+    expect(picker('breakfast Monday')!.textContent).toContain('Oats');
+
+    buttons()[1].click();
+    fixture.detectChanges();
+    expect(pressed()).toEqual(['false', 'true']);
+    expect(picker('breakfast Monday')).toBeNull();
+    expect(el.querySelectorAll('.day .slot')).toHaveLength(5);
+
+    (picker('lunch Tuesday') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    [...el.querySelectorAll<HTMLElement>('.day [role="option"]')].find((o) => o.textContent!.includes('Oats'))!.click();
+    fixture.detectChanges();
+    expect(component.draft().diet.week.map((d: { lunch: string }) => d.lunch)).toEqual(['', 'Oats']);
+    expect(el.querySelector('.totals')!.textContent).toContain('10');
+  });
+
+  it('desktop keeps the week table', async () => {
+    const { fixture } = await mount();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.days')).toBeNull();
+    expect(el.querySelectorAll('.plan tbody tr')).toHaveLength(5);
+    expect(el.querySelectorAll('.plan tfoot tr')).toHaveLength(4);
+    expect(el.querySelector('.plan tfoot .val')!.textContent).toBe('10');
+  });
 
   it('updates ingredients, macros and targets immediately; saves and reloads', async () => {
     const { fixture, component, input } = await mount();

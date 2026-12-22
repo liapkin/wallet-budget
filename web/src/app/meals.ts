@@ -2,13 +2,17 @@ import { Component, computed, effect, inject, resource, signal } from '@angular/
 import { CommonModule } from '@angular/common';
 import { dayTotals, mealTotals, proteinTarget, weekAverage } from '../../../shared/src/diet.ts';
 import { fmt, val } from './format.ts';
+import { athensDay } from '../../../shared/src/month.ts';
 import type { Config } from '../../../shared/src/types.ts';
 import { Api } from './api';
 import { Combo } from './ui/combo';
 import { editDraft, trackUnsaved } from './ui/config-draft';
 import { Toast } from './ui/toast';
+import { phone } from './ui/viewport';
 
 type Row = Record<string, string>;
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 @Component({
   selector: 'app-meals',
@@ -23,9 +27,16 @@ type Row = Record<string, string>;
     .plan thead th { text-align: left; }
     .plan app-combo { display: block; width: 100%; min-width: 0; }
     .plan tfoot td { border-top: 1px solid var(--border); }
-    .plan .val { font-weight: 700; }
-    .plan .val.over { color: var(--bad); }
-    .plan .val.under { color: var(--warn); }
+    .val { font-weight: 700; }
+    .val.over { color: var(--bad); }
+    .val.under { color: var(--warn); }
+    .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-bottom: var(--sp-2); }
+    .days button { min-width: 0; padding: 0; }
+    .slot { display: flex; flex-direction: column; margin-bottom: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+    .slot app-combo { display: block; font-size: var(--fs); color: var(--text); }
+    .slot ::ng-deep .trigger .lbl { white-space: normal; overflow-wrap: anywhere; }
+    .totals { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-top: var(--sp-3); }
+    .totals .label { font-size: var(--fs-sm); color: var(--muted); }
     .progress-small { height: 6px; margin-top: var(--sp-1); }
     .meals-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-3); margin: var(--sp-5) 0 var(--sp-2); }
     .meals-head h2 { margin: 0; }
@@ -46,10 +57,22 @@ type Row = Record<string, string>;
     .ing-table input { width: 100%; min-width: 0; }
     .ing-table th:last-child, .ing-table td:last-child { width: 36px; }
     @media (max-width: 640px) {
-      .card.plan { min-width: 0; }
       .targets label { width: 100%; justify-content: space-between; }
+      .targets label:has(> input[type=checkbox]) { justify-content: flex-start; }
       .targets input[type=number] { width: 8rem; }
       .meal-grid .card { padding: var(--sp-3); }
+      .meal-grid summary { min-height: 44px; padding: 10px 0; }
+      .meals-head .new { width: 100%; flex-wrap: wrap; }
+      .meals-head .new input { flex: 1 1 10rem; min-width: 0; }
+      .meal-grid .scroll { border: 0; box-shadow: none; background: none; max-height: none; overflow: visible; }
+      .ing-table { display: block; min-width: 0; }
+      .ing-table thead { display: none; }
+      .ing-table tbody { display: block; }
+      .ing-table tr { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
+      .ing-table td { display: flex; flex-direction: column; justify-content: flex-end; padding: 0; border: 0; min-width: 0; }
+      .ing-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: var(--fs-xs); }
+      .ing-table td:first-child { grid-column: 1 / -1; padding-right: 52px; font-weight: 600; }
+      .ing-table td:last-child { position: absolute; top: var(--sp-2); right: 0; width: 44px; }
     }
   `,
   template: `
@@ -99,55 +122,81 @@ type Row = Record<string, string>;
 
       <p class="muted">Weekly average: {{ macro(avg().carbs) }} carbs, {{ macro(avg().fat) }} fat. Missing label values show “Not set”; calories are entered separately.</p>
 
-      <div class="card plan">
-        <div class="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th></th>
-                @for (day of days(); track day.day) {
-                  <th [title]="day.day">{{ day.day.slice(0, 3) }}</th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (slot of slots; track slot) {
+      <ng-template #bar let-n="n" let-target="target">
+        <div class="val" [class.over]="n > target" [class.under]="n < target">{{ n }}</div>
+        <div class="progress progress-small"><i [class.over]="n > target" [style.width.%]="Math.min(100, (n / target) * 100)"></i></div>
+      </ng-template>
+
+      @if (phone()) {
+        @if (day(); as d) {
+          <div class="days" role="group" aria-label="Day">
+            @for (x of days(); track x.day) {
+              <button type="button" [class.on]="x.day === d.day" [attr.aria-pressed]="x.day === d.day" [attr.aria-label]="x.day" (click)="picked.set(x.day)">{{ x.day.slice(0, 3) }}</button>
+            }
+          </div>
+          <div class="card day">
+            @for (slot of slots; track slot) {
+              <div class="slot">{{ slot | titlecase }}
+                <app-combo [options]="mealOptions()" [value]="dayMealSelection(d.day, slot)" placeholder="—" [ariaLabel]="slot + ' ' + d.day" (changed)="setMeal(d.day, slot, $event)" />
+              </div>
+            }
+            <div class="totals">
+              <div><div class="label">Protein (g)</div><ng-container *ngTemplateOutlet="bar; context: { n: d.protein, target: proteinTgt(c.diet) }" /></div>
+              <div><div class="label">Energy (kcal)</div><ng-container *ngTemplateOutlet="bar; context: { n: d.kcal, target: c.diet.energyTargetKcal }" /></div>
+              <div><div class="label">Carbs (g)</div>{{ macro(d.carbs) }}</div>
+              <div><div class="label">Fat (g)</div>{{ macro(d.fat) }}</div>
+            </div>
+          </div>
+        }
+      } @else {
+        <div class="card plan">
+          <div class="scroll">
+            <table>
+              <thead>
                 <tr>
-                  <th scope="row">{{ slot | titlecase }}</th>
+                  <th></th>
                   @for (day of days(); track day.day) {
-                    @let cur = dayMealSelection(day.day, slot);
+                    <th [title]="day.day">{{ day.day.slice(0, 3) }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (slot of slots; track slot) {
+                  <tr>
+                    <th scope="row">{{ slot | titlecase }}</th>
+                    @for (day of days(); track day.day) {
+                      @let cur = dayMealSelection(day.day, slot);
+                      <td>
+                        <app-combo [options]="mealOptions()" [value]="cur" placeholder="—" [ariaLabel]="slot + ' ' + day.day" (changed)="setMeal(day.day, slot, $event)" />
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">Protein (g)</th>
+                  @for (day of days(); track day.day) {
                     <td>
-                      <app-combo [options]="mealOptions()" [value]="cur" placeholder="—" [ariaLabel]="slot + ' ' + day.day" (changed)="setMeal(day.day, slot, $event)" />
+                      <ng-container *ngTemplateOutlet="bar; context: { n: day.protein, target: proteinTgt(c.diet) }" />
                     </td>
                   }
                 </tr>
-              }
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row">Protein (g)</th>
-                @for (day of days(); track day.day) {
-                  <td>
-                    <div class="val" [class.over]="day.protein > proteinTgt(c.diet)" [class.under]="day.protein < proteinTgt(c.diet)">{{ day.protein }}</div>
-                    <div class="progress progress-small"><i [class.over]="day.protein > proteinTgt(c.diet)" [style.width.%]="Math.min(100, (day.protein / proteinTgt(c.diet)) * 100)"></i></div>
-                  </td>
-                }
-              </tr>
-              <tr>
-                <th scope="row">Energy (kcal)</th>
-                @for (day of days(); track day.day) {
-                  <td>
-                    <div class="val" [class.over]="day.kcal > c.diet.energyTargetKcal" [class.under]="day.kcal < c.diet.energyTargetKcal">{{ day.kcal }}</div>
-                    <div class="progress progress-small"><i [class.over]="day.kcal > c.diet.energyTargetKcal" [style.width.%]="Math.min(100, (day.kcal / c.diet.energyTargetKcal) * 100)"></i></div>
-                  </td>
-                }
-              </tr>
-              <tr><th scope="row">Carbs (g)</th>@for (day of days(); track day.day) { <td>{{ macro(day.carbs) }}</td> }</tr>
-              <tr><th scope="row">Fat (g)</th>@for (day of days(); track day.day) { <td>{{ macro(day.fat) }}</td> }</tr>
-            </tfoot>
-          </table>
+                <tr>
+                  <th scope="row">Energy (kcal)</th>
+                  @for (day of days(); track day.day) {
+                    <td>
+                      <ng-container *ngTemplateOutlet="bar; context: { n: day.kcal, target: c.diet.energyTargetKcal }" />
+                    </td>
+                  }
+                </tr>
+                <tr><th scope="row">Carbs (g)</th>@for (day of days(); track day.day) { <td>{{ macro(day.carbs) }}</td> }</tr>
+                <tr><th scope="row">Fat (g)</th>@for (day of days(); track day.day) { <td>{{ macro(day.fat) }}</td> }</tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
-      </div>
+      }
 
       <div class="meals-head">
         <h2>Meals</h2>
@@ -184,11 +233,11 @@ type Row = Record<string, string>;
                   @for (r of ingredientsForMeal(meal); track $index) {
                     <tr>
                       <td><input [attr.aria-label]="meal + ' ingredient name ' + (r.i + 1)" [value]="r.ing.ingredient" (input)="setName(r.i, val($event))" /></td>
-                      <td><input type="number" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' grams'" [value]="r.ing.grams" (input)="setNum(r.i, 'grams', $event)" /></td>
-                      <td><input type="number" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' protein g per 100g'" [value]="r.ing.proteinPer100g" (input)="setNum(r.i, 'proteinPer100g', $event)" /></td>
-                      <td><input type="number" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' kcal per 100g'" [value]="r.ing.kcalPer100g" (input)="setNum(r.i, 'kcalPer100g', $event)" /></td>
-                      <td><input type="number" min="0" step="any" placeholder="Not set" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' carbs g per 100g'" [value]="r.ing.carbsPer100g ?? ''" (input)="setNum(r.i, 'carbsPer100g', $event)" /></td>
-                      <td><input type="number" min="0" step="any" placeholder="Not set" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' fat g per 100g'" [value]="r.ing.fatPer100g ?? ''" (input)="setNum(r.i, 'fatPer100g', $event)" /></td>
+                      <td data-label="Grams"><input type="number" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' grams'" [value]="r.ing.grams" (input)="setNum(r.i, 'grams', $event)" /></td>
+                      <td data-label="Protein /100g"><input type="number" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' protein g per 100g'" [value]="r.ing.proteinPer100g" (input)="setNum(r.i, 'proteinPer100g', $event)" /></td>
+                      <td data-label="kcal /100g"><input type="number" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' kcal per 100g'" [value]="r.ing.kcalPer100g" (input)="setNum(r.i, 'kcalPer100g', $event)" /></td>
+                      <td data-label="Carbs /100g"><input type="number" min="0" step="any" placeholder="Not set" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' carbs g per 100g'" [value]="r.ing.carbsPer100g ?? ''" (input)="setNum(r.i, 'carbsPer100g', $event)" /></td>
+                      <td data-label="Fat /100g"><input type="number" min="0" step="any" placeholder="Not set" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' fat g per 100g'" [value]="r.ing.fatPer100g ?? ''" (input)="setNum(r.i, 'fatPer100g', $event)" /></td>
                       <td><button class="icon danger" (click)="removeIngredient(r.i)" [attr.aria-label]="'Delete ' + r.ing.ingredient + ' from ' + meal">−</button></td>
                     </tr>
                   }
@@ -214,6 +263,9 @@ type Row = Record<string, string>;
 })
 export class MealsComponent {
   protected fmt = fmt;
+  protected phone = phone;
+  protected picked = signal(WEEKDAYS[new Date(athensDay()).getUTCDay()]);
+  protected day = computed(() => this.days().find((d) => d.day === this.picked()) ?? this.days()[0]);
   protected slots = ['breakfast', 'lunch', 'snack', 'dinner', 'shake'];
   protected val = val;
   protected Math = Math;

@@ -7,6 +7,7 @@ import { MoneyInput } from './ui/money-input';
 import { Pip } from './ui/pip';
 import { Refresh } from './ui/refresh';
 import { Toast } from './ui/toast';
+import { phone } from './ui/viewport';
 
 const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 'Request failed');
 const amount = (r: Row) => (r.type === 'Income' ? '+' : '−') + fmt(Math.abs(r.amountCents));
@@ -18,9 +19,9 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
   template: `
     <div class="page-head"><h1>Inbox</h1></div>
     <div class="seg" role="group" aria-label="Inbox">
-      <button type="button" [class.on]="tab() === 'dups'" (click)="tab.set('dups')">Possible duplicates ({{ dups.value()?.length ?? 0 }})</button>
-      <button type="button" [class.on]="tab() === 'cash'" (click)="tab.set('cash')">Cash ({{ (cash.value()?.items?.length ?? 0) + (splits.value()?.items?.length ?? 0) }})</button>
-      <button type="button" [class.on]="tab() === 'unc'" (click)="tab.set('unc')">Unclassified ({{ unc.value()?.length ?? 0 }})</button>
+      <button type="button" [class.on]="tab() === 'dups'" (click)="tab.set('dups')">{{ phone() ? 'Duplicates' : 'Possible duplicates' }} {{ count(dups.value()?.length ?? 0) }}</button>
+      <button type="button" [class.on]="tab() === 'cash'" (click)="tab.set('cash')">Cash {{ count((cash.value()?.items?.length ?? 0) + (splits.value()?.items?.length ?? 0)) }}</button>
+      <button type="button" [class.on]="tab() === 'unc'" (click)="tab.set('unc')">Unclassified {{ count(unc.value()?.length ?? 0) }}</button>
     </div>
 
     @if (tab() === 'dups') {
@@ -130,13 +131,13 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
             <tbody>
               @for (r of unc.value()!; track r.id) {
                 <tr>
-                  <td data-label="Select"><input type="checkbox" aria-label="Select record" [checked]="sel().has(r.id)" (change)="toggle(r.id)" /></td>
-                  <td class="nowrap muted" data-label="Date">{{ day(r.dateUtc) }}</td>
+                  <td class="sel"><label><input type="checkbox" aria-label="Select record" [checked]="sel().has(r.id)" (change)="toggle(r.id)" /></label></td>
+                  <td class="nowrap muted date">{{ day(r.dateUtc) }}</td>
                   <td class="stack-title">
                     <div class="strong">{{ r.note || '—' }}</div>
                     <div class="muted sm">{{ r.account }} @if (r.category) { <span>{{ r.category }}</span> }</div>
                   </td>
-                  <td data-label="Suggested">
+                  <td class="sugg" data-label="Suggested" [class.stack-hide]="!r.suggestion">
                     @if (r.suggestion; as s) {
                       <button class="chip" [title]="'Accept ' + s.group" (click)="apply([r.id], s.group)">
                         <span class="dot" [class.hollow]="hollow(s.group)" [style.--dot]="color(s.group)"></span>{{ s.group }}
@@ -158,7 +159,7 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
                       </form>
                     }
                   </td>
-                  <td class="num strong" data-label="Amount" [class.pos]="r.type === 'Income'">{{ amount(r) }}</td>
+                  <td class="num strong amt" [class.pos]="r.type === 'Income'">{{ amount(r) }}</td>
                 </tr>
               }
             </tbody>
@@ -189,13 +190,40 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
     .pform { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); }
     .pform .row { display: flex; justify-content: flex-end; gap: var(--sp-2); }
     @media (max-width: 640px) {
-      .pair { grid-template-columns: 1fr; }
-      .stack tr { display: flex; flex-direction: column; }
-      .stack td { order: 4; }
-      .stack td.stack-title { order: 0; }
-      .gcell { flex-wrap: wrap; justify-content: flex-start; }
-      .popover { min-width: 0; width: calc(100vw - 4rem); }
+      .seg { display: flex; flex-wrap: nowrap; }
+      .seg button { flex: 1 1 0; min-width: 0; padding-inline: 2px; font-size: min(var(--fs-xs), 3.6vw); overflow-wrap: anywhere; }
       .card-head .actions { width: 100%; }
+      .card-head .actions button { flex: 1; }
+      /* a pair: three aligned columns per record so the differences line up; labels stay for screen readers */
+      .pair { grid-template-columns: 1fr; gap: var(--sp-2); }
+      .pair .rec { grid-template-columns: 5rem minmax(0, 1fr) 6.7rem; gap: 0 var(--sp-1); }
+      .pair .rec + .rec { border-top: 1px dashed var(--border); padding-top: var(--sp-2); }
+      .pair dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .pair dd { font-size: var(--fs-xs); }
+      .pair dd:nth-of-type(1) { grid-area: 1 / 1 / auto / 3; }
+      .pair dd:nth-of-type(6) { grid-area: 1 / 3; text-align: right; }
+      .pair dd:nth-of-type(1), .pair dd:nth-of-type(6) { font-size: var(--fs); font-weight: 700; }
+      .pair dd:nth-of-type(3) { grid-area: 2 / 1 / auto / -1; font-size: var(--fs); }
+      .pair dd:nth-of-type(2) { grid-area: 3 / 1; }
+      .pair dd:nth-of-type(4) { grid-area: 3 / 2; }
+      .pair dd:nth-of-type(5) { grid-area: 3 / 3; text-align: right; }
+      /* unclassified: one list card; checkbox, note and amount on the first line */
+      table.stack { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow); }
+      .stack tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--sp-2); margin: 0; border: 0; border-radius: 0; background: none; }
+      .stack tr + tr { border-top: 1px dashed var(--border); }
+      .stack td { width: auto; padding: 0; }
+      .stack td.sel { grid-area: 1 / 1 / 3 / 2; align-items: flex-start; }
+      .sel label { min-width: 44px; justify-content: center; }
+      .stack td.stack-title { grid-area: 1 / 2; }
+      .stack-title .sm { font-weight: 400; }
+      .stack td.amt { grid-area: 1 / 3; align-items: flex-start; }
+      .stack td.date { grid-area: 2 / 2 / auto / -1; justify-content: flex-start; font-size: var(--fs-xs); }
+      .stack td.sugg { grid-column: 2 / -1; justify-content: flex-start; padding-top: var(--sp-1); }
+      .stack td.sugg.stack-hide { display: none; }
+      .stack td.gcell { grid-column: 1 / -1; padding-top: var(--sp-1); }
+      .stack td.gcell::before { content: none; }
+      .stack .gcell > app-combo { flex: 1; width: auto; min-width: 0; }
+      .popover { min-width: 0; width: calc(100vw - 4rem); }
     }
   `,
 })
@@ -204,6 +232,8 @@ export class Inbox {
   private toast = inject(Toast);
   private refresh = inject(Refresh);
   protected fmt = fmt;
+  protected phone = phone;
+  protected count = (n: number) => (phone() ? String(n) : `(${n})`);
   protected amount = amount;
   protected daysApart = daysApart;
   protected day = dayLabel;
