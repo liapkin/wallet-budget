@@ -276,10 +276,16 @@ dialog .actions { display: flex; justify-content: flex-end; gap: var(--sp-2); ma
    - td[data-label="Price"]  label shown before the value (cells without data-label show value only)
    - td.stack-title          primary cell: no label, full width, bold
    - td.stack-hide           hidden on phones
+   - table.stack.compact     two lines per row, see the rules below
    Above 640px it is a normal table. Wide matrices stay in .scroll (edge shadows, optional .sticky-first). */
 @media (max-width: 640px) {
   main { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom)); }
-  .card { padding: var(--sp-4); }
+  .card { padding: var(--sp-4); margin-bottom: var(--sp-3); }
+  /* two small figures per row; the big one and an odd last one take the full row */
+  .kpis:is(.kpis) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-3); }
+  .kpis > .kpi { padding: var(--sp-3); min-width: 0; }
+  .kpis > .kpi.big, .kpis:not(:has(> .big:first-child)) > .kpi:last-child:nth-child(odd), .kpis:has(> .big:first-child) > .kpi:last-child:nth-child(even) { grid-column: 1 / -1; }
+  .kpis > .kpi:not(.big) .value { font-size: var(--fs-lg); }
   .card-head { flex-wrap: wrap; gap: var(--sp-2); }
   .seg, .actions, dialog .actions { flex-wrap: wrap; }
   .card-head h2 { flex: 1 0 100%; }
@@ -303,7 +309,18 @@ dialog .actions { display: flex; justify-content: flex-end; gap: var(--sp-2); ma
   .stack tfoot, .stack tfoot tr { display: block; }
   .stack tfoot tr { background: var(--surface-2); }
   .stack td { overflow-wrap: anywhere; min-width: 0; }
-  .stack td input, .stack td select, .stack td app-combo { width: 100%; }
+  .stack td input:not([type='checkbox'], [type='radio']), .stack td select, .stack td app-combo { width: 100%; }
+  /* .stack.compact: two lines per row in one card; .stack-title and .stack-sub left, .stack-main and .stack-side right */
+  .stack.compact { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow); }
+  .stack.compact tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); align-items: baseline; margin: 0; border: 0; border-radius: 0; background: none; }
+  .stack.compact tbody tr + tr { border-top: 1px dashed var(--border); }
+  .stack.compact tbody td { display: none; width: auto; padding: 0; }
+  .stack.compact tbody td.stack-title { display: block; grid-area: 1 / 1; }
+  .stack.compact tbody td.stack-main { display: block; grid-area: 1 / 2; }
+  .stack.compact tbody td.stack-sub { display: block; grid-area: 2 / 1; text-align: left; font-size: var(--fs-sm); }
+  .stack.compact tbody td.stack-side { display: block; grid-area: 2 / 2; font-size: var(--fs-sm); }
+  .stack.compact td:is(.stack-main, .stack-side)::before { content: none; }
+  .stack.compact td.stack-sub[data-label]::before { margin-right: var(--sp-2); }
   .scroll:has(table.stack) { max-height: none; overflow: visible; border: 0; box-shadow: none; background: none; }
   .card-head h2, .chip, .stat .value, .kpi .value { overflow-wrap: anywhere; min-width: 0; }
   button.icon { width: 44px; height: 44px; }

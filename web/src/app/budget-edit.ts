@@ -9,6 +9,7 @@ import { MoneyInput } from './ui/money-input';
 import { Refresh } from './ui/refresh';
 import { Tuning } from './tuning';
 import { configDraft, editDraft } from './ui/config-draft';
+import { phone } from './ui/viewport';
 
 const num = (e: Event) => Number(val(e).replace(',', '.')) || 0;
 
@@ -24,7 +25,7 @@ const SECTIONS = [
   imports: [Combo, DateTime, Icon, MoneyInput, Tuning],
   host: { '(window:keydown)': 'key($event)' },
   styles: `
-    .layout { display: grid; grid-template-columns: 11rem 1fr; gap: var(--sp-5); align-items: start; }
+    .layout { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
     nav { position: sticky; top: var(--sp-4); display: flex; flex-direction: column; gap: 2px; }
     nav button { text-align: left; border: 0; box-shadow: none; background: none; color: var(--muted); }
     @media (hover: hover) { nav button:hover { background: var(--surface-2); color: var(--text); border-color: transparent; } }
@@ -35,21 +36,37 @@ const SECTIONS = [
     .grid .field input:not([type='checkbox']):not(.in-affix) { width: 100%; }
     .grid .field input[type='number'], .grid .field input[type='date'], .grid .field input[type='month'] { width: 100%; }
     h3 { margin-top: var(--sp-5); }
-    .stack { display: flex; height: 2.25rem; border-radius: var(--r); overflow: hidden; gap: 2px; background: var(--surface-2); }
-    .stack > div { min-width: 0; }
+    .split { display: flex; height: 2.25rem; border-radius: var(--r); overflow: hidden; gap: 2px; background: var(--surface-2); }
+    .split > div { min-width: 0; }
     .legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--sp-3); margin-top: var(--sp-3); }
     .legend .l { display: flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
     .legend .v { display: block; color: var(--text); font-weight: 600; font-size: var(--fs); }
     .bad .v { color: var(--bad); }
     .annual { margin: var(--sp-3) 0 0; color: var(--muted); }
     .card td .affix input { width: 5.5rem; }
+    @media (min-width: 641px) { td > input { min-width: 10rem; } }
     tfoot td { font-weight: 600; border-top: 1px solid var(--border); border-bottom: 0; }
     .tools { display: flex; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-3); }
     .tools input { flex: 1; max-width: 20rem; }
-    .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+    .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+    .set summary { cursor: pointer; min-height: 44px; padding: var(--sp-2) 0; }
+    .set summary h3 { display: inline; margin: 0; }
+    .set summary span { display: block; font-size: var(--fs-sm); }
+    .set.wide summary { display: block; min-height: 0; padding: 0; margin-bottom: var(--sp-1); pointer-events: none; }
     @media (max-width: 640px) {
-      .stack td.del { justify-content: flex-end; }
       .stack td[data-label] > :is(input, app-combo) { flex: 1; max-width: 62%; }
+      .stack td.del { justify-content: flex-end; }
+      .stack.rows tr { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem 44px; align-items: center; column-gap: var(--sp-2); margin-bottom: var(--sp-2); padding: 0; border: 0; }
+      .stack.rows tr.open { padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border); }
+      .stack.rows tfoot td { grid-column: auto; border: 0; padding: var(--sp-2); }
+      #core .stack.rows tr { grid-template-columns: minmax(0, 1fr) 6.25rem 44px; }
+      .stack.rows td { grid-column: 1 / -1; }
+      .stack.rows td:is(.stack-title, .side, .last) { grid-column: auto; padding: 0; }
+      .stack.rows td.side::before { content: none; }
+      .stack.rows td.side > * { max-width: none; width: 100%; font-size: var(--fs-sm); }
+      .stack.rows .side .affix input { flex: 1; width: 100%; }
+      .stack.rows tr:not(.open) td.more { display: none; }
+      .two { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; align-items: end; }
     }
     @media (max-width: 800px) {
       .layout { grid-template-columns: minmax(0, 1fr); }
@@ -76,7 +93,7 @@ const SECTIONS = [
         <div>
           <div class="card">
             <div class="card-head"><h2>Monthly allocation</h2><span class="muted">of {{ fmt(a().salary) }} salary</span></div>
-            <div class="stack" role="img" aria-label="Allocation of salary">
+            <div class="split" role="img" aria-label="Allocation of salary">
               @for (s of segs(); track s.name) {
                 <div [style.flex-grow]="s.v" [style.background]="s.color"></div>
               }
@@ -96,7 +113,7 @@ const SECTIONS = [
 
           <section class="card" id="income">
             <h2>Income &amp; allocation</h2>
-            <div class="grid">
+            <div class="grid two">
               <label class="field">Net salary / month<span class="affix" [attr.data-pre]="currencySymbol()"><input class="in-affix" appMoney type="text" [value]="eur(c.income.netSalaryPerMonth)" (change)="money('income.netSalaryPerMonth', $event)" /></span></label>
               <label class="field">Fun / month<span class="affix" [attr.data-pre]="currencySymbol()"><input class="in-affix" appMoney type="text" [value]="eur(c.allocation.funPerMonth)" (change)="money('allocation.funPerMonth', $event)" /></span></label>
               <label class="field">Bank savings (fallback)<span class="affix" [attr.data-pre]="currencySymbol()"><input class="in-affix" appMoney type="text" [value]="eur(c.allocation.bankSavings)" (change)="money('allocation.bankSavings', $event)" /></span></label>
@@ -118,28 +135,31 @@ const SECTIONS = [
           <section class="card" id="core">
             <h2>Core lines</h2>
             <div class="scroll" style="box-shadow:none">
-              <table class="stack">
+              <table class="stack rows">
                 <thead><tr><th>Label</th><th>Plan</th><th>Source</th><th>Standing</th><th>Paid in cash</th><th>In plan</th><th>Note</th><th></th></tr></thead>
                 <tbody>
                   @for (l of c.coreExpenses; track $index; let i = $index) {
-                    <tr>
+                    <tr [class.open]="openLine() === i">
                       <td class="stack-title"><input aria-label="Label" [value]="l.label" (change)="plain('coreExpenses.' + i + '.label', $event, true)" /></td>
-                      <td data-label="Plan"><span class="affix" [attr.data-pre]="currencySymbol()"><input appMoney type="text" [value]="eur(l.plan)" (change)="money('coreExpenses.' + i + '.plan', $event)" /></span></td>
-                      <td data-label="Source">
+                      <td class="side" data-label="Plan"><span class="affix" [attr.data-pre]="currencySymbol()"><input appMoney type="text" [value]="eur(l.plan)" (change)="money('coreExpenses.' + i + '.plan', $event)" /></span></td>
+                      @if (phone()) {
+                        <td class="last"><button class="icon" [attr.aria-label]="'Details of ' + l.label" [attr.aria-expanded]="openLine() === i" (click)="openLine.set(openLine() === i ? -1 : i)"><app-icon [name]="openLine() === i ? 'x' : 'pencil'" /></button></td>
+                      }
+                      <td class="more" data-label="Source">
                         <app-combo [options]="sourceOptions(l.source)" [value]="l.source" ariaLabel="Source" (changed)="set('coreExpenses.' + i + '.source', $event)" />
                       </td>
-                      <td data-label="Standing"><label class="switch"><input type="checkbox" aria-label="Standing" [checked]="l.standing !== false" (change)="check('coreExpenses.' + i + '.standing', $event)" /></label></td>
-                      <td data-label="Paid in cash"><label class="switch" title="Offered when splitting a payroll cash withdrawal; needs a Records source"><input type="checkbox" aria-label="Paid in cash" [checked]="l.cash" [disabled]="!l.cash && !l.source.startsWith('wallet:')" (change)="check('coreExpenses.' + i + '.cash', $event)" /></label></td>
-                      <td data-label="In plan"><label class="switch"><input type="checkbox" aria-label="In plan" [checked]="l.inPlan !== false" (change)="check('coreExpenses.' + i + '.inPlan', $event)" /></label></td>
-                      <td data-label="Note"><input [value]="l.note ?? ''" (change)="plain('coreExpenses.' + i + '.note', $event, true)" /></td>
-                      <td class="del"><button class="icon danger" aria-label="Delete line" (click)="remove('coreExpenses', i)"><app-icon name="trash" /></button></td>
+                      <td class="more" data-label="Standing"><label class="switch"><input type="checkbox" aria-label="Standing" [checked]="l.standing !== false" (change)="check('coreExpenses.' + i + '.standing', $event)" /></label></td>
+                      <td class="more" data-label="Paid in cash"><label class="switch" title="Offered when splitting a payroll cash withdrawal; needs a Records source"><input type="checkbox" aria-label="Paid in cash" [checked]="l.cash" [disabled]="!l.cash && !l.source.startsWith('wallet:')" (change)="check('coreExpenses.' + i + '.cash', $event)" /></label></td>
+                      <td class="more" data-label="In plan"><label class="switch"><input type="checkbox" aria-label="In plan" [checked]="l.inPlan !== false" (change)="check('coreExpenses.' + i + '.inPlan', $event)" /></label></td>
+                      <td class="more" data-label="Note"><input [value]="l.note ?? ''" (change)="plain('coreExpenses.' + i + '.note', $event, true)" /></td>
+                      <td class="more del"><button class="icon danger" aria-label="Delete line" (click)="remove('coreExpenses', i); openLine.set(-1)"><app-icon name="trash" /></button></td>
                     </tr>
                   }
                 </tbody>
                 <tfoot><tr><td>Total in plan</td><td colspan="7">{{ fmt(core()) }}</td></tr></tfoot>
               </table>
             </div>
-            <p><button (click)="addLine()"><app-icon name="plus" [size]="14" /> Add line</button></p>
+            <p><button (click)="addLine(); openLine.set(c.coreExpenses.length)"><app-icon name="plus" [size]="14" /> Add line</button></p>
           </section>
 
           <section class="card" id="caps">
@@ -166,12 +186,14 @@ const SECTIONS = [
               </span>
             </label>
             @for (g of groupSets; track g[0]) {
-              <h3 style="margin-top:0">{{ g[1] }}</h3>
-              <div class="chips" style="margin-bottom:var(--sp-4)">
-                @for (n of c.wallet.groups; track n) {
-                  <button class="chip" [class.on]="list(c, g[0]).includes(n)" [attr.aria-pressed]="list(c, g[0]).includes(n)" (click)="flip(g[0], n)">{{ n }}</button>
-                }
-              </div>
+              <details class="set" [class.wide]="!phone()" [open]="!phone()">
+                <summary [attr.tabindex]="phone() ? null : -1"><h3>{{ g[1] }}</h3>@if (phone()) { <span class="muted">{{ list(c, g[0]).join(', ') || 'None' }}</span> }</summary>
+                <div class="chips">
+                  @for (n of c.wallet.groups; track n) {
+                    <button class="chip" [class.on]="list(c, g[0]).includes(n)" [attr.aria-pressed]="list(c, g[0]).includes(n)" (click)="flip(g[0], n)">{{ n }}</button>
+                  }
+                </div>
+              </details>
             }
 
             <h3>Merchant keywords</h3>
@@ -180,20 +202,21 @@ const SECTIONS = [
               <button (click)="add('wallet.merchantKeywords', { keyword: '', group: c.wallet.groups[0] }); kwQ.set('')"><app-icon name="plus" [size]="14" /> Add keyword</button>
             </div>
             <div class="scroll tall" style="box-shadow:none">
-              <table class="stack">
+              <table class="stack rows">
                 <tbody>
                   @for (k of c.wallet.merchantKeywords; track $index; let i = $index) {
-                    @if (match(k.keyword, k.group, kwQ())) {
+                    @if (match(k.keyword, k.group, kwQ()) && fits(i, c.wallet.merchantKeywords.length, kwQ())) {
                       <tr>
                         <td class="stack-title"><input aria-label="Keyword" [value]="k.keyword" (change)="plain('wallet.merchantKeywords.' + i + '.keyword', $event, true)" /></td>
-                        <td data-label="Group"><app-combo [options]="groupOptions()" [value]="k.group" ariaLabel="Group" (changed)="set('wallet.merchantKeywords.' + i + '.group', $event)" /></td>
-                        <td class="del"><button class="icon danger" aria-label="Delete keyword" (click)="remove('wallet.merchantKeywords', i)"><app-icon name="trash" /></button></td>
+                        <td class="side" data-label="Group"><app-combo [options]="groupOptions()" [value]="k.group" ariaLabel="Group" (changed)="set('wallet.merchantKeywords.' + i + '.group', $event)" /></td>
+                        <td class="last del"><button class="icon danger" aria-label="Delete keyword" (click)="remove('wallet.merchantKeywords', i)"><app-icon name="trash" /></button></td>
                       </tr>
                     }
                   }
                 </tbody>
               </table>
             </div>
+            @if (phone() && !all() && !kwQ() && c.wallet.merchantKeywords.length > 9) { <button (click)="all.set(true)">Show all {{ c.wallet.merchantKeywords.length }}</button> }
 
             @if (currency() === 'EUR') {
               <h3>Wallet category map</h3>
@@ -202,20 +225,21 @@ const SECTIONS = [
                 <button (click)="add('wallet.categoryMap', { walletCategory: '', group: c.wallet.groups[0] }); catQ.set('')"><app-icon name="plus" [size]="14" /> Add category</button>
               </div>
               <div class="scroll tall" style="box-shadow:none">
-                <table class="stack">
+                <table class="stack rows">
                   <tbody>
                     @for (k of c.wallet.categoryMap; track $index; let i = $index) {
-                      @if (match(k.walletCategory, k.group, catQ())) {
+                      @if (match(k.walletCategory, k.group, catQ()) && fits(i, c.wallet.categoryMap.length, catQ())) {
                         <tr>
                           <td class="stack-title"><input aria-label="Wallet category" [value]="k.walletCategory" (change)="plain('wallet.categoryMap.' + i + '.walletCategory', $event, true)" /></td>
-                          <td data-label="Group"><app-combo [options]="groupOptions()" [value]="k.group" ariaLabel="Group" (changed)="set('wallet.categoryMap.' + i + '.group', $event)" /></td>
-                          <td class="del"><button class="icon danger" aria-label="Delete category" (click)="remove('wallet.categoryMap', i)"><app-icon name="trash" /></button></td>
+                          <td class="side" data-label="Group"><app-combo [options]="groupOptions()" [value]="k.group" ariaLabel="Group" (changed)="set('wallet.categoryMap.' + i + '.group', $event)" /></td>
+                          <td class="last del"><button class="icon danger" aria-label="Delete category" (click)="remove('wallet.categoryMap', i)"><app-icon name="trash" /></button></td>
                         </tr>
                       }
                     }
                   </tbody>
                 </table>
               </div>
+              @if (phone() && !all() && !catQ() && c.wallet.categoryMap.length > 9) { <button (click)="all.set(true)">Show all {{ c.wallet.categoryMap.length }}</button> }
             }
           </section>
 
@@ -259,6 +283,12 @@ export class BudgetEdit {
   protected save = this.cd.save;
   protected kwQ = signal('');
   protected catQ = signal('');
+  protected phone = phone;
+  /** Phone only: the core line whose details are open, and whether the long lists are shown in full. */
+  protected openLine = signal(-1);
+  protected all = signal(false);
+  // the last row stays: it is where a new one is added
+  protected fits = (i: number, count: number, q: string) => !phone() || this.all() || !!q || i < 8 || i === count - 1;
   protected a = computed(() => allocation(this.draft()!));
   protected core = computed(() => corePlan(this.draft()!));
   protected annual = computed(() => annualInvesting(this.draft()!));

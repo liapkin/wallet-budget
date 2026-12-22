@@ -1,3 +1,4 @@
+import type { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
@@ -7,6 +8,7 @@ import { Api } from './api';
 import { BudgetEdit } from './budget-edit';
 import { fmt } from './format';
 import { config } from './testing/fixtures';
+import { phone } from './ui/viewport';
 
 describe('Budget tuning', () => {
   // complete months before the current Athens month, newest last
@@ -74,5 +76,58 @@ describe('Budget tuning', () => {
     const { el, card } = await mount();
     expect(card()).toBeNull();
     expect(el.querySelector('h1')!.textContent).toBe('Budget');
+  });
+});
+
+describe('Budget screen on a phone', () => {
+  const setPhone = (on: boolean) => (phone as WritableSignal<boolean>).set(on);
+  afterEach(() => setPhone(false));
+
+  async function mount() {
+    const cfg = config();
+    cfg.coreExpenses = [{ key: 'rent', label: 'Rent', plan: 50000, source: 'manual' }];
+    cfg.wallet.merchantKeywords = Array.from({ length: 12 }, (_, i) => ({ keyword: 'shop' + i, group: cfg.wallet.groups[0]! }));
+    const api = { config: async () => structuredClone(cfg), summary: async () => ({ spend: {}, income: {} }), actuals: async () => ({}) };
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: Api, useValue: api }] });
+    const fixture = TestBed.createComponent(BudgetEdit);
+    const settle = async () => { for (let i = 0; i < 3; i++) { fixture.detectChanges(); await fixture.whenStable(); } fixture.detectChanges(); };
+    await settle();
+    const el: HTMLElement = fixture.nativeElement;
+    const words = () => [...el.querySelectorAll<HTMLInputElement>('input[aria-label="Keyword"]')].map((i) => i.value);
+    const click = async (text: string) => { [...el.querySelectorAll('button')].find((b) => b.textContent!.trim().startsWith(text))!.click(); await settle(); };
+    return { el, settle, words, click };
+  }
+
+  it('keeps the allocation bar style away from the tables', async () => {
+    const { el } = await mount();
+    expect(el.querySelector('[aria-label="Allocation of salary"]')!.classList.contains('stack')).toBe(false);
+  });
+
+  it('opens one core line and collapses the group lists', async () => {
+    setPhone(true);
+    const { el, settle } = await mount();
+    expect([...el.querySelectorAll('details')].some((d) => d.open)).toBe(false);
+    const more = el.querySelector<HTMLButtonElement>('button[aria-label="Details of Rent"]')!;
+    more.click();
+    await settle();
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(more.closest('tr')!.classList.contains('open')).toBe(true);
+  });
+
+  it('shortens the keyword list but shows a new one', async () => {
+    setPhone(true);
+    const { words, click } = await mount();
+    expect(words()).toHaveLength(9);
+    await click('Add keyword');
+    expect(words().at(-1)).toBe('');
+    await click('Show all 13');
+    expect(words()).toHaveLength(13);
+  });
+
+  it('shows everything on a wide screen', async () => {
+    const { el, words } = await mount();
+    expect(words()).toHaveLength(12);
+    expect([...el.querySelectorAll('details')].every((d) => d.open)).toBe(true);
+    expect(el.querySelector('button[aria-label="Details of Rent"]')).toBeNull();
   });
 });

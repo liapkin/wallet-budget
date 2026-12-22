@@ -15,7 +15,7 @@ type Suggestion = { key: string; name: string; plan: number; usual: number; next
   styles: `
     ul { list-style: none; margin: 0; padding: 0; }
     li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--border); }
-    .what { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+    .what { flex: 1 1 9rem; min-width: 0; overflow-wrap: anywhere; }
     .what span { display: block; font-size: var(--fs-sm); }
     button { min-height: 44px; }
   `,
