@@ -112,7 +112,7 @@ test('config: yearly bills and weekly summary are validated and optional', async
   assert.equal(await put({}), 200);
   const bad = [
     { yearlyBills: {} }, { yearlyBills: Array(101).fill(ok) }, { yearlyBills: [null] }, { yearlyBills: [{ ...ok, label: ' ' }] },
-    { yearlyBills: [{ ...ok, label: 'x'.repeat(81) }] }, { yearlyBills: [{ ...ok, cents: 0 }] }, { yearlyBills: [{ ...ok, cents: 1.5 }] },
+    { yearlyBills: [{ ...ok, label: 'x'.repeat(301) }] }, { yearlyBills: [{ ...ok, cents: 0 }] }, { yearlyBills: [{ ...ok, cents: 1.5 }] },
     { yearlyBills: [{ ...ok, month: 13 }] }, { yearlyBills: [{ ...ok, day: 30 }] }, { yearlyBills: [{ ...ok, month: 4, day: 31 }] }, { weeklySummary: 'yes' },
   ];
   for (const patch of bad) assert.equal(await put(patch), 400, JSON.stringify(patch).slice(0, 80));

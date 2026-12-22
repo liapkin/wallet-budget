@@ -41,7 +41,7 @@ export function parseEntry(text: string, today: string): { note: string; cents: 
     day = found;
     keys[i] = tokens[i] = '';
   }
-  const at = keys.findLastIndex((k) => AMOUNT.test(k));
+  const at = keys.map((k) => AMOUNT.test(k)).lastIndexOf(true);
   if (at < 0) return null;
   const [, whole, fraction = ''] = AMOUNT.exec(keys[at]!)!;
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));

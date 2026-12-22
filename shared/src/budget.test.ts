@@ -104,3 +104,56 @@ test('cash split fills unpaid cash lines in order, capped by the withdrawal', ()
   assert.deepEqual(cents(100000), [['rent', 40000], ['gym', 3000], ['cleaner', 5000], ['extra', 0]]);
   assert.deepEqual(cents(41000), [['rent', 40000], ['gym', 1000], ['cleaner', 0], ['extra', 0]]);
 });
+
+const linkCfg = () => {
+  const c = seed();
+  c.coreExpenses = [
+    { key: 'cleaner', label: 'Cleaner', plan: 5000, source: 'manual' },
+    { key: 'gym', label: 'Gym', plan: 4000, source: 'wallet:Sport', cash: true },
+    { key: 'food', label: 'Food', plan: 20000, source: 'wallet:Groceries' },
+    { key: 'extra', label: 'Extra', plan: 6000, source: 'manual', standing: false },
+  ];
+  c.allocation.funGroups = ['Fun'];
+  c.wallet.excludedGroups = ['Cash withdrawal'];
+  return c;
+};
+const spent = { Fun: 9000, Groceries: 3000, Sport: 1000 };
+
+test('linked: a fun record moves to core and clears the assumed plan', () => {
+  const c = linkCfg();
+  const before = monthStatus(c, spent, {});
+  const s = monthStatus(c, spent, {}, { cleaner: { Fun: 3000 } });
+  const line = s.lines.find((l) => l.key === 'cleaner')!;
+  assert.deepEqual([line.actual, line.assumed, line.linked], [3000, false, 3000]);
+  assert.equal(s.fun, before.fun - 3000);
+  assert.equal(s.core, before.core - 5000 + 3000);
+  assert.equal(s.investingSoFar, c.income.netSalaryPerMonth - s.core - s.fun - s.unplanned - c.allocation.goals.sinking.perMonth);
+});
+
+test('linked: from a fed line to another, added to typed', () => {
+  const s = monthStatus(linkCfg(), spent, { cleaner: 500 }, { cleaner: { Groceries: 2000 } });
+  assert.deepEqual(s.lines.map((l) => [l.key, l.actual, l.linked]), [['cleaner', 2500, 2000], ['gym', 1000, 0], ['food', 1000, 0]]);
+});
+
+test('linked: a group never counted only adds to the line; non-standing shows', () => {
+  const c = linkCfg();
+  const before = monthStatus(c, spent, {});
+  const s = monthStatus(c, spent, {}, { extra: { 'Cash withdrawal': 7000 } });
+  assert.equal(s.lines.find((l) => l.key === 'extra')!.actual, 7000);
+  assert.deepEqual([s.fun, s.unplanned, s.core], [before.fun, before.unplanned, before.core + 7000]);
+});
+
+test('linked: unknown key ignored, inputs not mutated', () => {
+  const c = linkCfg();
+  const groupSpend = { ...spent };
+  const linked = { gone: { Fun: 3000 }, food: { Fun: 1000 } };
+  const s = monthStatus(c, groupSpend, {}, linked);
+  assert.equal(s.fun, 8000);
+  assert.deepEqual(groupSpend, spent);
+  assert.deepEqual(linked, { gone: { Fun: 3000 }, food: { Fun: 1000 } });
+  assert.deepEqual(monthStatus(c, spent, {}, { gone: { Fun: 3000 } }), monthStatus(c, spent, {}));
+});
+
+test('linked: a cash split suggestion counts what is already linked', () => {
+  assert.deepEqual(suggestSplit(linkCfg(), spent, {}, 9000, { gym: { Fun: 2000 } }).map((p) => [p.key, p.cents]), [['gym', 1000]]);
+});

@@ -17,6 +17,7 @@ export const TABLES = {
   cash_splits: ['record_id', 'decision'],
   cash_topups: ['ext_id'],
   notice_dismissed: ['key', 'day'],
+  core_links: ['record_id', 'key'],
 } as const;
 
 export type TableName = keyof typeof TABLES;

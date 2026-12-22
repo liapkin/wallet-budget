@@ -4,7 +4,7 @@ import { db, getConfig } from './db.ts';
 import { memo } from './memo.ts';
 import { activeSource, spendSummary } from './pipeline.ts';
 import { isSpend, projectMonthEnd, trendToDay } from '../../shared/src/analysis.ts';
-import { monthStatus } from '../../shared/src/budget.ts';
+import { monthStatus, type Linked } from '../../shared/src/budget.ts';
 import { classify } from '../../shared/src/classify.ts';
 import { forecast, paydays, usualMonthly, type Forecast } from '../../shared/src/forecast.ts';
 import { merchantOf, suggestGroup } from '../../shared/src/insights.ts';
@@ -37,6 +37,36 @@ const spendRows = (months: number): Row[] => {
   const cfg = getConfig();
   return records(months).filter((r) => isSpend({ ...r, isDup: false }, cfg));
 };
+
+/** Keys of the core lines in config; a link to any other key counts for nothing. */
+export const coreKeys = (): Set<string> => memo('coreKeys', () => new Set(getConfig().coreExpenses.map((l) => l.key)));
+
+// a split withdrawal is already counted through the records the split created, so its own link is void
+export const IS_SPLIT = "EXISTS (SELECT 1 FROM cash_splits WHERE cash_splits.record_id=records.id AND decision<>'skip')";
+
+export const linkedByMonth = (): Record<string, Linked> =>
+  memo('linked', () => {
+    const rows = db.prepare(`SELECT core_links.key AS key, month, grp, amount_cents AS cents FROM core_links JOIN records ON records.id=core_links.record_id
+      WHERE is_dup=0 AND type='Expenses' AND source IN (?, 'manual') AND NOT ${IS_SPLIT}`).all(activeSource()) as { key: string; month: string; grp: string; cents: number }[];
+    const out: Record<string, Linked> = {};
+    for (const r of rows) {
+      if (!coreKeys().has(r.key)) continue;
+      const groups = ((out[r.month] ??= {})[r.key] ??= {});
+      groups[r.grp] = (groups[r.grp] ?? 0) - r.cents;
+    }
+    return out;
+  });
+
+/** Expenses the user would recognise for a line: same merchant as linked before, or a word of its label in the note. */
+export function suggestsLine(key: string, label: string): (note: string) => boolean {
+  const merchants = new Set((db.prepare('SELECT note FROM core_links JOIN records ON records.id=core_links.record_id WHERE core_links.key=? AND month>=?')
+    .all(key, monthBack(athensDay(), 12)) as { note: string | null }[]).map((r) => merchantOf(r.note ?? '')));
+  merchants.delete('');
+  const words = plain(label).match(/\p{L}{4,}/gu) ?? [];
+  return (note) => merchants.has(merchantOf(note)) || words.some((w) => plain(note).includes(w));
+}
+
+const plain = (s: string): string => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
 export const monthly = (): { items: RecurringItem[]; totalCents: number } =>
   daily('monthly', (today) => {
@@ -151,7 +181,7 @@ export const weeklyFacts = (): WeeklyFacts =>
     const month = today.slice(0, 7);
     const groupSpend = Object.fromEntries(Object.entries(spendSummary()[month] ?? {}).map(([g, c]) => [g, c.cents]));
     const typed = Object.fromEntries((db.prepare('SELECT key, cents FROM core_actuals WHERE month=?').all(month) as { key: string; cents: number }[]).map((r) => [r.key, r.cents]));
-    const spent = monthStatus(cfg, groupSpend, typed).fun;
+    const spent = monthStatus(cfg, groupSpend, typed, linkedByMonth()[month]).fun;
     const plan = cfg.allocation.funPerMonth;
     const days = Number(clampedDay(Number(month.slice(0, 4)), Number(month.slice(5)), 31).slice(8));
     const fun = !plan ? 'none' : spent > plan ? 'over' : projectMonthEnd(spent, Number(today.slice(8)), days) > plan ? 'tight' : 'ok';

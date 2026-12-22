@@ -38,16 +38,32 @@ export function capsFor(month: string, cfg: Config): { Takeout: number; Kiosk: n
 
 const walletGroups = (source: string): string[] | null => (source.startsWith('wallet:') ? source.slice(7).split('+') : null);
 
-export function coreActuals(cfg: Config, groupSpend: Cents, typed: Cents) {
+/** One month's linked records: line key → group → cents spent. A linked record counts only in its line. */
+export type Linked = Record<string, Record<string, number>>;
+
+// group spend left once the linked records are taken out; a group that was never counted stays absent
+function unlinked(cfg: Config, groupSpend: Cents, linked: Linked): Cents {
+  const left = { ...groupSpend };
+  for (const { key } of cfg.coreExpenses) {
+    for (const [g, cents] of Object.entries(linked[key] ?? {})) if (Object.hasOwn(left, g)) left[g]! -= cents;
+  }
+  return left;
+}
+
+export function coreActuals(cfg: Config, groupSpend: Cents, typed: Cents, linked: Linked = {}) {
+  const spend = unlinked(cfg, groupSpend, linked);
   return cfg.coreExpenses
-    .filter((l) => l.standing !== false || typed[l.key] !== undefined)
+    .filter((l) => l.standing !== false || typed[l.key] !== undefined || linked[l.key] !== undefined)
     .map((l) => {
       const groups = walletGroups(l.source);
       const t = typed[l.key] as number | undefined;
+      const links = linked[l.key];
+      const sum = Object.values(links ?? {}).reduce((a, c) => a + c, 0);
       // a hand-entered line nobody has typed yet counts at its plan, so the month is not overstated until it is entered
-      const assumed = !groups && t === undefined && l.inPlan !== false;
-      const actual = groups ? groups.reduce((s, g) => s + (groupSpend[g] ?? 0), t ?? 0) : (t ?? (assumed ? l.plan : null));
-      return { key: l.key, label: l.label, plan: l.plan, wallet: !!groups, actual, assumed };
+      const assumed = !groups && t === undefined && !links && l.inPlan !== false;
+      const own = groups ? groups.reduce((s, g) => s + (spend[g] ?? 0), t ?? 0) : (t ?? (assumed ? l.plan : null));
+      const actual = links ? (own ?? 0) + sum : own;
+      return { key: l.key, label: l.label, plan: l.plan, wallet: !!groups, actual, assumed, linked: sum };
     });
 }
 
@@ -55,8 +71,8 @@ export function coreActuals(cfg: Config, groupSpend: Cents, typed: Cents) {
 export const cashLines = (cfg: Config) => cfg.coreExpenses.filter((l) => l.cash && walletGroups(l.source));
 
 /** What a cash withdrawal most likely pays: each cash line's unpaid part, in line order. */
-export function suggestSplit(cfg: Config, groupSpend: Cents, typed: Cents, cents: number) {
-  const actuals = coreActuals(cfg, groupSpend, typed);
+export function suggestSplit(cfg: Config, groupSpend: Cents, typed: Cents, cents: number, linked: Linked = {}) {
+  const actuals = coreActuals(cfg, groupSpend, typed, linked);
   let left = cents;
   return cashLines(cfg).map((l) => {
     const a = actuals.find((x) => x.key === l.key);
@@ -77,13 +93,14 @@ export function plannedGroups(cfg: Config): Set<string> {
 /** Months until a goal is met at its monthly cap; null when there is no cap. */
 export const goalEta = (gap: number, perMonth: number): number | null => (perMonth <= 0 ? null : gap <= 0 ? 0 : Math.ceil(gap / perMonth));
 
-export function monthStatus(cfg: Config, groupSpend: Cents, typed: Cents) {
+export function monthStatus(cfg: Config, groupSpend: Cents, typed: Cents, linked: Linked = {}) {
   const a = cfg.allocation;
-  const lines = coreActuals(cfg, groupSpend, typed);
-  const sum = (gs: string[]) => gs.reduce((s, g) => s + (groupSpend[g] ?? 0), 0);
+  const lines = coreActuals(cfg, groupSpend, typed, linked);
+  const spend = unlinked(cfg, groupSpend, linked);
+  const sum = (gs: string[]) => gs.reduce((s, g) => s + (spend[g] ?? 0), 0);
   const skip = plannedGroups(cfg);
   const fun = sum(a.funGroups);
-  const unplanned = sum(Object.keys(groupSpend).filter((g) => !skip.has(g)));
+  const unplanned = sum(Object.keys(spend).filter((g) => !skip.has(g)));
   const core = lines.reduce((s, l) => s + (l.actual ?? 0), 0);
   const investingSoFar = cfg.income.netSalaryPerMonth - core - fun - unplanned - a.goals.sinking.perMonth;
   return { lines, core, fun, unplanned, investingSoFar };

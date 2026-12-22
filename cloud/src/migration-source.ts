@@ -18,7 +18,7 @@ export function loadMigrationSource(path: string): MigrationData {
     if (unknown) throw new Error(`snapshot has unknown table ${unknown}`);
     return Object.fromEntries(names.map((table) => {
       // snapshots taken before the table existed
-      if ((table === 'cash_splits' || table === 'cash_topups' || table === 'notice_dismissed') && tables[table] === undefined) return [table, []];
+      if ((table === 'cash_splits' || table === 'cash_topups' || table === 'notice_dismissed' || table === 'core_links') && tables[table] === undefined) return [table, []];
       if (!Array.isArray(tables[table])) throw new Error(`snapshot is missing table ${table}`);
       return [table, tables[table]];
     })) as MigrationData;

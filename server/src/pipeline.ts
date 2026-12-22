@@ -47,6 +47,9 @@ export function runPipeline(): void {
       const derived = [dups.has(r.id) ? 1 : 0, dups.get(r.id) ?? null, !r.groupOverride && mirrors.has(r.id) ? 'Transfer' : classify(r, cfg), recordMonth(r, cfg)] as const;
       upd.run(...derived, r.id, ...derived);
     }
+    // a phone payment turns into a duplicate once the bank record arrives: its core link moves to the record that stays
+    db.prepare('INSERT OR IGNORE INTO core_links (record_id, key) SELECT dup_of, key FROM core_links JOIN records ON id=record_id WHERE is_dup=1 AND dup_of IS NOT NULL').run();
+    db.prepare('DELETE FROM core_links WHERE record_id IN (SELECT id FROM records WHERE is_dup=1)').run();
   });
 }
 

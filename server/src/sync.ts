@@ -279,9 +279,11 @@ export async function runSyncStep({ maxRequests = 20 }: { maxRequests?: number }
             const local = (db.prepare("SELECT ext_id FROM records WHERE source='api' AND date_utc >= ?").all(cursor!.deleteFrom) as { ext_id: string }[]).map((r) => r.ext_id);
             if (!local.length || remote.size) {
               const delDecision = db.prepare("DELETE FROM dup_decisions WHERE a IN (SELECT id FROM records WHERE ext_id=?) OR b IN (SELECT id FROM records WHERE ext_id=?)");
+              const delLink = db.prepare('DELETE FROM core_links WHERE record_id IN (SELECT id FROM records WHERE ext_id=?)');
               const del = db.prepare("DELETE FROM records WHERE source='api' AND ext_id=?");
               for (const id of toDelete(local, remote)) {
                 delDecision.run(id, id);
+                delLink.run(id);
                 cursor!.deleted += Number(del.run(id).changes);
               }
             }

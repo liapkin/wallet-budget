@@ -11,9 +11,9 @@ import { walletPayload } from './wallet-payload.ts';
 import { dietConfigError } from './diet-config.ts';
 import { habitsConfigError } from './habits-config.ts';
 import { yearlyConfigError } from './yearly-config.ts';
-import { dismissNotice, forecastOutlook, monthly, noticesOutlook, suggest, yearlyOutlook } from './outlook.ts';
+import { IS_SPLIT, coreKeys, dismissNotice, forecastOutlook, linkedByMonth, monthly, noticesOutlook, suggest, suggestsLine, yearlyOutlook } from './outlook.ts';
 import { athensDay, athensLocalToUtc, athensMonth } from '../../shared/src/month.ts';
-import { capsFor, cashLines, monthStatus, suggestSplit } from '../../shared/src/budget.ts';
+import { capsFor, cashLines, monthStatus, suggestSplit, type Linked } from '../../shared/src/budget.ts';
 import { monthClose, pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
 import { toCents } from '../../shared/src/money.ts';
 import { holdingsHistory, holdingsSummary, type CryptoQuotes } from '../../shared/src/crypto.ts';
@@ -47,8 +47,9 @@ const bad = (msg: string): never => {
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 const SELECT = `SELECT id, source, account, category, amount_cents AS amountCents, type, payment_type AS paymentType,
-  note, date_utc AS dateUtc, created_in_app AS createdInApp, group_override AS groupOverride, is_dup AS isDup, dup_of AS dupOf, grp, month FROM records`;
-const present = (r: any) => ({ ...r, isDup: !!r.isDup, createdInApp: !!r.createdInApp });
+  note, date_utc AS dateUtc, created_in_app AS createdInApp, group_override AS groupOverride, is_dup AS isDup, dup_of AS dupOf, grp, month,
+  (SELECT key FROM core_links WHERE core_links.record_id=records.id AND NOT ${IS_SPLIT}) AS coreKey FROM records`;
+const present = (r: any) => ({ ...r, isDup: !!r.isDup, createdInApp: !!r.createdInApp, coreKey: coreKeys().has(r.coreKey) ? r.coreKey : null });
 const getRecord = (id: unknown) => {
   const r = db.prepare(`${SELECT} WHERE id=?`).get(Number(id));
   return r ? present(r) : undefined;
@@ -109,7 +110,7 @@ app.get('/api/summary', (req, res) => {
     for (const r of rows) out[r.month] = r.c;
     return out;
   });
-  res.json({ spend: spendSummary(), income });
+  res.json({ spend: spendSummary(), income, linked: linkedByMonth() });
 });
 
 const holdingsPayload = (kind: 'crypto' | 'etf') => {
@@ -269,6 +270,7 @@ app.delete('/api/records/:id', async (req, res, next) => {
     } else if (r.source !== 'manual') return void res.status(403).json({ error: 'only manual records can be deleted' });
     tx(() => {
       db.prepare('DELETE FROM dup_decisions WHERE a=? OR b=?').run(r.id, r.id);
+      db.prepare('DELETE FROM core_links WHERE record_id=?').run(r.id);
       db.prepare('DELETE FROM records WHERE id=?').run(r.id);
     });
     runPipeline();
@@ -285,6 +287,21 @@ app.patch('/api/records/:id', (req, res) => {
   db.prepare('UPDATE records SET group_override=? WHERE id=?').run(g, Number(req.params.id));
   runPipeline();
   res.json(getRecord(req.params.id));
+});
+
+app.put('/api/records/:id/core', (req, res) => {
+  const r = getRecord(req.params.id);
+  if (!r) return void res.status(404).json({ error: 'not found' });
+  const key = req.body?.key;
+  if (key === null) db.prepare('DELETE FROM core_links WHERE record_id=?').run(r.id);
+  else {
+    if (!coreKeys().has(key)) bad('key must be a core line or null');
+    if (r.type !== 'Expenses') bad('only expenses can be linked');
+    if (r.isDup) bad('duplicates cannot be linked');
+    if (db.prepare(`SELECT 1 FROM records WHERE id=? AND ${IS_SPLIT}`).get(r.id)) bad('this withdrawal is split, its cash records already count');
+    db.prepare('INSERT OR REPLACE INTO core_links (record_id, key) VALUES (?, ?)').run(r.id, key);
+  }
+  res.json(getRecord(r.id));
 });
 
 app.post('/api/keywords', (req, res) => {
@@ -328,6 +345,27 @@ app.put('/api/actuals/:month', (req, res) => {
     for (const [k, v] of Object.entries(body)) v === null ? delOne.run(month, k) : setOne.run(month, k, v as number);
   });
   res.status(204).end();
+});
+
+// what could be linked to a core line in one month
+app.get('/api/core-candidates', (req, res) => {
+  const month = monthParam(req.query.month);
+  const line = getConfig().coreExpenses.find((l) => l.key === req.query.key) ?? bad('key must be a core line');
+  const feeds = new Set(line.source.startsWith('wallet:') ? line.source.slice(7).split('+') : []);
+  const suggests = suggestsLine(line.key, line.label);
+  const rows = db.prepare(`${SELECT} WHERE month=? AND is_dup=0 AND type='Expenses' AND source IN (?, 'manual') ORDER BY date_utc DESC, id DESC`)
+    .all(month, activeSource()).map(present);
+  const split = new Set((db.prepare("SELECT record_id AS id FROM cash_splits WHERE decision<>'skip'").all() as { id: number }[]).map((r) => r.id));
+  const out: Record<'linked' | 'suggested' | 'others' | 'fed', any[]> = { linked: [], suggested: [], others: [], fed: [] };
+  for (const r of rows) {
+    if (r.coreKey === line.key) out.linked.push(r);
+    else if (r.coreKey || split.has(r.id)) continue;
+    else if (feeds.has(r.grp)) out.fed.push(r);
+    else if (r.grp === 'Transfer' || r.grp === 'Investing') continue;
+    else out[suggests(r.note ?? '') ? 'suggested' : 'others'].push(r);
+  }
+  const { fed, ...lists } = out;
+  res.json(feeds.size ? { ...lists, fed } : lists);
 });
 
 app.get('/api/wallet-categories', (req, res) => {
@@ -392,13 +430,21 @@ const emergencyAccount = () => {
   return a?.currency === 'EUR' ? { id: a.id, name } : undefined;
 };
 
+// a split replaces the withdrawal's own link, so the suggestion must not count it
+const linkedWithout = (r: { month: string; grp: string; amountCents: number; coreKey: string | null }): Linked => {
+  const linked = linkedByMonth()[r.month] ?? {};
+  if (!r.coreKey) return linked;
+  const groups = linked[r.coreKey] ?? {};
+  return { ...linked, [r.coreKey]: { ...groups, [r.grp]: (groups[r.grp] ?? 0) + r.amountCents } };
+};
+
 app.get('/api/cash-splits', (req, res) => {
   const cfg = getConfig();
   const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
   const unpaired = new Set((db.prepare(`SELECT id FROM records WHERE ${UNPAIRED_ATM}`).all() as { id: number }[]).map((r) => r.id));
   const items = (db.prepare(`${SELECT} WHERE ${PAYROLL_ATM} AND date_utc>=? AND id NOT IN (SELECT record_id FROM cash_splits) ORDER BY date_utc DESC`)
     .all(cfg.allocation.payrollAccount ?? '', since) as any[])
-    .map((r) => ({ ...present(r), paired: !unpaired.has(r.id), parts: suggestSplit(cfg, monthGroupSpend(r.month), monthTyped(r.month), -r.amountCents) }));
+    .map((r) => ({ ...present(r), paired: !unpaired.has(r.id), parts: suggestSplit(cfg, monthGroupSpend(r.month), monthTyped(r.month), -r.amountCents, linkedWithout(present(r))) }));
   res.json({ cashAccountId: cashAccount()?.id ?? null, emergency: emergencyAccount()?.name ?? null, items });
 });
 
@@ -542,7 +588,7 @@ app.get('/api/month-close/:month', (req, res) => {
   const month = monthParam(req.params.month);
   const hidden = getConfig().allocation.hiddenAccounts;
   const balances = Object.fromEntries((db.prepare('SELECT name, balance_cents AS c FROM accounts').all() as { name: string; c: number }[]).filter((a) => !hidden.includes(a.name)).map((a) => [a.name, a.c]));
-  const status = monthStatus(getConfig(), monthGroupSpend(month), monthTyped(month));
+  const status = monthStatus(getConfig(), monthGroupSpend(month), monthTyped(month), linkedByMonth()[month]);
   const row = db.prepare('SELECT json FROM month_close WHERE month=?').get(month) as { json: string } | undefined;
   res.json({ transfers: monthClose(getConfig(), balances, status), done: row ? JSON.parse(row.json) : [] });
 });
