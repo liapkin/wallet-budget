@@ -2,7 +2,7 @@
 
 Single-user web app that pulls transactions from the Wallet (BudgetBakers) API or an export file, removes duplicates, classifies them and shows each month against a fixed-amount budget. It also holds a meal plan, a grocery list and an investing projection. It detects recurring payments (next due day and price rises), shows a spending calendar and a year story, and opens a command palette with Ctrl/Cmd+K. It forecasts the balance to payday, raises notices, tracks yearly bills, plays a monthly recap and links transactions to core lines. It follows the cash in your pocket, warns at group spending limits, splits pay on payday, previews what-if changes and builds a harbour town, one house for each month. Stack: Node.js, TypeScript, Express, SQLite, Angular. See `docs/SPEC.md`.
 
-![Feature tour](docs/screenshots/demo.gif)
+![Feature tour](docs/screenshots/demo.webp)
 
 ## Setup
 
