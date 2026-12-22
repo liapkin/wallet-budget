@@ -3,8 +3,10 @@ import type { Habit } from '../../../shared/src/types.ts';
 import { streak } from '../../../shared/src/habits.ts';
 import { athensDay } from '../../../shared/src/month.ts';
 import { Api } from './api';
+import { burst } from './ui/burst';
 import { Icon } from './ui/icons';
 import { Pip } from './ui/pip';
+import { Plant } from './ui/plant';
 import { Toast } from './ui/toast';
 import { configDraft, editDraft } from './ui/config-draft';
 
@@ -21,8 +23,12 @@ function keyBytes(b64url: string) {
 
 @Component({
   selector: 'app-habits',
-  imports: [Icon, Pip],
+  imports: [Icon, Pip, Plant],
   styles: `
+    .garden { display: flex; flex-wrap: wrap; row-gap: var(--sp-3); margin-bottom: var(--sp-3); }
+    .plot { flex: 1 1 6rem; min-width: 0; display: flex; flex-direction: column; text-align: center; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+    .plot app-plant { align-self: center; }
+    .soil { display: flex; justify-content: center; border-bottom: 8px solid color-mix(in oklab, var(--c5) 45%, var(--surface)); margin-bottom: var(--sp-1); }
     .row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
     .row:last-child { border-bottom: 0; }
     .row .grow { flex: 1; min-width: 0; }
@@ -43,9 +49,21 @@ function keyBytes(b64url: string) {
       } @else {
         <section class="card">
           <h2>Today</h2>
+          @if (loaded()) {
+            <div class="garden" role="list" aria-label="Garden">
+              @for (h of today(); track h.id) {
+                @let n = streakOf(h.id);
+                <div class="plot" role="listitem">
+                  <div class="soil"><app-plant [streak]="n" /></div>
+                  <b>{{ h.name }}</b>
+                  <span class="muted">{{ n }} {{ n === 1 ? 'day' : 'days' }}</span>
+                </div>
+              }
+            </div>
+          }
           @for (h of today(); track h.id) {
             <div class="row">
-              <button class="tick" type="button" [attr.aria-pressed]="isDone(h.id, day())" [attr.aria-label]="h.name" (click)="toggle(h.id, day())">
+              <button class="tick" type="button" [attr.aria-pressed]="isDone(h.id, day())" [attr.aria-label]="h.name" (click)="toggle(h.id, day(), $event)">
                 @if (isDone(h.id, day())) { <app-icon name="check" /> }
               </button>
               <div class="grow">
@@ -129,6 +147,8 @@ export class HabitsComponent {
   private now = signal(hhmm());
   /** "habit|day" keys; edited optimistically on toggle. */
   protected done = signal(new Set<string>());
+  /** The log has arrived; plants drawn before that would all grow on load. */
+  protected loaded = signal(false);
   protected key = resource({ loader: () => this.api.pushKey() });
   protected canPush = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
   protected perm = signal<NotificationPermission>(this.canPush ? Notification.permission : 'default');
@@ -146,7 +166,10 @@ export class HabitsComponent {
     }, 60_000);
     inject(DestroyRef).onDestroy(() => clearInterval(t));
     this.api.habitLog(addDays(this.day(), 1 - LOG_DAYS), this.day()).then(
-      (rows) => this.done.set(new Set(rows.map((r) => `${r.habit}|${r.day}`))),
+      (rows) => {
+        this.done.set(new Set(rows.map((r) => `${r.habit}|${r.day}`)));
+        this.loaded.set(true);
+      },
       () => this.toast.show('Failed to load habit log', 'err'),
     );
     if (this.canPush) {
@@ -168,9 +191,10 @@ export class HabitsComponent {
     });
   }
 
-  protected async toggle(habit: string, day: string) {
+  protected async toggle(habit: string, day: string, e: Event) {
     const on = !this.isDone(habit, day);
     this.mark(habit, day, on);
+    if (on && this.today().every((h) => this.isDone(h.id, day))) burst(e.currentTarget as Element);
     navigator.vibrate?.(10);
     try {
       await this.api.setHabit(day, habit, on);

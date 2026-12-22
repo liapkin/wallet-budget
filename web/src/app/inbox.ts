@@ -1,6 +1,7 @@
-import { Component, computed, effect, inject, resource, signal } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, effect, inject, resource, signal, viewChild } from '@angular/core';
 import { Api, type CashSplit, type Row } from './api';
 import { currencySymbol, dayLabel, fmt, groupColor, groupDot, HOLLOW, parseMoney } from './format';
+import { burst } from './ui/burst';
 import { Combo, type ComboOption } from './ui/combo';
 import { MoneyInput } from './ui/money-input';
 import { Pip } from './ui/pip';
@@ -28,7 +29,7 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
       } @else if (!dups.hasValue()) {
         <div class="skeleton" style="height: 10rem"></div>
       } @else if (!dups.value()!.length) {
-        <div class="empty"><app-pip scene="all-clear" /><strong>All clear</strong><span>No possible duplicates.</span></div>
+        <div class="empty" #clear><app-pip scene="all-clear" /><strong>All clear</strong><span>No possible duplicates.</span></div>
       } @else {
         @for (p of dups.value()!; track p.a.id + '-' + p.b.id) {
           <section class="card">
@@ -62,7 +63,7 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
       } @else if (!cash.value()!.cashAccountId) {
         <div class="empty"><strong>No Wallet account named Cash</strong></div>
       } @else if (!cash.value()!.items.length && !splits.value()!.items.length) {
-        <div class="empty"><app-pip scene="all-clear" /><strong>All clear</strong><span>Every ATM withdrawal is a transfer to Cash.</span></div>
+        <div class="empty" #clear><app-pip scene="all-clear" /><strong>All clear</strong><span>Every ATM withdrawal is a transfer to Cash.</span></div>
       } @else {
         @for (r of cash.value()!.items; track r.id) {
           <section class="card">
@@ -116,7 +117,7 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
       } @else if (!unc.hasValue()) {
         <div class="skeleton" style="height: 10rem"></div>
       } @else if (!unc.value()!.length) {
-        <div class="empty"><app-pip scene="all-clear" /><strong>All clear</strong><span>Every record has a group.</span></div>
+        <div class="empty" #clear><app-pip scene="all-clear" /><strong>All clear</strong><span>Every record has a group.</span></div>
       } @else {
         <div class="scroll tall">
           <table class="stack">
@@ -232,7 +233,19 @@ export class Inbox {
     (this.meta.value()?.groups ?? []).map((g) => ({ value: g, label: g, ...groupDot(g) })));
   protected allSelected = computed(() => !!this.unc.value()?.length && this.sel().size === this.unc.value()!.length);
 
+  private clear = viewChild<ElementRef<HTMLElement>>('clear');
+  /** Segment a successful action was taken on, until its reload lands. */
+  private acted: 'dups' | 'cash' | 'unc' | null = null;
+
   constructor() {
+    afterRenderEffect(() => {
+      const tab = this.tab();
+      const loading = { dups: [this.dups], cash: [this.cash, this.splits], unc: [this.unc] }[tab].some((r) => r.isLoading());
+      const el = this.clear();
+      if (loading || !this.acted) return;
+      if (el && this.acted === tab) burst(el.nativeElement);
+      this.acted = null;
+    });
     // Drop selections and popovers for rows that no longer exist after a reload.
     effect(() => {
       const ids = new Set((this.unc.value() ?? []).map((r) => r.id));
@@ -254,6 +267,7 @@ export class Inbox {
   }
 
   private async run(fn: () => Promise<unknown>, ok: string) {
+    const tab = this.tab();
     try {
       await fn();
     } catch (e) {
@@ -261,6 +275,7 @@ export class Inbox {
       return false;
     }
     this.toast.show(ok);
+    this.acted = tab;
     this.refresh.tick.update((n) => n + 1);
     return true;
   }

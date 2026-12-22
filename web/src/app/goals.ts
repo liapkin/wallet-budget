@@ -3,6 +3,7 @@ import { currencySymbol, fmt, parseMoney } from './format.ts';
 import { goalEta } from '../../../shared/src/budget.ts';
 import type { Config } from '../../../shared/src/types.ts';
 import { Api } from './api';
+import { Jar } from './ui/jar';
 import { MoneyInput } from './ui/money-input';
 import { configDraft, editDraft } from './ui/config-draft';
 
@@ -14,7 +15,7 @@ const GOALS: { key: Key; label: string }[] = [
 
 @Component({
   selector: 'app-goals',
-  imports: [MoneyInput],
+  imports: [Jar, MoneyInput],
   host: { '(window:keydown)': 'key($event)' },
   styles: `
     .acct { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--sp-2); margin-bottom: var(--sp-3); }
@@ -25,15 +26,24 @@ const GOALS: { key: Key; label: string }[] = [
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-3); }
     .affix { display: flex; }
     .affix input { flex: 1; width: auto; }
-    .card-head { display: flex; justify-content: space-between; align-items: baseline; }
+    .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; }
+    .goal { display: flex; align-items: center; gap: var(--sp-4); }
+    .goal > div { flex: 1; min-width: 0; }
+    .met { display: block; margin-top: var(--sp-2); color: var(--text); }
   `,
   template: `
     <div class="page-head"><h1>Goals</h1></div>
     @if (draft(); as c) {
       @for (g of goals; track g.key) {
         <section class="card">
-          <div class="card-head"><h2>{{ g.label }}</h2><span class="muted">{{ fmt(have(g.key)) }} of {{ fmt(c.allocation.goals[g.key].target) }}@if (eta(g.key); as n) { , {{ n }} {{ n === 1 ? 'month' : 'months' }} to go }</span></div>
-          <div class="progress"><i [style.width.%]="pct(g.key)"></i></div>
+          <div class="goal">
+            <app-jar [pct]="pct(g.key)" />
+            <div>
+              <div class="card-head"><h2>{{ g.label }}</h2><span class="muted">{{ fmt(have(g.key)) }} of {{ fmt(c.allocation.goals[g.key].target) }}@if (eta(g.key); as n) { , {{ n }} {{ n === 1 ? 'month' : 'months' }} to go }</span></div>
+              <div class="progress"><i [style.width.%]="pct(g.key)"></i></div>
+              @if (pct(g.key) >= 100) { <strong class="met">Goal met</strong> }
+            </div>
+          </div>
           <h3>Accounts</h3>
           <div class="acct">
             @for (a of accounts.value() ?? []; track a.name) {
