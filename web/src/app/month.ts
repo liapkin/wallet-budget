@@ -7,6 +7,7 @@ import { allocation, capsFor, goalEta, monthStatus, plannedGroups, savings } fro
 import { currencySymbol, fmt } from './format.ts';
 import { breakdown, isSpend, projectMonthEnd, trendToDay } from '../../../shared/src/analysis.ts';
 import { athensDay, athensMonth } from '../../../shared/src/month.ts';
+import { daysBetween } from '../../../shared/src/recurring.ts';
 import { mood } from '../../../shared/src/mood.ts';
 import { Api } from './api';
 import { addMonths, dayLabel, groupColor, HOLLOW } from './format';
@@ -17,6 +18,7 @@ import { ChartView } from './ui/chart';
 import { Icon } from './ui/icons';
 import { isDark } from './ui/theme';
 import { MonthPicker } from './ui/month-picker';
+import { Notices } from './ui/notices';
 import { Pip } from './ui/pip';
 import { Refresh } from './ui/refresh';
 import { Roll } from './ui/roll';
@@ -29,7 +31,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
 
 @Component({
   selector: 'app-month',
-  imports: [Icon, MonthPicker, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, World, MonthStory],
+  imports: [Icon, MonthPicker, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, World, MonthStory, Notices],
   styles: `
     .hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); }
     .hero .kpi.big { grid-column: span 2; }
@@ -52,6 +54,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
     .latest small { display: block; margin-top: var(--sp-1); }
     .latest .chip { font-size: var(--fs-sm); }
     .latest .amt { display: flex; flex-direction: column; align-items: flex-end; }
+    .safe { display: block; margin-bottom: var(--sp-2); font-weight: 700; }
     .sk-kpi { height: 6.5rem; border-radius: var(--r-lg); }
     .sk-card { height: 16rem; border-radius: var(--r-lg); margin-bottom: var(--sp-4); }
     .sk-world { height: 190px; margin-bottom: var(--sp-4); }
@@ -98,6 +101,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
     </ng-template>
     @if (v(); as v) {
       <app-world data-slide [state]="scene()!" [message]="words().message" [sub]="words().sub" />
+      @if (current()) { <app-notices data-slide /> }
 
       <div class="hero" data-slide>
         <div class="kpi big">
@@ -161,14 +165,17 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
       }
       </div>
 
-      @if (due().length) {
+      @if (due().length || safe()) {
         <section class="card due" data-slide>
-          <div class="card-head"><h2>Due next</h2><a routerLink="/recurring">All recurring →</a></div>
+          <div class="card-head"><h2>Coming up</h2><a routerLink="/recurring">All recurring →</a></div>
+          @if (safe(); as s) {
+            <a class="safe" routerLink="/forecast" [class.err]="s.belowZeroDay">{{ s.until ? 'Safe to spend until payday, ' + s.until : 'Safe to spend for the next 90 days' }}: {{ fmt(s.cents) }}</a>
+          }
           <ul class="latest">
-            @for (d of due(); track d.merchant) {
+            @for (d of due(); track d.key) {
               <li>
                 <div>
-                  <div class="note">{{ d.note }}</div>
+                  <div class="note">{{ d.label }}</div>
                   <small class="muted">{{ d.date }}</small>
                 </div>
                 <span class="num">{{ fmt(d.cents) }}</span>
@@ -497,11 +504,25 @@ export class Month {
     return { message: days ? `You can spend ${fmt(v.funPerDay)} a day for fun.` : `You have ${fmt(funLeft)} of fun money left.`, sub };
   });
 
-  protected due = computed(() =>
-    this.current() && this.recurring.hasValue()
-      ? this.recurring.value().items.slice(0, 3).map((i) => ({ ...i, date: dueDate.format(new Date(i.nextDay)) }))
-      : [],
-  );
+  private forecast = resource({ params: () => (this.current() ? this.tick() : undefined), loader: () => this.api.forecast() });
+
+  protected safe = computed(() => {
+    const f = this.current() && this.forecast.hasValue() ? this.forecast.value().forecast : null;
+    return f && { cents: f.safeCents, belowZeroDay: f.belowZeroDay, until: f.nextPayday && dueDate.format(new Date(f.nextPayday)) };
+  });
+
+  protected due = computed(() => {
+    if (!this.current() || !this.recurring.hasValue()) return [];
+    const { items, yearly } = this.recurring.value();
+    const today = athensDay(new Date(this.now()).toISOString());
+    return [
+      ...items.map((i) => ({ key: i.merchant, label: i.note, nextDay: i.nextDay, cents: i.cents })),
+      ...(yearly?.bills ?? []).filter((b) => daysBetween(today, b.nextDay) <= 60).map((b) => ({ key: `yearly:${b.label}:${b.nextDay}`, label: b.label, nextDay: b.nextDay, cents: b.cents })),
+    ]
+      .sort((a, b) => a.nextDay.localeCompare(b.nextDay))
+      .slice(0, 5)
+      .map((d) => ({ ...d, date: dueDate.format(new Date(d.nextDay)) }));
+  });
 
   private spendRows = computed(() => {
     const cfg = this.cfg.value();

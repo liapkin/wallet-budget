@@ -7,6 +7,7 @@ import { DateTime } from './ui/date-time';
 import { Icon } from './ui/icons';
 import { MoneyInput } from './ui/money-input';
 import { Refresh } from './ui/refresh';
+import { Tuning } from './tuning';
 import { configDraft, editDraft } from './ui/config-draft';
 
 const num = (e: Event) => Number(val(e).replace(',', '.')) || 0;
@@ -20,7 +21,7 @@ const SECTIONS = [
 
 @Component({
   selector: 'app-budget-edit',
-  imports: [Combo, DateTime, Icon, MoneyInput],
+  imports: [Combo, DateTime, Icon, MoneyInput, Tuning],
   host: { '(window:keydown)': 'key($event)' },
   styles: `
     .layout { display: grid; grid-template-columns: 11rem 1fr; gap: var(--sp-5); align-items: start; }
@@ -90,6 +91,8 @@ const SECTIONS = [
             </div>
             <p class="annual">Annual investing incl. bonuses: <span class="strong" [class.err]="annual() < 0">{{ fmt(annual()) }}</span></p>
           </div>
+
+          <app-tuning [draft]="c" (apply)="edit($event)" />
 
           <section class="card" id="income">
             <h2>Income &amp; allocation</h2>
@@ -282,7 +285,7 @@ export class BudgetEdit {
   protected groupOptions = computed<ComboOption[]>(() => (this.draft()?.wallet.groups ?? []).map((g) => ({ value: g, label: g, ...groupDot(g) })));
 
   // ponytail: edits are applied by dotted path on a cloned draft; no per-field handlers
-  private edit = (fn: (c: any) => void) => editDraft(this.draft, fn);
+  protected edit = (fn: (c: any) => void) => editDraft(this.draft, fn);
   protected set(path: string, v: unknown) {
     const keys = path.split('.');
     const last = keys.pop()!;

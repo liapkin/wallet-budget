@@ -15,7 +15,7 @@ import { Toast } from './ui/toast';
 
 describe('Settings', () => {
   let stored: Config;
-  let api: { config: ReturnType<typeof vi.fn>; saveConfig: ReturnType<typeof vi.fn>; meta: ReturnType<typeof vi.fn>; syncStatus: ReturnType<typeof vi.fn>; accounts: () => Promise<[]> };
+  let api: { config: ReturnType<typeof vi.fn>; saveConfig: ReturnType<typeof vi.fn>; meta: ReturnType<typeof vi.fn>; syncStatus: ReturnType<typeof vi.fn>; accounts: () => Promise<[]>; pushKey: ReturnType<typeof vi.fn> };
   let refresh: Refresh;
 
   beforeEach(() => {
@@ -29,6 +29,7 @@ describe('Settings', () => {
       meta: vi.fn(async () => ({ groups: [], excludedGroups: [], accounts: [], months: [], currency: stored.currency, currencyLocked: false, demo: false })),
       syncStatus: vi.fn(async () => ({ status: 'idle', inserted: 0, updated: 0, deleted: 0 })),
       accounts: async () => [],
+      pushKey: vi.fn(async () => ({ key: 'k' })),
     };
     TestBed.configureTestingModule({ providers: [
       provideRouter(routes), { provide: Api, useValue: api }, { provide: Toast, useValue: { show: vi.fn(), items: () => [] } },
@@ -203,5 +204,38 @@ describe('Settings', () => {
     const labels = Array.from(fixture.nativeElement.querySelectorAll('nav button'), (button: any) => button.textContent.trim());
     expect(labels).not.toContain('Currency');
     expect(fixture.nativeElement.textContent).not.toContain('Database currency');
+  });
+
+  const weeklyBox = (el: HTMLElement) => el.querySelector('.weekly input') as HTMLInputElement;
+  const flip = async (fixture: { whenStable(): Promise<unknown>; detectChanges(): void; nativeElement: HTMLElement }, on: boolean) => {
+    const box = weeklyBox(fixture.nativeElement);
+    box.checked = on;
+    box.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  it('has the weekly summary on by default and saves it off and on again', async () => {
+    const { fixture } = await mount();
+    expect(weeklyBox(fixture.nativeElement).checked).toBe(true);
+    await flip(fixture, false);
+    expect(stored).toMatchObject({ weeklySummary: false, income: { netSalaryPerMonth: 123400 } });
+    expect(weeklyBox(fixture.nativeElement).checked).toBe(false);
+    await flip(fixture, true);
+    expect(stored.weeklySummary).toBe(true);
+  });
+
+  it('puts the switch back when saving fails', async () => {
+    const { fixture } = await mount();
+    api.saveConfig.mockRejectedValueOnce(new Error('offline'));
+    await flip(fixture, false);
+    expect(weeklyBox(fixture.nativeElement).checked).toBe(true);
+  });
+
+  it('disables the weekly summary where nothing can send it', async () => {
+    api.pushKey.mockResolvedValue({ key: null });
+    const { fixture } = await mount();
+    expect(weeklyBox(fixture.nativeElement).disabled).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Available in the hosted app only.');
   });
 });

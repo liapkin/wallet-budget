@@ -1,11 +1,15 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { Location } from '@angular/common';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { athensDay } from '../../../shared/src/month.ts';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 import { Api } from './api';
 import { Records } from './records';
 import { Refresh } from './ui/refresh';
+import { Toast } from './ui/toast';
 
 describe('Records Wallet guard', () => {
   const api = {
@@ -50,5 +54,139 @@ describe('Records Wallet guard', () => {
     expect(payload).not.toHaveProperty('accountId');
     expect(payload).not.toHaveProperty('categoryId');
     expect(fixture.nativeElement.textContent).not.toContain('Also add to Wallet');
+  });
+});
+
+describe('Records quick entry and group guess', () => {
+  const entry = { note: 'coffee', cents: 350, day: '2026-01-05' };
+  const toast = { show: vi.fn(), items: () => [] };
+  let api: Record<string, any>;
+
+  beforeEach(() => {
+    const p = HTMLDialogElement.prototype;
+    p.showModal = function () { this.setAttribute('open', ''); };
+    p.close = function () { this.removeAttribute('open'); };
+    toast.show.mockClear();
+    api = {
+      meta: async () => ({ groups: [], excludedGroups: [], accounts: [], months: [] }),
+      accounts: async () => [{ id: 'a1', name: 'Main', balanceCents: 0, currency: 'EUR', updatedAt: '' }],
+      walletCategories: async () => [{ id: 'c1', name: 'Cafe', parent: '' }, { id: 'c2', name: 'Fuel', parent: '' }],
+      records: async () => [],
+      config: async () => ({ wallet: { groups: ['Takeout', 'Groceries'] } }),
+      suggest: vi.fn(async () => ({ group: 'Takeout', category: 'Cafe' })),
+      addRecord: vi.fn(async () => ({ id: 9, grp: 'Other' })),
+      setGroup: vi.fn(async () => ({})),
+    };
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: 'records', component: Records }]), { provide: Api, useValue: api }, { provide: Toast, useValue: toast }],
+    });
+  });
+
+  async function open(state?: object) {
+    const harness = await RouterTestingHarness.create('/records');
+    const component = harness.routeDebugElement!.componentInstance as any;
+    const el = harness.routeNativeElement!;
+    const settle = async () => { for (let i = 0; i < 3; i++) { await harness.fixture.whenStable(); harness.detectChanges(); } };
+    await settle();
+    if (state) {
+      await TestBed.inject(Router).navigate(['/records'], { queryParams: { add: 1 }, state });
+      await settle();
+    }
+    const field = (name: string) => el.querySelector<HTMLInputElement>(`dialog input[name="${name}"]`)!;
+    const typeNote = async (text: string) => {
+      field('note').value = text;
+      field('note').dispatchEvent(new Event('change'));
+      await settle();
+    };
+    const submit = async () => {
+      field('amount').value ||= '2';
+      await component.add({ preventDefault() {}, target: el.querySelector('dialog form') });
+      await settle();
+    };
+    return { component, el, settle, field, typeNote, submit };
+  }
+
+  it('prefills from router state once and leaves the URL clean', async () => {
+    const { component, el, field, settle } = await open({ entry });
+    expect(el.querySelector('dialog')!.open).toBe(true);
+    expect(field('amount').value).toBe('3.50');
+    expect(field('note').value).toBe('coffee');
+    expect(component.when()).toBe('2026-01-05T12:00');
+    expect(el.querySelector<HTMLButtonElement>('dialog button.primary')!.disabled).toBe(false);
+    expect(TestBed.inject(Router).url).toBe('/records');
+    expect((TestBed.inject(Location).getState() as any)?.entry).toBeUndefined();
+
+    el.querySelector('dialog')!.close();
+    component.openAdd();
+    await settle();
+    expect(field('amount').value).toBe('');
+    expect(field('note').value).toBe('');
+    await TestBed.inject(Router).navigate(['/records'], { queryParams: { add: 1 } });
+    await settle();
+    expect(field('note').value).toBe('');
+  });
+
+  it('uses the current time for a purchase made today', async () => {
+    const { component } = await open({ entry: { ...entry, day: athensDay() } });
+    expect(component.when().slice(0, 10)).toBe(athensDay());
+  });
+
+  it('preselects the guess and sets the group after adding', async () => {
+    TestBed.inject(Refresh).demo.set(false);
+    const { component, el, submit } = await open({ entry });
+    expect(api['suggest']).toHaveBeenCalledWith('coffee');
+    expect(component.addGroup()).toBe('Takeout');
+    expect(component.walletCat()).toBe('c1');
+    expect(el.textContent).toContain('Guessed from your past records');
+    await submit();
+    expect(api['addRecord']).toHaveBeenCalledTimes(1);
+    expect(api['setGroup']).toHaveBeenCalledWith(9, 'Takeout');
+  });
+
+  it('keeps a manual choice over the guess', async () => {
+    const { component, typeNote, submit } = await open();
+    component.openAdd();
+    component.pickedGroup.set('');
+    component.walletCat.set('c2');
+    component.catPicked = true;
+    await typeNote('coffee');
+    expect(component.addGroup()).toBe('');
+    expect(component.walletCat()).toBe('c2');
+    await submit();
+    expect(api['setGroup']).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late guess for an older note', async () => {
+    let late!: (v: unknown) => void;
+    api['suggest'].mockImplementationOnce(() => new Promise((r) => (late = r)));
+    const { component, typeNote, settle } = await open();
+    component.openAdd();
+    await typeNote('cof');
+    await typeNote('bread');
+    late({ group: 'Groceries', category: null });
+    await settle();
+    expect(component.addGroup()).toBe('Takeout');
+  });
+
+  it('reports a failed group change without adding twice', async () => {
+    api['setGroup'].mockRejectedValueOnce(new Error('offline'));
+    const { el, submit } = await open({ entry });
+    await submit();
+    expect(api['addRecord']).toHaveBeenCalledTimes(1);
+    expect(toast.show).toHaveBeenCalledWith('Record added, but the group was not set', 'err');
+    expect(el.querySelector('dialog')!.open).toBe(false);
+  });
+
+  it('shows the group and guessed category in the Wallet review', async () => {
+    TestBed.inject(Refresh).demo.set(false);
+    TestBed.inject(Refresh).currencyLocked.set(false);
+    localStorage.setItem('addToWallet', '1');
+    const { component, el, submit } = await open({ entry });
+    expect(component.toWallet()).toBe(true);
+    await submit();
+    expect(api['addRecord']).not.toHaveBeenCalled();
+    expect(el.querySelector('.review')!.textContent).toContain('Takeout');
+    expect(el.querySelector('.review')!.textContent).toContain('Cafe');
+    localStorage.removeItem('addToWallet');
   });
 });

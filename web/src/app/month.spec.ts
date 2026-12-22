@@ -1,23 +1,69 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
+import { athensDay } from '../../../shared/src/month.ts';
 import { Month } from './month';
 import { mount, month, row, summary } from './testing/fixtures';
+import { hidden } from './ui/privacy';
 
 vi.mock('echarts/core', () => ({
   use() {}, registerTheme() {}, init: () => ({ setOption() {}, resize() {}, dispose() {} }),
 }));
 
+const notice = { key: 'rise', kind: 'rise', label: 'Gym', cents: 3000, refCents: 2500, day: `${month}-01`, group: 'Sport', month };
+const inDays = (n: number) => new Date(Date.parse(athensDay(new Date().toISOString())) + n * 86_400_000).toISOString().slice(0, 10);
+const forecast = { days: [], events: [], perDayCents: 0, nextPayday: '2026-12-28', safeCents: 4200, lowest: { day: '2026-12-27', cents: 4200 }, belowZeroDay: null };
+const item = (merchant: string, days: number) => ({ merchant, note: merchant, group: 'Sport', cents: 1000, lastDay: inDays(days - 30), nextDay: inDays(days), count: 6, rise: null });
+const bill = (label: string, days: number) => ({ label, cents: 9900, month: 1, day: 1, nextDay: inDays(days) });
+const show = (over: Record<string, unknown> = {}) =>
+  mount(Month, { '/api/notices': [], '/api/forecast': { account: null, forecast: null }, ...over });
+
 describe('month', () => {
+  afterEach(() => hidden.set(false));
+
   it('shows the scene, the calendar and what is due next', async () => {
-    const el = await mount(Month, { '/api/records': [row(1, { grp: 'Takeout' }), row(2, { grp: 'Takeout', amountCents: -750 })] });
+    const el = await show({ '/api/records': [row(1, { grp: 'Takeout' }), row(2, { grp: 'Takeout', amountCents: -750 })] });
     expect(el.querySelector('app-world .say p')!.textContent).toMatch(/fun/i);
     expect(el.querySelector('app-spend-calendar button[aria-label^="Sat 5 "], app-spend-calendar button[aria-label*=" 5 "]')!.getAttribute('aria-label')).toContain('€20.00');
     expect(el.querySelector('.due')!.textContent).toContain('Gym membership');
     expect(el.querySelector('.due a')!.getAttribute('href')).toBe('/recurring');
   });
 
+  it('merges recurring items and yearly bills into the next five', async () => {
+    const el = await show({
+      '/api/recurring': {
+        items: [item('D', 20), item('A', 1), item('F', 50), item('C', 10)],
+        totalCents: 0,
+        yearly: { bills: [bill('Too far', 61), bill('B', 5), bill('E', 30)] },
+      },
+    });
+    expect([...el.querySelectorAll('.due .note')].map((x) => x.textContent)).toEqual(['A', 'B', 'C', 'D', 'E']);
+    expect(el.querySelector('.due h2')!.textContent).toBe('Coming up');
+  });
+
+  it('shows what is safe to spend, until payday or for 90 days', async () => {
+    const el = await show({ '/api/recurring': { items: [], totalCents: 0 }, '/api/forecast': { account: 'Main', forecast } });
+    const safe = el.querySelector('.due .safe')!;
+    expect(safe.textContent!.trim()).toBe('Safe to spend until payday, Mon 28 Dec: €42.00');
+    expect(safe.getAttribute('href')).toBe('/forecast');
+    expect(safe.classList).not.toContain('err');
+    TestBed.resetTestingModule();
+    hidden.set(true);
+    const short = await show({ '/api/forecast': { account: 'Main', forecast: { ...forecast, nextPayday: null, belowZeroDay: '2027-01-14' } } });
+    expect(short.querySelector('.due .safe')!.textContent!.trim()).toBe('Safe to spend for the next 90 days: € ••••');
+    expect(short.querySelector('.due .safe')!.classList).toContain('err');
+  });
+
+  it('shows what Pip noticed for the current month only', async () => {
+    const el = await show({ '/api/notices': [notice] });
+    expect(el.querySelector('app-notices')!.textContent).toContain('Pip noticed');
+    el.querySelector<HTMLButtonElement>('button[aria-label="Previous month"]')!.click();
+    TestBed.tick();
+    expect(el.querySelector('app-notices')).toBeNull();
+    expect(el.querySelector('.due')).toBeNull();
+  });
+
   it('keeps core spend out of the calendar shading but lists it for the day', async () => {
-    const el = await mount(Month, { '/api/records': [row(1, { grp: 'Housing' })] });
+    const el = await show({ '/api/records': [row(1, { grp: 'Housing' })] });
     const day = el.querySelector<HTMLButtonElement>('app-spend-calendar button[aria-label*=" 5 "]')!;
     expect(day.getAttribute('aria-label')).toContain('€0.00');
     day.click();
@@ -26,7 +72,7 @@ describe('month', () => {
   });
 
   it('hides the due card when nothing is due or loading it failed', async () => {
-    const el = await mount(Month, { '/api/recurring': { items: [], totalCents: 0 } });
+    const el = await show({ '/api/recurring': { items: [], totalCents: 0 } });
     expect(el.querySelector('.due')).toBeNull();
   });
 
@@ -38,7 +84,7 @@ describe('month', () => {
     const day = new Date();
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 26, 12)) });
     try {
-      const el = await mount(Month, {
+      const el = await show({
         '/api/summary': summary,
         [`/api/month-close/${month}`]: { transfers: [{ key: 'invest', label: 'Invest', from: 'Main', to: 'Broker', cents: 1000 }], done: [] },
       });

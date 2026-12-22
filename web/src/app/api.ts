@@ -1,9 +1,11 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { finalize, firstValueFrom, type Observable } from 'rxjs';
-import type { Config, Currency } from '../../../shared/src/types.ts';
+import type { Config, Currency, YearlyBill } from '../../../shared/src/types.ts';
 import type { CryptoSummary } from '../../../shared/src/crypto.ts';
 import type { RecurringItem } from '../../../shared/src/recurring.ts';
+import type { Forecast } from '../../../shared/src/forecast.ts';
+import type { Notice } from '../../../shared/src/notices.ts';
 import type { Summary } from '../../../shared/src/summary.ts';
 import type { SyncJob } from '../../../shared/src/sync-job.ts';
 
@@ -40,6 +42,12 @@ export type NewRecord = {
   toWallet?: boolean; accountId?: string; categoryId?: string;
 };
 
+export type RecurringData = {
+  items: RecurringItem[];
+  totalCents: number;
+  yearly: { bills: (YearlyBill & { nextDay: string })[]; suggestions: YearlyBill[]; yearCents: number; monthCents: number };
+};
+
 export type CryptoData = { summary: CryptoSummary; history: { ts: string; cents: number }[]; updatedAt: string | null };
 
 @Injectable({ providedIn: 'root' })
@@ -66,7 +74,12 @@ export class Api {
   }
 
   summary = () => firstValueFrom(this.http.get<{ spend: Summary; income: Record<string, number> }>('/api/summary'));
-  recurring = () => firstValueFrom(this.http.get<{ items: RecurringItem[]; totalCents: number }>('/api/recurring'));
+  recurring = () => firstValueFrom(this.http.get<RecurringData>('/api/recurring'));
+  forecast = () => firstValueFrom(this.http.get<{ account: string | null; forecast: Forecast | null }>('/api/forecast'));
+  notices = () => firstValueFrom(this.http.get<Notice[]>('/api/notices'));
+  dismissNotice = (key: string) => this.write(this.http.post<void>('/api/notices/dismiss', { key }));
+  suggest = (note: string) =>
+    firstValueFrom(this.http.get<{ group: string | null; category: string | null }>('/api/suggest', { params: { note } }));
   meta = () => this.cached<Meta>('/api/meta');
   records = (params: Record<string, string>) => firstValueFrom(this.http.get<Row[]>('/api/records', { params }));
   addRecord = (r: NewRecord) => this.write(this.http.post<Row>('/api/records', r));

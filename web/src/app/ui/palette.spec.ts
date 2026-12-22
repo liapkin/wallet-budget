@@ -2,7 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { Api } from '../api';
+import { athensDay } from '../../../../shared/src/month.ts';
+import { fmt } from '../format';
 import { matchEntries, Palette } from './palette';
+import { hidden, togglePrivacy } from './privacy';
 import { Refresh } from './refresh';
 
 describe('matchEntries', () => {
@@ -93,5 +96,34 @@ describe('palette', () => {
     ctrlK();
     expect(el.querySelector('dialog')!.open).toBe(false);
     other.remove();
+  });
+
+  it('turns typed text into an add action, keeping note and amount out of the URL', async () => {
+    const { type, key, options } = await setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await type('coffee 3,50 yesterday');
+    expect(options()).toEqual([`Add expense: coffee, ${fmt(350)}, yesterday`]);
+    await type('coffee 3.50');
+    expect(options()[0]).toBe(`Add expense: coffee, ${fmt(350)}, today`);
+    key('Enter');
+    expect(navigate).toHaveBeenCalledWith(['/records'], { queryParams: { add: 1 }, state: { entry: { note: 'coffee', cents: 350, day: athensDay() } } });
+  });
+
+  it('names an older day and hides the amount when amounts are hidden', async () => {
+    const { type, options } = await setup();
+    await type('coffee 3.50 12/12/2020');
+    expect(options()[0]).toBe(`Add expense: coffee, ${fmt(350)}, Sat 12 Dec 2020`);
+    togglePrivacy();
+    await type('coffee 3.50');
+    expect(options()[0]).toContain('••••');
+    if (hidden()) togglePrivacy();
+  });
+
+  it('opens the affordability check', async () => {
+    const { type, key } = await setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await type('afford');
+    key('Enter');
+    expect(navigate).toHaveBeenCalledWith(['/forecast'], { queryParams: { afford: 1 } });
   });
 });

@@ -1,5 +1,5 @@
 import { computed, signal } from '@angular/core';
-import { athensMonth } from '../../../shared/src/month.ts';
+import { athensDay, athensMonth } from '../../../shared/src/month.ts';
 import { fmt as baseFmt, toCents } from '../../../shared/src/money.ts';
 import type { Currency } from '../../../shared/src/types.ts';
 import { hidden } from './ui/privacy.ts';
@@ -35,6 +35,15 @@ export const dayLabel = (isoUtc: string) => {
     }).formatToParts(new Date(isoUtc)).map((x) => [x.type, x.value]),
   );
   return `${p['weekday']} ${p['day']} ${p['month']}, ${p['hour']}:${p['minute']}`;
+};
+
+const isoDayFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+/** 'YYYY-MM-DD' parses as UTC midnight and is formatted in UTC, so the calendar day never shifts. */
+export const isoDay = (d: string) => isoDayFmt.format(new Date(d)).replace(',', '');
+export const relativeDay = (d: string, today = athensDay()) => {
+  const n = (Date.parse(d) - Date.parse(today)) / 86_400_000;
+  if (n < 0) return `${-n} ${n === -1 ? 'day' : 'days'} late`;
+  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
 };
 
 export const currentMonth = () => athensMonth(new Date().toISOString());

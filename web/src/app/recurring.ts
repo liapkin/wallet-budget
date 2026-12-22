@@ -1,24 +1,18 @@
-import { Component, computed, inject, resource } from '@angular/core';
+import { Component, computed, inject, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { athensDay } from '../../../shared/src/month.ts';
+import type { YearlyBill } from '../../../shared/src/types.ts';
 import { Api } from './api';
-import { fmt, groupColor, HOLLOW } from './format';
+import { currencySymbol, fmt, groupColor, HOLLOW, isoDay as day, parseMoney, relativeDay as relative } from './format';
+import { MoneyInput } from './ui/money-input';
 import { Pip } from './ui/pip';
 import { Refresh } from './ui/refresh';
+import { Toast } from './ui/toast';
 
-const dayFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
-/** 'YYYY-MM-DD' parses as UTC midnight and is formatted in UTC, so the calendar day never shifts. */
-const day = (d: string) => dayFmt.format(new Date(d)).replace(',', '');
-
-const relative = (d: string, today = athensDay()) => {
-  const n = (Date.parse(d) - Date.parse(today)) / 86_400_000;
-  if (n < 0) return `${-n} ${n === -1 ? 'day' : 'days'} late`;
-  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
-};
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 @Component({
   selector: 'app-recurring',
-  imports: [Pip, RouterLink],
+  imports: [MoneyInput, Pip, RouterLink],
   styles: `
     .dot { margin-right: var(--sp-2); }
     .title { flex: 1; text-align: left; }
@@ -28,7 +22,17 @@ const relative = (d: string, today = athensDay()) => {
     .rise { display: block; color: var(--bad); font-size: var(--fs-sm); }
     .when { display: block; font-size: var(--fs-sm); }
     .kpi .value.name { font-size: var(--fs-lg); }
-    @media (max-width: 640px) { .group a { min-height: 44px; } }
+    ul { list-style: none; margin: 0 0 var(--sp-4); padding: 0; }
+    li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px dashed var(--border); }
+    li > span:first-child { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+    .form { align-items: flex-end; margin: 0; }
+    .form .field { min-width: 0; }
+    button { min-width: 44px; min-height: 44px; }
+    h3 { margin-top: 0; }
+    @media (max-width: 640px) {
+      .group a { min-height: 44px; }
+      .form > * { flex: 1 1 100%; }
+    }
   `,
   template: `
     <div class="page-head"><h1>Recurring</h1></div>
@@ -69,11 +73,55 @@ const relative = (d: string, today = athensDay()) => {
       </div>
       <p class="muted">Monthly payments only, estimated from past records.</p>
     }
+    @if (yearly(); as y) {
+      <section class="card yearly">
+        <div class="card-head"><h2>Yearly bills</h2></div>
+        <p class="totals"><strong>{{ fmt(y.yearCents) }}</strong> per year. Set aside <strong>{{ fmt(y.monthCents) }}</strong> a month.</p>
+        @if (sinking(); as s) {
+          @if (s.perMonth && y.monthCents > s.perMonth) { <p class="short">Your sinking fund gets {{ fmt(s.perMonth) }} a month, {{ fmt(y.monthCents - s.perMonth) }} short.</p> }
+          @if (s.irregulars > 0) { <p class="muted">Includes {{ fmt(s.irregulars) }} of other irregular costs from Budget.</p> }
+        }
+        @if (y.bills.length) {
+          <ul class="bills">
+            @for (b of y.bills; track $index) {
+              <li>
+                <span>{{ b.label }}<span class="when muted">{{ day(b.nextDay) }}, {{ relative(b.nextDay) }}</span></span>
+                <span class="num">{{ fmt(b.cents) }}</span>
+                <button type="button" class="ghost danger" [disabled]="saving()" [attr.aria-label]="'Delete ' + b.label" (click)="remove(b)">Delete</button>
+              </li>
+            }
+          </ul>
+        }
+        @if (y.suggestions.length) {
+          <ul class="suggestions">
+            @for (b of y.suggestions; track $index) {
+              <li>
+                <span>Looks yearly: {{ b.label }}, {{ fmt(b.cents) }}, around {{ b.day }} {{ months[b.month - 1] }}</span>
+                <button type="button" [disabled]="saving()" [attr.aria-label]="'Add ' + b.label" (click)="addBill(b)">Add</button>
+              </li>
+            }
+          </ul>
+        }
+        <h3>Add a yearly bill</h3>
+        <form class="form" (submit)="submit($event)">
+          <label class="field">Label<input name="label" autocomplete="off" maxlength="80" required /></label>
+          <label class="field">Amount<span class="affix" [attr.data-pre]="currencySymbol()"><input name="amount" appMoney type="text" required /></span></label>
+          <label class="field">Day<select name="day">@for (d of days; track d) { <option [value]="d">{{ d }}</option> }</select></label>
+          <label class="field">Month<select name="month">@for (m of months; track m) { <option [value]="$index + 1">{{ m }}</option> }</select></label>
+          <button class="primary" type="submit" [disabled]="saving()">Add bill</button>
+        </form>
+      </section>
+    }
   `,
 })
 export class Recurring {
   private api = inject(Api);
+  private toast = inject(Toast);
   private tick = inject(Refresh).tick;
+  protected currencySymbol = currencySymbol;
+  protected months = MONTHS;
+  protected days = Array.from({ length: 31 }, (_, i) => i + 1);
+  protected saving = signal(false);
   protected fmt = fmt;
   protected color = groupColor;
   protected hollow = HOLLOW;
@@ -81,4 +129,47 @@ export class Recurring {
   protected relative = relative;
   protected data = resource({ params: () => this.tick(), loader: () => this.api.recurring() });
   protected rises = computed(() => this.data.value()?.items.filter((i) => i.rise).length ?? 0);
+  protected yearly = computed(() => (this.data.hasValue() ? this.data.value()!.yearly : undefined));
+  private cfg = resource({ params: () => this.tick(), loader: () => this.api.config() });
+  protected sinking = computed(() => {
+    if (!this.cfg.hasValue()) return null;
+    const a = this.cfg.value()!.allocation;
+    return { perMonth: a.goals.sinking.perMonth, irregulars: a.annualIrregulars };
+  });
+
+  protected async submit(e: Event) {
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    const field = (name: string) => (form.elements.namedItem(name) as HTMLInputElement).value;
+    const label = field('label').trim();
+    const cents = parseMoney(field('amount'));
+    if (!label || !cents || cents < 0) return this.toast.show('Enter a label and an amount', 'err');
+    if (await this.addBill({ label, cents, month: Number(field('month')), day: Number(field('day')) })) form.reset();
+  }
+
+  protected addBill = (b: YearlyBill) =>
+    this.saveBills((bills) => [...bills, { label: b.label, cents: b.cents, month: b.month, day: b.day }], 'Yearly bill added');
+
+  protected remove = (b: YearlyBill) =>
+    this.saveBills((bills) => {
+      const at = bills.findIndex((x) => x.label === b.label && x.cents === b.cents && x.month === b.month && x.day === b.day);
+      return bills.filter((_, i) => i !== at);
+    }, 'Yearly bill deleted');
+
+  private async saveBills(change: (bills: YearlyBill[]) => YearlyBill[], saved: string): Promise<boolean> {
+    if (this.saving()) return false;
+    this.saving.set(true);
+    try {
+      const config = await this.api.config();
+      await this.api.saveConfig({ ...config, yearlyBills: change(config.yearlyBills ?? []) });
+      this.tick.update((n) => n + 1);
+      this.toast.show(saved);
+      return true;
+    } catch (e: any) {
+      this.toast.show(e?.error?.error ?? 'Save failed', 'err');
+      return false;
+    } finally {
+      this.saving.set(false);
+    }
+  }
 }

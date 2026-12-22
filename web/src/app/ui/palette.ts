@@ -1,7 +1,9 @@
 import { Component, computed, ElementRef, HostListener, inject, resource, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Api } from '../api';
-import { groupColor, HOLLOW } from '../format';
+import { athensDay } from '../../../../shared/src/month.ts';
+import { parseEntry } from '../../../../shared/src/quick-entry.ts';
+import { fmt, groupColor, HOLLOW } from '../format';
 import { NAV } from '../nav';
 import { Icon, IconName } from './icons';
 import { hidden, togglePrivacy } from './privacy';
@@ -18,6 +20,15 @@ export function matchEntries<T extends { label: string }>(entries: T[], query: s
   return entries.filter((e) => words.every((w) => e.label.toLowerCase().includes(w))).sort((a, b) => prefix(b) - prefix(a));
 }
 
+function dayWord(day: string, today: string): string {
+  if (day === today) return 'today';
+  if (day === new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10)) return 'yesterday';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })
+    .formatToParts(new Date(day)).map((x) => [x.type, x.value]));
+  const year = day.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + day.slice(0, 4);
+  return `${p['weekday']} ${p['day']} ${p['month']}${year}`;
+}
+
 /** `<app-palette />`: Ctrl/Cmd+K search over screens, spending groups and actions. */
 @Component({
   selector: 'app-palette',
@@ -26,7 +37,7 @@ export function matchEntries<T extends { label: string }>(entries: T[], query: s
     <dialog #dialog aria-label="Search" (close)="open.set(false)" (click)="$event.target === dialog && dialog.close()">
       <div class="box">
         <input #input type="text" role="combobox" aria-label="Search" aria-controls="palette-list" aria-autocomplete="list" [attr.aria-expanded]="open()"
-          [attr.aria-activedescendant]="results().length ? 'palette-' + active() : null" placeholder="Search" autocomplete="off" spellcheck="false" enterkeyhint="go"
+          [attr.aria-activedescendant]="results().length ? 'palette-' + active() : null" placeholder="Search, or type coffee 3.50" autocomplete="off" spellcheck="false" enterkeyhint="go"
           (input)="query.set(input.value); select(0)" (keydown)="onKey($event)" />
         <ul id="palette-list" role="listbox" aria-label="Results">
           @for (e of results(); track e.kind + e.label; let i = $index) {
@@ -92,6 +103,7 @@ export class Palette {
     const go = (commands: string[], queryParams?: Record<string, unknown>) => () => this.router.navigate(commands, { queryParams });
     const actions: Entry[] = [
       { label: 'Add expense', kind: 'Action', icon: 'plus', run: go(['/records'], { add: 1 }) },
+      { label: 'Can I afford it?', kind: 'Action', icon: 'coin', run: go(['/forecast'], { afford: 1 }) },
       { label: 'Switch theme', kind: 'Action', icon: theme() === 'light' ? 'moon' : 'sun', run: cycleTheme },
       { label: hidden() ? 'Show amounts' : 'Hide amounts', kind: 'Action', icon: hidden() ? 'eye' : 'eyeOff', run: togglePrivacy },
     ];
@@ -101,7 +113,16 @@ export class Palette {
     const screens: Entry[] = NAV.flatMap((g) => g.items).map((i) => ({ label: i.label, kind: 'Screen', icon: i.icon, run: go(['/' + i.path]) }));
     const groups: Entry[] = !this.query().trim() || !this.groups.hasValue() ? []
       : this.groups.value()!.map((g) => ({ label: g, kind: 'Group', run: go(['/analysis', g]) }));
-    return matchEntries([...actions, ...screens, ...groups], this.query());
+    const found = matchEntries([...actions, ...screens, ...groups], this.query());
+    const today = athensDay();
+    const entry = parseEntry(this.query(), today);
+    if (!entry) return found;
+    // router state, not the URL: a note and an amount must not end up in history or logs
+    const add: Entry = {
+      label: `Add expense: ${entry.note}, ${fmt(entry.cents)}, ${dayWord(entry.day, today)}`, kind: 'Action', icon: 'plus',
+      run: () => this.router.navigate(['/records'], { queryParams: { add: 1 }, state: { entry } }),
+    };
+    return [add, ...found];
   });
 
   /** Does nothing while another modal dialog is up. */

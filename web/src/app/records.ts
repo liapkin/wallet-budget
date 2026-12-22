@@ -1,10 +1,12 @@
 import { Component, computed, DestroyRef, effect, ElementRef, inject, resource, signal, viewChild } from '@angular/core';
+import { Location } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { currencySymbol, fmt, parseMoney, val } from './format.ts';
 import { Api, type Row } from './api';
 import { athensDay } from '../../../shared/src/month.ts';
+import type { parseEntry } from '../../../shared/src/quick-entry.ts';
 import { athensNow, currentMonth, dayLabel, groupColor, groupDot, HOLLOW } from './format';
 import { Combo, type ComboOption } from './ui/combo';
 import { DateTime } from './ui/date-time';
@@ -133,8 +135,14 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
             <span class="affix" [attr.data-pre]="currencySymbol()"><input name="amount" appMoney type="text" placeholder="0.00" autofocus required (blur)="amountTouched.set(true)" /></span>
             @if (amountTouched() && !getAmountValue()) { <div class="hint">Enter an amount</div> }
           </label>
-          <label class="field"><span>Note</span><input name="note" autocomplete="off" list="note-hints" /></label>
+          <label class="field"><span>Note</span><input name="note" autocomplete="off" list="note-hints" (change)="suggest(val($event))" (blur)="suggest(val($event))" /></label>
           <datalist id="note-hints">@for (n of noteHints(); track n) { <option [value]="n"></option> }</datalist>
+          @if (type() === 'Expenses') {
+            <div class="field"><span>Group</span>
+              <app-combo [options]="addGroupOptions()" [value]="addGroup()" (changed)="pickedGroup.set($event)" ariaLabel="Group for the new record" />
+              @if (pickedGroup() === null && addGroup()) { <div class="hint">Guessed from your past records</div> }
+            </div>
+          }
           <div class="field"><span>Date and time</span><app-date-time [(value)]="when" /></div>
           @if (refresh.walletAvailable()) {
             <label class="switch"><input type="checkbox" [checked]="toWallet()" (change)="setToWallet($event)" /> Also add to Wallet</label>
@@ -144,7 +152,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
               <app-combo [options]="walletAccountOptions()" [(value)]="walletAcc" ariaLabel="Wallet account" />
             </label>
             <label class="field"><span>Wallet category</span>
-              <app-combo [options]="walletCategoryOptions()" [(value)]="walletCat" grouped recentKey="recentWalletCategories" ariaLabel="Wallet category" />
+              <app-combo [options]="walletCategoryOptions()" [(value)]="walletCat" (changed)="catPicked = true" grouped recentKey="recentWalletCategories" ariaLabel="Wallet category" />
             </label>
           } @else {
             <label class="field"><span>Account</span>
@@ -158,6 +166,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
             <dt>Amount</dt><dd>{{ fmt(d.cents) }}</dd>
             <dt>Account</dt><dd>{{ walletAccountOptions(true)[0]?.label }}</dd>
             <dt>Category</dt><dd>{{ walletCategoryLabel() }}</dd>
+            @if (type() === 'Expenses') { <dt>Group</dt><dd>{{ addGroup() || 'Auto' }}</dd> }
             <dt>Date</dt><dd>{{ d.date }} {{ d.time }}</dd>
             <dt>Note</dt><dd>{{ d.note || '—' }}</dd>
           </dl>
@@ -240,6 +249,7 @@ export class Records {
   protected refresh = inject(Refresh);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private location = inject(Location);
   protected fmt = fmt;
   protected currencySymbol = currencySymbol;
   protected val = val;
@@ -276,6 +286,12 @@ export class Records {
   protected review = computed(() => this.toWallet() ? this.draft() : null);
   protected amountTouched = signal(false);
   private timer?: ReturnType<typeof setTimeout>;
+  private guess = signal<{ group: string | null; category: string | null } | null>(null);
+  private askedNote = '';
+  private guessSeq = 0;
+  /** null until the user picks; '' is a deliberate Auto. */
+  protected pickedGroup = signal<string | null>(null);
+  protected catPicked = false;
 
   protected meta = resource({ params: () => this.refresh.tick(), loader: () => this.api.meta() });
   protected accounts = resource({ params: () => this.refresh.tick(), loader: () => this.api.accounts() });
@@ -286,6 +302,16 @@ export class Records {
     loader: ({ params: { tick, ...p } }) => this.api.records(p),
   });
 
+  private config = resource({ params: () => this.refresh.tick(), loader: () => this.api.config() });
+  private configGroups = computed(() => (this.config.hasValue() ? this.config.value()!.wallet.groups : []));
+  protected addGroupOptions = computed<ComboOption[]>(() => [
+    { value: '', label: 'Auto' },
+    ...this.configGroups().map((g) => ({ value: g, label: g, ...groupDot(g) })),
+  ]);
+  protected addGroup = computed(() => {
+    const guessed = this.guess()?.group;
+    return this.pickedGroup() ?? (guessed && this.configGroups().includes(guessed) ? guessed : '');
+  });
   protected groups = computed(() => (this.meta.value()?.groups ?? []).filter((g) => g !== 'Other'));
   protected addAccount = signal<string | null>('Manual');
   protected addAccounts = computed<ComboOption[]>(() =>
@@ -343,10 +369,28 @@ export class Records {
     const add = toSignal(this.route.queryParamMap.pipe(map((p) => p.get('add'))));
     effect(() => {
       if (add() === '1') {
-        this.openAdd();
+        // read once: the replacing navigation below drops the state, so a reload or reopen starts empty
+        this.openAdd((this.location.getState() as { entry?: ReturnType<typeof parseEntry> } | null)?.entry);
         this.router.navigate([], { queryParams: { add: null }, queryParamsHandling: 'merge', replaceUrl: true });
       }
     });
+    effect(() => {
+      const name = this.type() === 'Expenses' ? this.guess()?.category : null;
+      const cats = this.categories.hasValue() ? this.categories.value()! : [];
+      if (!this.catPicked) this.walletCat.set(cats.find((c) => c.name === name)?.id ?? '');
+    });
+  }
+
+  protected async suggest(text: string) {
+    const note = text.trim();
+    if (note === this.askedNote) return;
+    this.askedNote = note;
+    const seq = ++this.guessSeq;
+    this.guess.set(null);
+    if (!note) return;
+    // only a guess: without one the fields simply stay on Auto
+    const guess = await this.api.suggest(note).catch(() => null);
+    if (seq === this.guessSeq) this.guess.set(guess);
   }
 
   protected walletDel = (r: Row) => !!r.createdInApp && this.refresh.demo() === false;
@@ -404,7 +448,12 @@ export class Records {
     return true;
   }
 
-  protected openAdd() {
+  protected openAdd(entry?: ReturnType<typeof parseEntry>) {
+    this.askedNote = '';
+    this.guessSeq++;
+    this.guess.set(null);
+    this.pickedGroup.set(null);
+    this.catPicked = false;
     this.when.set(athensNow());
     this.type.set('Expenses');
     this.addAccount.set('Manual');
@@ -414,6 +463,15 @@ export class Records {
     this.amountTouched.set(false);
     const form = this.dialogEl().nativeElement.querySelector('form')!;
     form.reset();
+    if (entry) {
+      const amount = form.elements.namedItem('amount') as HTMLInputElement;
+      amount.value = (entry.cents / 100).toFixed(2);
+      // the template reads the amount from the DOM; an input event makes it look again
+      amount.dispatchEvent(new Event('input'));
+      (form.elements.namedItem('note') as HTMLInputElement).value = entry.note;
+      if (entry.day !== athensDay()) this.when.set(`${entry.day}T12:00`);
+      void this.suggest(entry.note);
+    }
     this.dialogEl().nativeElement.showModal();
   }
 
@@ -440,15 +498,22 @@ export class Records {
     if (wallet && !this.walletAcc()) return void this.toast.show('Pick a Wallet account', 'err');
     if (wallet && !this.draft()) return void this.draft.set({ cents, date: this.when().slice(0, 10), time: this.when().slice(11), note: (f['note'] ?? '').trim() });
     this.busy.set(true);
+    const group = this.type() === 'Expenses' ? this.addGroup() : '';
+    let groupFailed = false;
     const done = await this.run(
-      () => this.api.addRecord({
-        date: this.when(), amount: String(cents / 100), note: f['note'] ?? '', type: this.type(), account: this.addAccount() ?? 'Manual',
-        ...(wallet ? { toWallet: true, accountId: this.walletAcc()!, categoryId: this.walletCat() ?? '' } : {}),
-      }),
+      async () => {
+        const row = await this.api.addRecord({
+          date: this.when(), amount: String(cents / 100), note: f['note'] ?? '', type: this.type(), account: this.addAccount() ?? 'Manual',
+          ...(wallet ? { toWallet: true, accountId: this.walletAcc()!, categoryId: this.walletCat() ?? '' } : {}),
+        });
+        // the record exists from here on, so a failure must not look like a failed add and invite a retry
+        if (group && row.grp !== group) await this.api.setGroup(row.id, group).catch(() => (groupFailed = true));
+      },
       wallet ? 'Added to Wallet' : 'Record added',
     );
     this.busy.set(false);
     if (!done) return;
+    if (groupFailed) this.toast.show('Record added, but the group was not set', 'err');
     navigator.vibrate?.(10);
     this.dialogEl().nativeElement.close();
   }

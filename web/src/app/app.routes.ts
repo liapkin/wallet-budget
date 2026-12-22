@@ -12,6 +12,7 @@ const pages: Routes = [
   { path: 'records', loadComponent: () => import('./records').then((m) => m.Records) },
   { path: 'budget', loadComponent: () => import('./budget-edit').then((m) => m.BudgetEdit) },
   { path: 'actuals', loadComponent: () => import('./actuals').then((m) => m.Actuals) },
+  { path: 'forecast', loadComponent: () => import('./forecast').then((m) => m.Forecast) },
   { path: 'recurring', loadComponent: () => import('./recurring').then((m) => m.Recurring) },
   { path: 'meals', loadComponent: () => import('./meals').then((m) => m.MealsComponent) },
   { path: 'groceries', loadComponent: () => import('./groceries').then((m) => m.GroceriesComponent) },

@@ -1,4 +1,5 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, resource, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { Currency } from '../../../shared/src/types.ts';
 import { Api } from './api';
 import { currency } from './format';
@@ -9,7 +10,12 @@ import { Toast } from './ui/toast';
 
 @Component({
   selector: 'app-settings',
-  styles: `@media (max-width: 640px) { select { width: 100%; } }`,
+  imports: [RouterLink],
+  styles: `
+    .weekly, .habits { min-height: 44px; }
+    .habits { display: inline-flex; align-items: center; }
+    @media (max-width: 640px) { select { width: 100%; } }
+  `,
   template: `
     <div class="page-head"><h1>Settings</h1></div>
     <section class="card">
@@ -41,6 +47,13 @@ import { Toast } from './ui/toast';
       <label class="switch"><input type="checkbox" [checked]="hidden()" (change)="togglePrivacy()" /> Hide amounts</label>
       <p class="muted">Applies immediately on this browser. Shift+H also toggles hidden amounts.</p>
     </section>
+    <section class="card">
+      <h2>Notifications</h2>
+      <label class="switch weekly"><input type="checkbox" [checked]="weekly()" [disabled]="weeklyBlocked()" (change)="setWeekly($event)" /> Weekly summary</label>
+      <p class="muted">Sunday at 18:00, on devices with reminders turned on. No amounts, shops or group names.</p>
+      @if (localOnly()) { <p class="muted">Available in the hosted app only.</p> }
+      <a class="habits" routerLink="/habits">Turn reminders on in Habits</a>
+    </section>
   `,
 })
 export class Settings {
@@ -55,11 +68,17 @@ export class Settings {
   protected loading = signal(true);
   protected saving = signal(false);
   protected error = signal('');
-  protected blocked = computed(() => this.loading() || this.saving() || this.refresh.currencyLocked() || this.refresh.demo() !== false);
+  protected weekly = signal(true);
+  private savingWeekly = signal(false);
+  private push = resource({ loader: () => this.api.pushKey() });
+  /** No push key means no server that can send. */
+  protected localOnly = computed(() => this.push.hasValue() && this.push.value()!.key === null);
+  protected weeklyBlocked = computed(() => this.loading() || this.saving() || this.savingWeekly() || this.localOnly());
+  protected blocked = computed(() => this.loading() || this.saving() || this.savingWeekly() || this.refresh.currencyLocked() || this.refresh.demo() !== false);
 
   constructor() {
     this.api.config().then(
-      (config) => { this.selected.set(config.currency ?? 'EUR'); this.loading.set(false); },
+      (config) => { this.selected.set(config.currency ?? 'EUR'); this.weekly.set(config.weeklySummary !== false); this.loading.set(false); },
       () => this.error.set('Failed to load currency settings. Reload to retry.'),
     );
   }
@@ -72,6 +91,23 @@ export class Settings {
   protected chooseTheme(event: Event) {
     const value = (event.target as HTMLSelectElement).value;
     if (value === 'light' || value === 'dark') setTheme(value);
+  }
+
+  protected async setWeekly(event: Event) {
+    const box = event.target as HTMLInputElement;
+    const on = box.checked;
+    if (this.weeklyBlocked()) return;
+    this.savingWeekly.set(true);
+    try {
+      const saved = await this.api.saveConfig({ ...(await this.api.config()), weeklySummary: on });
+      this.weekly.set(saved.weeklySummary !== false);
+      this.toast.show(on ? 'Weekly summary on' : 'Weekly summary off');
+    } catch (e: any) {
+      box.checked = !on;
+      this.toast.show(e?.error?.error ?? 'Save failed', 'err');
+    } finally {
+      this.savingWeekly.set(false);
+    }
   }
 
   protected async save() {
