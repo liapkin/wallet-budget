@@ -8,6 +8,7 @@ import { of } from 'rxjs';
 import { vi } from 'vitest';
 import { Api } from './api';
 import { Records } from './records';
+import { config, mount, row } from './testing/fixtures';
 import { Refresh } from './ui/refresh';
 import { Toast } from './ui/toast';
 
@@ -188,5 +189,14 @@ describe('Records quick entry and group guess', () => {
     expect(el.querySelector('.review')!.textContent).toContain('Takeout');
     expect(el.querySelector('.review')!.textContent).toContain('Cafe');
     localStorage.removeItem('addToWallet');
+  });
+});
+
+describe('Records core link badge', () => {
+  it('names the linked core line next to the group', async () => {
+    const line = config().coreExpenses[0]!;
+    const el = await mount(Records, { '/api/records': [row(1, { coreKey: line.key }), row(2)] });
+    const badges = [...el.querySelectorAll('.badge.core')].map((b) => b.textContent);
+    expect(badges).toEqual([`Core: ${line.label}`]);
   });
 });

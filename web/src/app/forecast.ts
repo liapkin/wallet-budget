@@ -28,6 +28,7 @@ const FIRST = 12;
     .verdict app-pip-live { flex: none; }
     .afford p { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
     .run-out { font-weight: 700; }
+    .day { white-space: nowrap; }
     .more { min-height: 44px; }
     @media (max-width: 900px) {
       .top { grid-template-columns: minmax(0, 1fr); }
@@ -104,14 +105,14 @@ const FIRST = 12;
       <section class="card">
         <div class="card-head"><h2>Coming up</h2></div>
         @if (f.events.length) {
-          <table class="stack">
+          <table>
             <thead><tr><th>Day</th><th>What</th><th class="num">Amount</th></tr></thead>
             <tbody>
               @for (e of shown(); track $index) {
                 <tr>
-                  <td data-label="Day">{{ day(e.day) }}</td>
-                  <td data-label="What">{{ e.label }}</td>
-                  <td class="num" data-label="Amount" [class.pos]="e.kind === 'income'">{{ signed(e.cents) }}</td>
+                  <td class="day">{{ day(e.day) }}</td>
+                  <td>{{ e.label }}</td>
+                  <td class="num" [class.pos]="e.kind === 'income'">{{ signed(e.cents) }}</td>
                 </tr>
               }
             </tbody>
@@ -161,7 +162,7 @@ export class Forecast {
     const forecast = this.view();
     const r = afford({
       cents,
-      funLeftCents: allocation(cfg).fun - monthStatus(cfg, spent, this.actuals.value()![month] ?? {}).fun,
+      funLeftCents: allocation(cfg).fun - monthStatus(cfg, spent, this.actuals.value()![month] ?? {}, this.summary.value()!.linked?.[month]).fun,
       forecast,
       sinkingPerMonthCents: cfg.allocation.goals.sinking.perMonth,
       investing: cfg.investing,

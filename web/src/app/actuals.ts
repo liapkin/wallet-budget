@@ -1,8 +1,9 @@
-import { Component, computed, effect, inject, resource, signal } from '@angular/core';
+import { Component, computed, effect, inject, linkedSignal, resource, signal, type Resource } from '@angular/core';
 import { coreActuals } from '../../../shared/src/budget.ts';
 import { currencySymbol, fmt, parseMoney } from './format.ts';
 import { Api, type Actuals as Typed } from './api';
 import { currentMonth, monthLabel } from './format';
+import { CoreLink, type CoreLine } from './core-link';
 import { Icon } from './ui/icons';
 import { MoneyInput } from './ui/money-input';
 import { MonthPicker } from './ui/month-picker';
@@ -13,16 +14,22 @@ import { Toast } from './ui/toast';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
 
+const cents = (cells: Record<string, { cents: number }> = {}) => Object.fromEntries(Object.entries(cells).map(([g, c]) => [g, c.cents]));
+
+// keeps the last value while reloading, so cards and the open dialog stay in place after a change
+const latest = <T>(res: Resource<T | undefined>) =>
+  linkedSignal<T | undefined, T | undefined>({ source: () => (res.hasValue() ? res.value() : undefined), computation: (v, prev) => v ?? prev?.value });
+
 @Component({
   selector: 'app-actuals',
-  imports: [Icon, MoneyInput, MonthPicker, Pip],
+  imports: [CoreLink, Icon, MoneyInput, MonthPicker, Pip],
   template: `
     <div class="page-head">
       <h1>Core actuals</h1>
       <div class="actions"><app-month-picker [(month)]="month" /></div>
     </div>
 
-    @if (cfg.value(); as cfg) {
+    @if (cfg(); as cfg) {
       <div class="cards">
         @for (a of lines(); track a.key) {
           <div class="card line">
@@ -51,11 +58,22 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0
               </span>
               @if (saved() === month() + a.key) { <span class="ok"><app-icon name="check" [size]="14" /> saved</span> }
             </label>
+            @if (a.linked) { <span class="muted sm">{{ fmt(a.linked) }} from linked transactions</span> }
+            <button type="button" class="tx" [attr.aria-label]="'Transactions for ' + a.label" (click)="openLine(a, $event)">Transactions</button>
           </div>
         } @empty {
           <div class="empty"><app-pip scene="no-records" /><strong>No core lines</strong></div>
         }
       </div>
+
+      @if (idle().length) {
+        <div class="idle">
+          <span class="muted sm">Not expected this month</span>
+          @for (l of idle(); track l.key) {
+            <button type="button" class="tx" [attr.aria-label]="'Transactions for ' + l.label" (click)="openLine(l, $event)">{{ l.label }}</button>
+          }
+        </div>
+      }
 
       <h2 class="yr">{{ year() }} by month</h2>
       <div class="scroll yr">
@@ -72,7 +90,8 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0
                 <td class="strong">{{ short(m) }}</td>
                 @for (l of cfg.coreExpenses; track l.key) {
                   <td class="num" [class.walletcell]="wallet(l.source)">
-                    @if (wallet(l.source)) { <span class="wsum">{{ fmt(walletSum(l.source, m)) }}</span> }
+                    @if (cellSums()[m]?.[l.key]; as sum) { <span class="wsum">{{ fmt(sum) }}</span> }
+                    @else if (wallet(l.source)) { <span class="wsum">{{ fmt(0) }}</span> }
                     <input class="cell" [placeholder]="wallet(l.source) ? '+ cash' : ''" [value]="eur(typed()[m]?.[l.key])" (change)="save(m, l.key, $event)" (keydown.enter)="blur($event)" [attr.aria-label]="l.label + ' ' + m" />
                     @if (saved() === m + l.key) { <app-icon name="check" [size]="12" /> }
                   </td>
@@ -84,6 +103,9 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0
       </div>
     } @else {
       <div class="skeleton" style="height: 10rem"></div>
+    }
+    @if (open(); as o) {
+      <app-core-link [line]="o.line" [month]="month()" [actual]="openActual()" [typedCents]="typed()[month()]?.[o.line.key]" (changed)="reload()" (closed)="close()" />
     }
   `,
   styles: `
@@ -103,6 +125,9 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0
     .src.muted { color: var(--muted); }
     td.walletcell { color: var(--muted); }
     .wsum { display: block; }
+    .tx { min-height: 44px; }
+    .line .tx { margin-top: auto; }
+    .idle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-5); }
     td input.cell { width: 5.5rem; }
     /* phone: the cards above edit any month through the picker; a month x line matrix does not fit */
     @media (max-width: 640px) { .yr { display: none; } .cards { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); } }
@@ -122,8 +147,9 @@ export class Actuals {
   protected year = computed(() => this.month().slice(0, 4));
   protected yearMonths = computed(() => MONTHS.map((m) => `${this.year()}-${m}`));
   protected short = (m: string) => monthLabel(m).split(' ')[0].slice(0, 3);
-  protected cfg = resource({ params: () => this.refresh.tick(), loader: () => this.api.config() });
-  private summary = resource({ params: () => this.refresh.tick(), loader: () => this.api.summary() });
+  protected cfg = latest(resource({ params: () => this.refresh.tick(), loader: () => this.api.config() }));
+  private summary = latest(resource({ params: () => this.refresh.tick(), loader: () => this.api.summary() }));
+  protected open = signal<{ line: CoreLine; opener: HTMLElement } | null>(null);
   protected typed = signal<Typed>({});
   protected saved = signal('');
 
@@ -135,17 +161,42 @@ export class Actuals {
   }
 
   protected lines = computed(() => {
-    const cfg = this.cfg.value();
+    const cfg = this.cfg();
     const m = this.month();
     if (!cfg) return [];
-    const spend = Object.fromEntries(Object.entries(this.summary.value()?.spend[m] ?? {}).map(([g, c]) => [g, c.cents]));
-    return coreActuals(cfg, spend, this.typed()[m] ?? {});
+    return coreActuals(cfg, cents(this.summary()?.spend[m]), this.typed()[m] ?? {}, this.summary()?.linked?.[m]);
   });
+  /** Lines without a card this month can still get a transaction linked. */
+  protected idle = computed(() =>
+    (this.cfg()?.coreExpenses ?? [])
+      .filter((l) => !this.lines().some((a) => a.key === l.key))
+      .map((l) => ({ key: l.key, label: l.label, plan: l.plan, wallet: this.wallet(l.source) })));
+  /** The amount above each cell of the year table: what the card shows, less the typed amount in the input. */
+  protected cellSums = computed(() => {
+    const cfg = this.cfg();
+    if (!cfg) return {};
+    // zeros list every line, standing or not
+    const none = Object.fromEntries(cfg.coreExpenses.map((l) => [l.key, 0]));
+    return Object.fromEntries(this.yearMonths().map((m) => {
+      const lines = coreActuals(cfg, cents(this.summary()?.spend[m]), none, this.summary()?.linked?.[m]);
+      return [m, Object.fromEntries(lines.map((a) => [a.key, a.wallet ? (a.actual ?? 0) : a.linked]))];
+    }));
+  });
+  protected openActual = computed(() => this.lines().find((a) => a.key === this.open()?.line.key)?.actual ?? 0);
+
+  protected openLine({ key, label, wallet, plan }: CoreLine, e: Event) {
+    this.open.set({ line: { key, label, wallet, plan }, opener: e.currentTarget as HTMLElement });
+  }
+  protected close() {
+    this.open()?.opener.focus();
+    this.open.set(null);
+  }
+  protected reload() {
+    this.refresh.tick.update((n) => n + 1);
+  }
 
   protected wallet = (src: string) => src.startsWith('wallet:');
-  protected sources = (key: string) => this.cfg.value()?.coreExpenses.find((l) => l.key === key)?.source.slice(7).split('+').join(', ');
-  protected walletSum = (src: string, m: string) =>
-    src.slice(7).split('+').reduce((s, g) => s + (this.summary.value()?.spend[m]?.[g]?.cents ?? 0), 0);
+  protected sources = (key: string) => this.cfg()?.coreExpenses.find((l) => l.key === key)?.source.slice(7).split('+').join(', ');
   protected eur = (c?: number) => (c === undefined ? '' : String(c / 100));
   protected over = (a: { plan: number; actual: number | null }) => (a.actual ?? 0) > a.plan;
   protected pct = (a: { plan: number; actual: number | null }) => (a.plan > 0 ? Math.min(100, ((a.actual ?? 0) / a.plan) * 100) : 0);

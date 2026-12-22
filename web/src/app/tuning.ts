@@ -47,14 +47,15 @@ export class Tuning {
 
   protected rows = computed<Suggestion[]>(() => {
     if (!this.data.hasValue()) return [];
-    const [{ spend }, typed] = this.data.value()!;
+    const [{ spend, linked }, typed] = this.data.value()!;
     const cfg = this.draft();
     const now = athensDay().slice(0, 7);
     const months = Object.keys(spend).filter((m) => m < now && m >= (cfg.wallet.completeFrom ?? '')).sort().slice(-6)
       .map((m) => {
         const groups = Object.fromEntries(Object.entries(spend[m]!).map(([g, c]) => [g, c.cents]));
         const own = typed[m] ?? {};
-        return { groups, core: coreActuals(cfg, groups, own), fun: monthStatus(cfg, groups, own).fun };
+        const links = linked?.[m];
+        return { groups, core: coreActuals(cfg, groups, own, links), fun: monthStatus(cfg, groups, own, links).fun };
       });
     const row = (key: string, name: string, plan: number, actuals: number[], set: (c: Config, cents: number) => void): Suggestion[] => {
       const next = suggestPlan(plan, actuals);

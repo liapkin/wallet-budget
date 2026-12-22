@@ -78,6 +78,15 @@ describe('recapStats', () => {
     expect(stats({ records: records as Row[] }).largest).toEqual({ label: 'Snacks', cents: 300, day: 7 });
   });
 
+  it('counts a linked record as core, not fun', () => {
+    const spend = { '2026-11': { Kiosk: cell(12000) } };
+    const linked = { [cfg().coreExpenses[0]!.key]: { Kiosk: 5000 } };
+    const records = [row(1, { grp: 'Kiosk', amountCents: -5000, coreKey: 'x' }), row(2, { grp: 'Kiosk', amountCents: -300 })] as Row[];
+    const s = stats({ spend, linked, records });
+    expect(s.verdict).toBe('within');
+    expect(s.largest!.cents).toBe(300);
+  });
+
   it('lists transfers only for the month that just ended', () => {
     expect(stats({ close }).transfers).toEqual([{ key: 'emergency', label: 'Emergency fund', cents: 2000, done: true }]);
     expect(stats({ close, today: '2027-01-02' }).transfers).toEqual([]);

@@ -438,7 +438,7 @@ export class Month {
     if (!cfg || !sum) return null;
     const cells = sum.spend[this.month()] ?? {};
     const groupSpend = Object.fromEntries(Object.entries(cells).map(([g, c]) => [g, c.cents]));
-    const st = monthStatus(cfg, groupSpend, this.actuals.value()?.[this.month()] ?? {});
+    const st = monthStatus(cfg, groupSpend, this.actuals.value()?.[this.month()] ?? {}, sum.linked?.[this.month()]);
     const skip = new Set([...cfg.wallet.excludedGroups, 'Income']);
     const shown = Object.entries(groupSpend).filter(([g, c]) => !skip.has(g) && c > 0);
     // same sources as the budget it is measured against: typed core actuals count, unplanned does not
@@ -568,7 +568,7 @@ export class Month {
   protected calendarRows = computed(() =>
     this.spendRows().map((r) => ({
       id: r.id, day: Number(athensDay(r.dateUtc).slice(8)), label: r.note || r.category, group: r.grp,
-      cents: r.amountCents, core: !this.discretionary()(r.grp),
+      cents: r.amountCents, core: !!r.coreKey || !this.discretionary()(r.grp),
     })),
   );
 

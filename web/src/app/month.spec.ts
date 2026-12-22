@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { athensDay } from '../../../shared/src/month.ts';
 import { Month } from './month';
-import { mount, month, row, summary } from './testing/fixtures';
+import { config, mount, month, row, summary } from './testing/fixtures';
 import { hidden } from './ui/privacy';
 
 vi.mock('echarts/core', () => ({
@@ -95,5 +95,19 @@ describe('month', () => {
       vi.useRealTimers();
       proto.animate = before;
     }
+  });
+
+  it('takes a linked record out of fun money and the pace', async () => {
+    const c = config();
+    c.allocation.funGroups = ['Kiosk'];
+    c.allocation.funPerMonth = 10000;
+    const el = await show({
+      '/api/config': c,
+      '/api/summary': { spend: { [month]: { Kiosk: { cents: 5000, count: 2 } } }, income: {}, linked: { [month]: { [c.coreExpenses[0]!.key]: { Kiosk: 4000 } } } },
+      '/api/records': [row(1, { grp: 'Kiosk', amountCents: -4000, coreKey: c.coreExpenses[0]!.key }), row(2, { grp: 'Kiosk', amountCents: -1000 })],
+    });
+    const fun = [...el.querySelectorAll('.kpi')].find((k) => k.querySelector('.label')!.textContent === 'Fun left')!;
+    expect(fun.textContent).toContain('€90.00');
+    expect(el.querySelector('app-spend-calendar button[aria-label*=" 5 "]')!.getAttribute('aria-label')).toContain('€10.00');
   });
 });

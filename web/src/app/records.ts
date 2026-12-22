@@ -86,11 +86,13 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
                     <span class="muted sm">{{ r.account }}</span>
                     @if (r.category) { <span class="muted sm">{{ r.category }}</span> }
                     <span class="chip sm pg">{{ r.grp || 'Unclassified' }}</span>
+                    @if (phone() && coreLabel(r); as core) { <span class="badge core">Core: {{ core }}</span> }
                   </div>
                 </td>
                 <td class="gcell" data-label="Group">
                   <app-combo [options]="groupOptions(r)" [value]="r.groupOverride ?? ''" (changed)="setGroup(r, $event || null)" ariaLabel="Group" />
                   @if (r.groupOverride) { <span class="badge">manual</span> }
+                  @if (!phone() && coreLabel(r); as core) { <span class="badge core">Core: {{ core }}</span> }
                   <button class="link" (click)="kw.set(kw()?.id === r.id ? null : { id: r.id, keyword: r.note, group: r.grp })">Always</button>
                   @if (kw()?.id === r.id) {
                     <form [class.popover]="!phone()" [class.inline]="phone()" (submit)="addKeyword($event)">
@@ -197,6 +199,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
     .sm { font-size: var(--fs-xs); }
     .meta { display: flex; gap: var(--sp-2); align-items: center; margin-top: var(--sp-1); }
     .gcell { position: relative; white-space: nowrap; }
+    .badge.core { margin: 0; cursor: default; }
     .popover { white-space: normal; min-width: 18rem; max-width: calc(100vw - 2rem); }
     .pform { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); }
     .pform .row { display: flex; justify-content: flex-end; gap: var(--sp-2); }
@@ -304,6 +307,8 @@ export class Records {
 
   private config = resource({ params: () => this.refresh.tick(), loader: () => this.api.config() });
   private configGroups = computed(() => (this.config.hasValue() ? this.config.value()!.wallet.groups : []));
+  protected coreLabel = (r: Row) =>
+    r.coreKey && this.config.hasValue() ? this.config.value()!.coreExpenses?.find((l) => l.key === r.coreKey)?.label : undefined;
   protected addGroupOptions = computed<ComboOption[]>(() => [
     { value: '', label: 'Auto' },
     ...this.configGroups().map((g) => ({ value: g, label: g, ...groupDot(g) })),

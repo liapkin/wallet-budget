@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { finalize, firstValueFrom, type Observable } from 'rxjs';
+import type { Linked } from '../../../shared/src/budget.ts';
 import type { Config, Currency, YearlyBill } from '../../../shared/src/types.ts';
 import type { CryptoSummary } from '../../../shared/src/crypto.ts';
 import type { RecurringItem } from '../../../shared/src/recurring.ts';
@@ -25,7 +26,11 @@ export type Row = {
   grp: string;
   month: string;
   createdInApp?: boolean;
+  /** The core line this record is linked to; it then counts there and nowhere else. */
+  coreKey?: string | null;
 };
+/** What could make up one core line in one month; `fed` only for lines fed by groups. */
+export type CoreCandidates = { linked: Row[]; suggested: Row[]; others: Row[]; fed?: Row[] };
 export type Meta = {
   groups: string[]; excludedGroups: string[]; accounts: string[]; months: string[]; demo?: boolean; lastSync?: string | null; completeFrom?: string | null;
   currency?: Currency; currencyLocked?: boolean;
@@ -73,7 +78,7 @@ export class Api {
     return firstValueFrom(req.pipe(finalize(() => this.cache.clear())));
   }
 
-  summary = () => firstValueFrom(this.http.get<{ spend: Summary; income: Record<string, number> }>('/api/summary'));
+  summary = () => firstValueFrom(this.http.get<{ spend: Summary; income: Record<string, number>; linked?: Record<string, Linked> }>('/api/summary'));
   recurring = () => firstValueFrom(this.http.get<RecurringData>('/api/recurring'));
   forecast = () => firstValueFrom(this.http.get<{ account: string | null; forecast: Forecast | null }>('/api/forecast'));
   notices = () => firstValueFrom(this.http.get<Notice[]>('/api/notices'));
@@ -100,6 +105,9 @@ export class Api {
   setMonthClose = (month: string, done: string[]) => this.write(this.http.put<{ done: string[] }>(`/api/month-close/${month}`, { done }));
   setGroup = (id: number, groupOverride: string | null) =>
     this.write(this.http.patch<Row>(`/api/records/${id}`, { groupOverride }));
+  setCore = (id: number, key: string | null) => this.write(this.http.put<Row>(`/api/records/${id}/core`, { key }));
+  coreCandidates = (month: string, key: string) =>
+    firstValueFrom(this.http.get<CoreCandidates>('/api/core-candidates', { params: { month, key } }));
   addKeyword = (keyword: string, group: string) => this.write(this.http.post('/api/keywords', { keyword, group }));
   config = () => this.cached<Config>('/api/config');
   saveConfig = (c: Config) => this.write(this.http.put<Config>('/api/config', c));

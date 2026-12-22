@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output, resource } from '@angular/core';
 import { isSpend } from '../../../shared/src/analysis.ts';
-import { allocation, monthStatus, plannedGroups } from '../../../shared/src/budget.ts';
+import { allocation, monthStatus, plannedGroups, type Linked } from '../../../shared/src/budget.ts';
 import { athensDay } from '../../../shared/src/month.ts';
 import type { Summary } from '../../../shared/src/summary.ts';
 import type { Config } from '../../../shared/src/types.ts';
@@ -13,6 +13,7 @@ type RecapInput = {
   month: string;
   spend: Summary;
   typed: Record<string, number>;
+  linked?: Linked;
   records: Row[];
   close: MonthClose | null;
   /** Athens day. */
@@ -20,10 +21,10 @@ type RecapInput = {
 };
 
 /** Slide figures for a complete month; a null or empty figure means its slide is skipped. */
-export function recapStats({ cfg, month, spend, typed, records, close, today }: RecapInput) {
+export function recapStats({ cfg, month, spend, typed, linked, records, close, today }: RecapInput) {
   const cells = (m: string) => Object.fromEntries(Object.entries(spend[m] ?? {}).map(([g, c]) => [g, c.cents]));
   const cur = cells(month);
-  const st = monthStatus(cfg, cur, typed);
+  const st = monthStatus(cfg, cur, typed, linked);
   const alloc = allocation(cfg);
   // the same two sums as the Month screen
   const used = st.core + st.fun;
@@ -49,7 +50,7 @@ export function recapStats({ cfg, month, spend, typed, records, close, today }: 
 
   const planned = plannedGroups(cfg);
   const top = records
-    .filter((r) => r.amountCents < 0 && isSpend(r, cfg) && (!planned.has(r.grp) || cfg.allocation.funGroups.includes(r.grp)))
+    .filter((r) => r.amountCents < 0 && !r.coreKey && isSpend(r, cfg) && (!planned.has(r.grp) || cfg.allocation.funGroups.includes(r.grp)))
     .sort((a, b) => a.amountCents - b.amountCents)[0];
   const largest = top ? { label: top.note || top.category, cents: -top.amountCents, day: Number(athensDay(top.dateUtc).slice(8)) } : null;
 
@@ -147,7 +148,7 @@ export class MonthStory {
     if (!this.data.hasValue()) return null;
     const [cfg, summary, actuals, records, close] = this.data.value();
     const month = this.month();
-    return recapStats({ cfg, month, spend: summary.spend, typed: actuals[month] ?? {}, records, close, today: athensDay() });
+    return recapStats({ cfg, month, spend: summary.spend, typed: actuals[month] ?? {}, linked: summary.linked?.[month], records, close, today: athensDay() });
   });
   protected allDone = computed(() => !!this.stats()?.transfers.every((t) => t.done));
   protected slides = computed<Slide[]>(() => {
