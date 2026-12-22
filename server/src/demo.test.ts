@@ -95,6 +95,24 @@ test('demo generator makes 18 months with duplicates and unclassified records', 
   assert.equal(config.coreExpenses.find((line: { key: string }) => line.key === 'rent').plan, 210000);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE currency='USD'").get() as { n: number }).n, 5);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM records WHERE payee<>''").get() as { n: number }).n, 0);
+
+  const bill = db.prepare("SELECT amount_cents, date_utc FROM records WHERE note='ROADSIDE ASSISTANCE MEMBERSHIP'").all() as { amount_cents: number; date_utc: string }[];
+  assert.equal(bill.length, 1);
+  assert.equal(bill[0].amount_cents, -12900);
+  assert.equal(config.yearlyBills[0].cents, 12900);
+  assert.equal(new Date(bill[0].date_utc).toLocaleDateString('en-CA', { timeZone: 'Europe/Athens' }).slice(5), `${String(config.yearlyBills[0].month).padStart(2, '0')}-15`);
+
+  const domain = db.prepare("SELECT amount_cents FROM records WHERE note='DOMAIN RENEWAL'").all() as { amount_cents: number }[];
+  assert.deepEqual(domain.map((r) => r.amount_cents), [-1800, -1800]);
+
+  const streaming = db.prepare("SELECT amount_cents FROM records WHERE note='STREAMING SERVICE' ORDER BY date_utc DESC LIMIT 2").all() as { amount_cents: number }[];
+  assert.deepEqual(streaming.map((r) => r.amount_cents), [-2099, -1799]);
+
+  const parking = db.prepare("SELECT amount_cents, payment_type, is_dup, date_utc FROM records WHERE note='PARKING GARAGE RIVERDALE'").all() as { amount_cents: number; payment_type: string; is_dup: number; date_utc: string }[];
+  const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Europe/Athens' });
+  assert.equal(parking.length, 2);
+  assert.ok(parking.every((r) => r.amount_cents === -2400 && r.payment_type === 'TRANSFER' && r.is_dup === 0));
+  assert.ok(parking.every((r) => new Date(r.date_utc).toLocaleDateString('en-CA', { timeZone: 'Europe/Athens' }) === threeDaysAgo));
   db.close();
   assert.equal(counts.months, 18);
   assert.ok(counts.duplicates > 0);

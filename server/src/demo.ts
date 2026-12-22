@@ -54,7 +54,6 @@ for (const item of [...cfg.groceryList.weekly, ...cfg.groceryList.pantryMonthly]
 }
 cfg.allocation.investmentAccounts = ['Broker'];
 cfg.allocation.payrollAccount = 'Main Bank';
-setConfig(cfg);
 const monthlyInvesting = cfg.income.netSalaryPerMonth - cfg.coreExpenses.filter((line) => line.inPlan !== false).reduce((sum, line) => sum + line.plan, 0) - cfg.allocation.funPerMonth - cfg.allocation.goals.sinking.perMonth;
 
 const accounts: [string, number][] = [['Main Bank', 645050], ['Savings', 2400000], ['Cash', 15000], ['Credit Card', -86430], ['Broker', 5200000]];
@@ -75,19 +74,25 @@ const now = new Date();
 const today = Number(now.toLocaleDateString('en-CA', { timeZone: 'Europe/Athens' }).replaceAll('-', '').slice(0, 8));
 const cur = athensMonth(now.toISOString());
 const [cy, cm] = cur.split('-').map(Number);
+// Month after the current one, a year ago (December rolls over to January of the same year)
+const billYear = cm === 12 ? cy : cy - 1;
+const billMonth = cm === 12 ? 1 : cm + 1;
+cfg.yearlyBills = [{ label: 'Roadside assistance', cents: 12900, month: billMonth, day: 15 }];
+setConfig(cfg);
 
 const ins = db.prepare(
   `INSERT INTO records (source, ext_id, account, category, amount_cents, type, payment_type, note, payee, date_utc, raw_json)
    VALUES ('api', ?, ?, ?, ?, ?, ?, ?, '', ?, '{}')`,
 );
 let n = 0;
-type Opt = { account?: string; pay?: string; income?: boolean };
+type Opt = { account?: string; pay?: string; income?: boolean; time?: [number, number] };
 function add(y: number, m: number, d: number, dollars: number, category: string, note: string, o: Opt = {}) {
   const dim = new Date(y, m, 0).getDate();
   d = Math.min(d, dim);
   if (y * 10000 + m * 100 + d > today) return;
   const cents = Math.round(dollars * 100);
-  const date = athensLocalToUtc(y, m, d, Math.floor(between(8, 22)), Math.floor(between(0, 60)), 0);
+  const [hh, mm] = o.time ?? [Math.floor(between(8, 22)), Math.floor(between(0, 60))];
+  const date = athensLocalToUtc(y, m, d, hh, mm, 0);
   ins.run(`demo:${++n}`, o.account ?? 'Main Bank', category, o.income ? cents : -cents, o.income ? 'Income' : 'Expenses', o.pay ?? 'TRANSFER', note, date);
 }
 // card purchase that the bank feed also reports a few days later
@@ -96,6 +101,8 @@ function doubled(y: number, m: number, d: number, dollars: number, category: str
   add(y, m, d + 1 + Math.floor(rnd() * 5), dollars, category, note);
 }
 
+// Price rise lands on the latest streaming charge that is not in the future (day 5 of this month, else last month)
+const latestStreaming = today % 100 >= 5 ? 0 : 1;
 for (let i = 17; i >= 0; i--) {
   const idx = cy * 12 + cm - 1 - i;
   const y = Math.floor(idx / 12), m = (idx % 12) + 1;
@@ -124,7 +131,8 @@ for (let i = 17; i >= 0; i--) {
   add(y, m, 10, 70, 'Internet', 'HOME INTERNET');
   add(y, m, 12, 90, 'Phone, cell phone', 'MOBILE PLANS');
   add(y, m, 3, 60, 'Active sport, fitness', 'GYM MEMBERSHIP');
-  add(y, m, 5, 17.99, 'Books, audio, subscriptions', 'STREAMING SERVICE', { account: 'Credit Card' });
+  add(y, m, 5, i === latestStreaming ? 20.99 : 17.99, 'Books, audio, subscriptions', 'STREAMING SERVICE', { account: 'Credit Card' });
+  if (i === 17 || i === 5) add(y, m, 5, 18, 'Insurances', 'DOMAIN RENEWAL', { time: [12, 0] });
   add(y, m, 5, 9.99, 'Software, apps, games', 'CLOUD STORAGE', { account: 'Credit Card' });
   add(y, m, 4, 450, 'Vehicle', 'CAR PAYMENT');
   add(y, m, 7, 170, 'Insurances', 'CAR INSURANCE');
@@ -148,6 +156,11 @@ for (let i = 17; i >= 0; i--) {
   }
   if (rnd() < 0.4) add(y, m, 1 + Math.floor(rnd() * 28), between(5, 40), 'Unknown Expense', pick(['MISC PAYMENT', 'CARD PAYMENT 0042']));
 }
+
+add(billYear, billMonth, 15, 129, 'Insurances', 'ROADSIDE ASSISTANCE MEMBERSHIP', { time: [12, 0] });
+// Same payment type on the same day: dedupe and possibleDuplicates must not flag it
+const parked = new Date(Date.UTC(cy, cm - 1, today % 100 - 3));
+for (let k = 0; k < 2; k++) add(parked.getUTCFullYear(), parked.getUTCMonth() + 1, parked.getUTCDate(), 24, 'Vehicle', 'PARKING GARAGE RIVERDALE', { time: [12, 0] });
 
 const act = db.prepare('INSERT OR REPLACE INTO core_actuals (month, key, cents) VALUES (?, ?, ?)');
 for (let i = 17; i >= 1; i--) {
