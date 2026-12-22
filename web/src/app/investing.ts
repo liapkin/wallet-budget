@@ -5,6 +5,7 @@ import { project } from '../../../shared/src/projection.ts';
 import type { Config } from '../../../shared/src/types.ts';
 import { ChartView } from './ui/chart';
 import { MoneyInput } from './ui/money-input';
+import { Roll } from './ui/roll';
 import { configDraft, editDraft } from './ui/config-draft';
 
 type Inv = Config['investing'];
@@ -34,7 +35,7 @@ const HOUSE: Field[] = [
 
 @Component({
   selector: 'app-investing',
-  imports: [ChartView, MoneyInput],
+  imports: [ChartView, MoneyInput, Roll],
   host: { '(window:keydown)': 'key($event)' },
   styles: `
     .callout { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--accent); border-left-width: 4px; border-radius: var(--r); background: var(--accent-soft); margin-bottom: var(--sp-4); }
@@ -81,9 +82,9 @@ const HOUSE: Field[] = [
 
         <div>
           <div class="kpis">
-            <div class="kpi"><span class="label">Annual investing</span><span class="value">{{ fmt(annual()) }}</span><span class="sub">from budget</span></div>
-            <div class="kpi"><span class="label">After {{ rows().length }}y, nominal</span><span class="value">{{ fmt(last().total) }}</span></div>
-            <div class="kpi"><span class="label">After {{ rows().length }}y, real</span><span class="value">{{ fmt(last().real) }}</span></div>
+            <div class="kpi"><span class="label">Annual investing</span><span class="value"><app-roll [cents]="annual()" /></span><span class="sub">from budget</span></div>
+            <div class="kpi"><span class="label">After {{ rows().length }}y, nominal</span><span class="value"><app-roll [cents]="last().total" /></span></div>
+            <div class="kpi"><span class="label">After {{ rows().length }}y, real</span><span class="value"><app-roll [cents]="last().real" /></span></div>
             <div class="kpi" [class.good]="covers()"><span class="label">House cash covered</span><span class="value">{{ covers() ? 'Year ' + covers() : 'Not within ' + rows().length + 'y' }}</span><span class="sub">target {{ fmt(houseCash()) }}</span></div>
           </div>
 

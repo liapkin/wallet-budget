@@ -7,13 +7,14 @@ import type { Config } from '../../../shared/src/types.ts';
 import { axisEuro, currencySymbol, fmt } from './format';
 import { ChartView } from './ui/chart';
 import { Refresh } from './ui/refresh';
+import { Roll } from './ui/roll';
 import { phone } from './ui/viewport';
 
 type Snap = { day: string; account: string; balanceCents: number };
 
 @Component({
   selector: 'app-networth',
-  imports: [ChartView],
+  imports: [ChartView, Roll],
   styles: `.kpis { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } .card { min-width: 0; }`,
   template: `
     <div class="page-head"><h1>Net worth</h1></div>
@@ -23,11 +24,11 @@ type Snap = { day: string; account: string; balanceCents: number };
       <div class="card"><div class="skeleton" style="height: 240px"></div></div>
     } @else {
       <div class="kpis">
-        <div class="kpi"><div class="label">Savings</div><div class="value">{{ fmt(today().savings) }}</div>@if (ago(); as a) { <div class="sub">{{ delta(today().savings - a.savings) }} vs 30 days ago</div> }</div>
+        <div class="kpi"><div class="label">Savings</div><div class="value"><app-roll [cents]="today().savings" /></div>@if (ago(); as a) { <div class="sub">{{ delta(today().savings - a.savings) }} vs 30 days ago</div> }</div>
         @for (n of invNames(); track n) {
-          <div class="kpi"><div class="label">{{ n }}</div><div class="value">{{ fmt(today().inv[n]) }}</div></div>
+          <div class="kpi"><div class="label">{{ n }}</div><div class="value"><app-roll [cents]="today().inv[n]" /></div></div>
         }
-        <div class="kpi big"><div class="label">Total</div><div class="value">{{ fmt(today().total) }}</div>@if (ago(); as a) { <div class="sub">{{ delta(today().total - a.total) }} vs 30 days ago</div> }</div>
+        <div class="kpi big"><div class="label">Total</div><div class="value"><app-roll [cents]="today().total" /></div>@if (ago(); as a) { <div class="sub">{{ delta(today().total - a.total) }} vs 30 days ago</div> }</div>
       </div>
       @if (days().length > 1) {
         <section class="card"><div class="card-head"><h2>Balance over time</h2></div><app-chart [option]="chart()" [height]="chartH()" /></section>

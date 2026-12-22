@@ -1,6 +1,7 @@
 import { Component, effect, ElementRef, input, OnDestroy, viewChild } from '@angular/core';
 import { hidden } from './privacy.ts';
 import { isDark } from './theme.ts';
+import { reducedMotion } from './viewport.ts';
 import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import { AriaComponent, DatasetComponent, GridComponent, LegendComponent, MarkLineComponent, TooltipComponent } from 'echarts/components';
 import * as echarts from 'echarts/core';
@@ -43,12 +44,12 @@ export class ChartView implements OnDestroy {
   private chart?: echarts.ECharts;
   private dark = isDark();
   private narrow = false;
+  private size = '';
+  private frame = 0;
+  // Resizing inside the observer callback triggers "ResizeObserver loop" errors, so wait a frame.
   private ro = new ResizeObserver(() => {
-    if (!this.chart) return;
-    const n = this.host().nativeElement.clientWidth < 480;
-    if (n === this.narrow) return this.chart.resize();
-    this.dispose();
-    this.render();
+    cancelAnimationFrame(this.frame);
+    this.frame = requestAnimationFrame(() => this.fit());
   });
 
   constructor() {
@@ -63,10 +64,22 @@ export class ChartView implements OnDestroy {
     });
   }
 
+  private fit() {
+    const el = this.host().nativeElement;
+    const size = `${el.clientWidth}x${el.clientHeight}`;
+    // resize() cuts the running animation, so skip the observer's first same-size call
+    if (!this.chart || size === this.size) return;
+    this.size = size;
+    if (el.clientWidth < 480 === this.narrow) return this.chart.resize();
+    this.dispose();
+    this.render();
+  }
+
   private render() {
     const el = this.host().nativeElement;
     if (!this.chart) {
       this.narrow = el.clientWidth < 480;
+      this.size = `${el.clientWidth}x${el.clientHeight}`;
       echarts.registerTheme('app', theme(this.narrow));
       this.chart = echarts.init(el, 'app');
       this.ro.observe(el);
@@ -114,10 +127,11 @@ export class ChartView implements OnDestroy {
     }
     const n = Array.isArray(opt.series) ? opt.series.length : opt.series ? 1 : 0;
     if (opt.tooltip && typeof opt.tooltip === 'object') opt = { ...opt, tooltip: { ...opt.tooltip, confine: true } };
-    this.chart.setOption({ aria: { enabled: !hidden() }, tooltip: { show: true, trigger: 'item', confine: true }, legend: { show: n >= 2 }, ...opt, ...(legend ? { legend } : {}) }, true);
+    this.chart.setOption({ aria: { enabled: !hidden() }, tooltip: { show: true, trigger: 'item', confine: true }, legend: { show: n >= 2 }, animationDuration: 400, animationDurationUpdate: 400, ...opt, ...(legend ? { legend } : {}), ...(reducedMotion() && { animation: false }) }, true);
   }
 
   private dispose() {
+    cancelAnimationFrame(this.frame);
     this.ro.disconnect();
     this.chart?.dispose();
     this.chart = undefined;

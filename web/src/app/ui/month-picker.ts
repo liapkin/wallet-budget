@@ -1,8 +1,9 @@
-import { Component, computed, DestroyRef, ElementRef, HostListener, inject, input, model, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, input, model, signal } from '@angular/core';
 import { addMonths, currentMonth, monthLabel } from '../format';
 import { Icon } from './icons';
 import { closeOnOutside, PopoverFit } from './popover';
 
+let dirTimer: ReturnType<typeof setTimeout>;
 const NAMES = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2000, i, 1)).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' }));
 
 /** `<app-month-picker [(month)]="m" [months]="optionalList">`; months beyond the current one are disabled unless listed. */
@@ -49,6 +50,17 @@ export class MonthPicker {
 
   constructor() {
     closeOnOutside(this.el, this.open, () => this.open.set(false), inject(DestroyRef));
+    let last = '';
+    effect(() => {
+      const m = this.month();
+      if (last && m !== last) {
+        const root = document.documentElement;
+        root.dataset['dir'] = m > last ? 'next' : 'prev';
+        clearTimeout(dirTimer);
+        dirTimer = setTimeout(() => delete root.dataset['dir'], 300);
+      }
+      last = m;
+    });
   }
 
   protected maxYear = computed(() => Math.max(+currentMonth().slice(0, 4), ...(this.months() ?? []).map((m) => +m.slice(0, 4))));

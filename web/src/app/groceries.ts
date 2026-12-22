@@ -9,6 +9,7 @@ import { Combo } from './ui/combo';
 import { editDraft, trackUnsaved } from './ui/config-draft';
 import { Icon } from './ui/icons';
 import { MoneyInput } from './ui/money-input';
+import { Roll } from './ui/roll';
 import { phone } from './ui/viewport';
 import { checkKeys, loadChecks, pruneChecks, resetChecks, saveChecks, toggleCheck } from './ui/checklist';
 import { Refresh } from './ui/refresh';
@@ -18,7 +19,7 @@ import { Toast } from './ui/toast';
 @Component({
   selector: 'app-groceries',
   standalone: true,
-  imports: [NgTemplateOutlet, Combo, Icon, MoneyInput],
+  imports: [NgTemplateOutlet, Combo, Icon, MoneyInput, Roll],
   styles: `
     .items-table { width: 100%; min-width: 74rem; table-layout: fixed; border-collapse: collapse; font-size: var(--fs-sm); }
     .items-table th, .items-table td { padding: var(--sp-1) var(--sp-2); text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
@@ -181,23 +182,23 @@ import { Toast } from './ui/toast';
       <div class="kpis">
         <div class="kpi">
           <div class="label">Weekly cost</div>
-          <div class="value">{{ fmt(monthlyData().weekly) }}</div>
+          <div class="value"><app-roll [cents]="monthlyData().weekly" /></div>
         </div>
         <div class="kpi">
           <div class="label">Monthly cost</div>
-          <div class="value">{{ fmt(monthlyData().monthly) }}</div>
+          <div class="value"><app-roll [cents]="monthlyData().monthly" /></div>
           <div class="sub">{{ fmt(monthlyData().weekly) }} × 52/12 + pantry</div>
         </div>
         @if (grocerySpent() !== null) {
           <div class="kpi" [class.bad]="grocerySpent()! > groceryPlan()">
             <div class="label">Spent this month</div>
-            <div class="value">{{ fmt(grocerySpent()!) }}</div>
+            <div class="value"><app-roll [cents]="grocerySpent()!" /></div>
             <div class="sub">from records, of {{ fmt(groceryPlan()) }}</div>
           </div>
         }
         <div class="kpi">
           <div class="label">Groceries budget</div>
-          <div class="value">{{ fmt(groceryPlan()) }}</div>
+          <div class="value"><app-roll [cents]="groceryPlan()" /></div>
           <div class="kpi-badges">
             @if (monthlyData().monthly > groceryPlan()) {
               <span class="badge" style="background: var(--bad-bg); color: var(--bad)">Over by {{ fmt(monthlyData().monthly - groceryPlan()) }}</span>

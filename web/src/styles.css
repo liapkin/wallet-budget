@@ -23,7 +23,7 @@
   --font: 'Ubuntu Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --font-display: 'Pixelify Sans', var(--font);
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
-  --r-sm: 6px; --r: 6px; --r-lg: 6px;
+  --r-sm: 3px; --r: 3px; --r-lg: 3px;
   --fs-xs: 0.8125rem; --fs-sm: 0.875rem; --fs: 0.96875rem; --fs-lg: 1.125rem; --fs-xl: 1.5rem;
 
   --bg: #f4f1ea; --surface: #fbfaf6; --surface-2: #efebe2;
@@ -32,9 +32,10 @@
   --good: #2f7a4a; --good-bg: color-mix(in oklab, #2f7a4a 12%, transparent);
   --warn: #a66a12; --warn-bg: color-mix(in oklab, #a66a12 12%, transparent);
   --bad: #b3402f; --bad-bg: color-mix(in oklab, #b3402f 12%, transparent);
-  --shadow-sm: 0 1px 2px rgb(60 50 30 / 0.06);
-  --shadow: 0 1px 2px rgb(60 50 30 / 0.06), 0 4px 16px rgb(60 50 30 / 0.06);
-  --shadow-pop: 0 8px 30px rgb(60 50 30 / 0.06);
+  /* hard pixel shadows; they follow --border, so the dark blocks need no copy */
+  --shadow-sm: 1px 1px 0 var(--border);
+  --shadow: 3px 3px 0 var(--border);
+  --shadow-pop: 4px 4px 0 color-mix(in oklab, var(--border) 80%, var(--text));
   --backdrop: rgb(60 50 30 / 0.3);
 
   --c1: #1f6fa6; --c2: #c4622d; --c3: #16916f; --c4: #8b5a9f; --c5: #b07f0e; --c6: #b8435a; --c7: #4659a8; --c8: #6b8a2a;
@@ -63,9 +64,6 @@
     --good: #6cc08a; --good-bg: color-mix(in oklab, #6cc08a 12%, transparent);
     --warn: #d9a548; --warn-bg: color-mix(in oklab, #d9a548 12%, transparent);
     --bad: #e07a64; --bad-bg: color-mix(in oklab, #e07a64 12%, transparent);
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.3);
-    --shadow-pop: 0 8px 30px rgb(0 0 0 / 0.55);
     --backdrop: rgb(0 0 0 / 0.6);
     --c1: #4a95cf; --c2: #d9773f; --c3: #2aa07e; --c4: #a77cc0; --c5: #b88a2a; --c6: #d4667b; --c7: #7487d6; --c8: #7a983a;
     --c-other: #77736a;
@@ -81,9 +79,6 @@
   --good: #6cc08a; --good-bg: color-mix(in oklab, #6cc08a 12%, transparent);
   --warn: #d9a548; --warn-bg: color-mix(in oklab, #d9a548 12%, transparent);
   --bad: #e07a64; --bad-bg: color-mix(in oklab, #e07a64 12%, transparent);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.3);
-  --shadow-pop: 0 8px 30px rgb(0 0 0 / 0.55);
   --backdrop: rgb(0 0 0 / 0.6);
   --c1: #4a95cf; --c2: #d9773f; --c3: #2aa07e; --c4: #a77cc0; --c5: #b88a2a; --c6: #d4667b; --c7: #7487d6; --c8: #7a983a;
   --c-other: #77736a;
@@ -94,7 +89,9 @@ button, a, label, input, select, summary { touch-action: manipulation; }
 html { touch-action: manipulation; }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs)/1.5 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
-h1 { font-size: var(--fs-xl); font-weight: 700; letter-spacing: 0; margin: 0; }
+h1 { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 600; letter-spacing: 0; margin: 0; }
+/* the phone top bar is too tight for the wider pixel face */
+.topbar h1 { font-family: var(--font); font-weight: 700; }
 h2 { font-size: var(--fs-lg); font-weight: 700; letter-spacing: 0; margin: 0 0 var(--sp-3); }
 h3 { font-size: var(--fs-sm); font-weight: 700; color: var(--muted); margin: var(--sp-4) 0 var(--sp-1); letter-spacing: 0; }
 a { color: var(--accent); }
@@ -139,8 +136,10 @@ label.check { display: inline-flex; align-items: center; gap: 0.35rem; color: va
 @media (max-width: 640px) { .kpi.big { grid-column: auto; } }
 
 /* Progress (.bar is the legacy name) */
-.progress, .bar { position: relative; height: 8px; background: var(--surface-2); border-radius: 999px; }
-.progress > i, .bar > i { display: block; height: 100%; max-width: 100%; background: var(--accent); border-radius: 999px; }
+.progress, .bar { position: relative; height: 8px; background: var(--surface-2); border-radius: 1px; }
+.progress > i, .bar > i { display: block; height: 100%; max-width: 100%; background: var(--accent); border-radius: 1px; transition: width 0.4s ease-out; }
+/* !important: the target width is an inline style */
+@starting-style { .progress > i, .bar > i { width: 0 !important; } }
 .progress > i.over, .bar > i.over { background: var(--bad); }
 .progress > b, .bar > b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); border-radius: 1px; }
 .bar-row { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem var(--sp-3); margin-bottom: var(--sp-3); }
@@ -159,13 +158,15 @@ button { cursor: pointer; font-weight: 700; transition: background 0.12s, border
 @media (hover: hover) { button:hover:not(:disabled) { border-color: var(--accent); } }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 button.on, button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.primary { box-shadow: 2px 2px 0 color-mix(in oklab, var(--accent) 45%, var(--border)); }
+button.primary:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
 @media (hover: hover) { button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--bg)); border-color: var(--accent); } }
 button.ghost { background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
 @media (hover: hover) { button.ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); border-color: transparent; } }
 button.link { border: 0; background: none; box-shadow: none; color: var(--accent); padding: 0.2rem 0.4rem; }
 button.danger { color: var(--bad); }
 @media (hover: hover) { button.danger:hover:not(:disabled) { border-color: var(--bad); background: var(--bad-bg); } }
-button.danger.primary { background: var(--bad); border-color: var(--bad); color: #fff; }
+button.danger.primary { background: var(--bad); border-color: var(--bad); color: #fff; box-shadow: 2px 2px 0 color-mix(in oklab, var(--bad) 45%, var(--border)); }
 button.icon { display: inline-grid; place-items: center; width: 2rem; height: 2rem; padding: 0; background: none; border-color: transparent; box-shadow: none; color: var(--muted); }
 @media (hover: hover) { button.icon:hover:not(:disabled) { background: var(--surface-2); color: var(--text); border-color: transparent; } }
 
@@ -211,12 +212,11 @@ label.switch input:checked::after { transform: translateX(1rem); }
 @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
 .toast.toast-enter { animation: toast-in 0.2s ease-out; }
 .toast.toast-leave { animation: toast-out 0.2s ease-in forwards; }
-@media (prefers-reduced-motion: reduce) { .toast.toast-enter, .toast.toast-leave { animation: none; } }
 
 /* Skeleton and empty */
 .skeleton { display: block; min-height: 1em; border-radius: var(--r); background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }
 @keyframes shimmer { to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; } }
 .empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-6) var(--sp-4); text-align: center; color: var(--muted); }
 .empty strong { color: var(--text); font-size: var(--fs-lg); }
@@ -335,6 +335,14 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 ::view-transition-group(root) { animation-duration: 0.15s; }
 
+/* Month change: <app-month-picker> sets data-dir for a moment. */
+@keyframes slide-next { from { opacity: 0; transform: translateX(16px); } }
+@keyframes slide-prev { from { opacity: 0; transform: translateX(-16px); } }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-dir='next'] main [data-slide] { animation: slide-next 0.18s ease-out; }
+  :root[data-dir='prev'] main [data-slide] { animation: slide-prev 0.18s ease-out; }
+}
+
 /* Narrow shell: the top bar carries the page title, so pages drop their own. */
 :root.has-tabbar main h1:not(.keep), :root.has-tabbar .page-head:has(> h1:only-child) { display: none; }
 
@@ -343,7 +351,7 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (max-width: 800px) and (prefers-reduced-motion: no-preference) { dialog[open] { animation: sheet-up 0.2s ease-out; } }
 @media (max-width: 640px) {
   /* bottom border stands in for safe-area padding so sticky action rows keep their offsets */
-  dialog:is(dialog) { margin: auto 0 0; width: 100vw; max-width: 100vw; border-radius: 14px 14px 0 0; border-width: 1px 0 env(safe-area-inset-bottom); border-bottom-color: var(--surface); }
+  dialog:is(dialog) { margin: auto 0 0; width: 100vw; max-width: 100vw; border-radius: 6px 6px 0 0; border-width: 1px 0 env(safe-area-inset-bottom); border-bottom-color: var(--surface); }
   dialog::before { content: ''; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: calc(-1 * var(--sp-2)) auto var(--sp-3); }
   .toast-stack { left: var(--sp-3); right: var(--sp-3); max-width: none; }
   .toast { text-align: center; }

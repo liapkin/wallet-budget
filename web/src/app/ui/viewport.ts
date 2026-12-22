@@ -8,8 +8,9 @@ function media(query: string): Signal<boolean> {
     s.set(mq.matches);
     mq.addEventListener('change', (e) => s.set(e.matches));
   }
-  return s.asReadonly();
+  return s; // typed read-only; tests cast to set it
 }
 
 export const narrow = media('(max-width: 800px)');
 export const phone = media('(max-width: 640px)');
+export const reducedMotion = media('(prefers-reduced-motion: reduce)');
