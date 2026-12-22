@@ -9,6 +9,7 @@ import { breakdown, isSpend, projectMonthEnd, trendToDay } from '../../../shared
 import { athensDay, athensMonth } from '../../../shared/src/month.ts';
 import { daysBetween } from '../../../shared/src/recurring.ts';
 import { mood } from '../../../shared/src/mood.ts';
+import { harbourMonths } from '../../../shared/src/harbour.ts';
 import { Api } from './api';
 import { addMonths, dayLabel, groupColor, HOLLOW } from './format';
 import { MonthStory } from './month-story';
@@ -18,7 +19,6 @@ import { SpendCalendar } from './ui/calendar';
 import { ChartView } from './ui/chart';
 import { Icon } from './ui/icons';
 import { isDark } from './ui/theme';
-import { hidden } from './ui/privacy';
 import { MonthPicker } from './ui/month-picker';
 import { Notices } from './ui/notices';
 import { Pip } from './ui/pip';
@@ -26,7 +26,7 @@ import { Refresh } from './ui/refresh';
 import { Roll } from './ui/roll';
 import { Toast } from './ui/toast';
 import { phone } from './ui/viewport';
-import { World } from './ui/world';
+import { Harbour } from './ui/harbour/harbour';
 
 const athensHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Athens', hour: '2-digit', hourCycle: 'h23' });
 const dueDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
@@ -40,7 +40,7 @@ export const spendingMore = signal(false);
 
 @Component({
   selector: 'app-month',
-  imports: [Icon, MonthPicker, PaydayPlan, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, World, MonthStory, Notices],
+  imports: [Icon, MonthPicker, PaydayPlan, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, Harbour, MonthStory, Notices],
   styles: `
     /* phones use the shared .kpis grid: two per row */
     @media (min-width: 641px) { .hero { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); } }
@@ -75,8 +75,8 @@ export const spendingMore = signal(false);
     .tabs button { flex: 1; min-height: 44px; }
     .sk-kpi { height: 6.5rem; border-radius: var(--r-lg); }
     .sk-card { height: 16rem; border-radius: var(--r-lg); margin-bottom: var(--sp-4); }
-    .sk-world { height: 190px; margin-bottom: var(--sp-4); }
-    @media (max-width: 640px) { .sk-world { height: 286px; } }
+    .sk-world { height: 550px; margin-bottom: var(--sp-4); }
+    @media (max-width: 640px) { .sk-world { height: 340px; } }
     @media (min-width: 1200px) { .pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-4); align-items: start; } }
     .src { display: inline-flex; align-items: center; margin-left: 6px; vertical-align: middle; color: var(--accent); }
     .src.muted { color: var(--muted); }
@@ -120,7 +120,7 @@ export const spendingMore = signal(false);
       .card-head .more { width: auto; min-height: 44px; margin: calc(-1 * var(--sp-2)) 0; }
       .card-head:has(> .more) h2 { flex: 1 1 auto; }
       /* a tighter phone page: numbers first, less scrolling */
-      app-world, .tabs, .card, .hero.kpis.kpis.kpis { margin-bottom: var(--sp-2); }
+      app-harbour, .tabs, .card, .hero.kpis.kpis.kpis { margin-bottom: var(--sp-2); }
       .hero .kpi.big .value { font-size: 2rem; }
       .due .latest li { padding: var(--sp-1) 0; }
       .page-head { margin-bottom: var(--sp-2); }
@@ -378,7 +378,7 @@ export const spendingMore = signal(false);
       </section>
       </ng-template>
 
-      <app-world data-slide [state]="scene()!" [message]="words().message" [sub]="news() ? 'A past month stayed within budget, so the village got a ' + news() + '!' : words().sub" [village]="homes()" [fresh]="news()" />
+      <app-harbour data-slide [state]="scene()!" [months]="harbour()" [month]="month()" [message]="words().message" [sub]="words().sub" (pick)="month.set($event)" />
       @if (current()) { <app-payday-plan data-slide [auto]="true" /> }
       @if (current() && !phone()) { <app-notices data-slide /> }
 
@@ -506,13 +506,7 @@ export class Month {
       return Promise.all(months.map((month) => this.api.records({ month })));
     },
   });
-  private village = resource({ params: () => this.tick(), loader: () => this.api.village() });
   private cash = resource({ params: () => this.tick(), loader: () => this.api.cash() });
-  /** A village that did not load draws nothing. */
-  protected homes = computed(() => (this.village.hasValue() ? this.village.value().items : []));
-  private arrived = signal<string | null>(null);
-  /** The item just earned, told about on the current month. */
-  protected news = computed(() => (this.current() && !hidden() ? this.arrived() : null));
   private meta = resource({ params: () => this.tick(), loader: () => this.api.meta() });
   protected close = resource({ params: () => ({ month: this.month(), t: this.tick() }), loader: ({ params }) => this.api.monthClose(params.month) });
   protected doneKeys = signal<string[]>([]);
@@ -550,13 +544,6 @@ export class Month {
     const id = setInterval(() => this.now.set(Date.now()), 60000);
     inject(DestroyRef).onDestroy(() => clearInterval(id));
     effect(() => this.doneKeys.set(this.close.value()?.done ?? []));
-    effect(() => {
-      const item = this.village.hasValue() ? this.village.value().newest : null;
-      if (!item || !this.v() || !this.current() || hidden() || item === untracked(this.arrived)) return;
-      this.arrived.set(item);
-      // should this fail, the village only tells the same news again next time
-      untracked(() => this.api.villageSeen().catch(() => {}));
-    });
     // a signal, not the snapshot: a recap link can arrive while Month is already open
     const params = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((p) => (p.get('recap') === '1' ? p : null))));
     effect(() => {
@@ -677,6 +664,13 @@ export class Month {
       level: v.verdict.level, early: v.verdict.early, left: v.verdict.left, funPlanCents: v.alloc.fun,
       current: this.current(), hour: Number(athensHour.format(this.now())), month: this.month(),
     });
+  });
+
+  /** A house for each month, judged from what this page already loaded. */
+  protected harbour = computed(() => {
+    const cfg = this.cfg.value();
+    const sum = this.summary.value();
+    return cfg && sum ? harbourMonths(cfg, sum, this.actuals.value() ?? {}, athensDay(new Date(this.now()).toISOString())) : [];
   });
 
   /** Pip's line: only what the numbers on this page already say. */

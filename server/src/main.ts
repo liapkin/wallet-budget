@@ -12,7 +12,7 @@ import { dietConfigError } from './diet-config.ts';
 import { habitsConfigError } from './habits-config.ts';
 import { yearlyConfigError } from './yearly-config.ts';
 import { capsConfigError } from './caps-config.ts';
-import { IS_SPLIT, accountRows, cashCount, coreKeys, dismissNotice, forecastOutlook, linkedByMonth, monthCloseOutlook, monthGroupSpend, monthTyped, monthly, noticesOutlook, paydayOutlook, pocketCents, suggest, suggestsLine, villageOutlook, yearlyOutlook } from './outlook.ts';
+import { IS_SPLIT, accountRows, cashCount, coreKeys, dismissNotice, forecastOutlook, linkedByMonth, monthCloseOutlook, monthGroupSpend, monthTyped, monthly, noticesOutlook, paydayOutlook, pocketCents, suggest, suggestsLine, yearlyOutlook } from './outlook.ts';
 import { athensDay, athensLocalToUtc, athensMonth } from '../../shared/src/month.ts';
 import { capsFor, cashLines, suggestSplit, type Linked } from '../../shared/src/budget.ts';
 import { pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
@@ -596,15 +596,6 @@ app.put('/api/month-close/:month', (req, res) => {
 
 app.get('/api/payday', (req, res) => {
   res.json(paydayOutlook());
-});
-
-app.get('/api/village', (req, res) => {
-  res.json(villageOutlook());
-});
-
-app.post('/api/village/seen', (req, res) => {
-  villageOutlook(true);
-  res.status(204).end();
 });
 
 // ---- cash pocket

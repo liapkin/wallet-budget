@@ -6,8 +6,6 @@ import { athensDay } from '../../../shared/src/month.ts';
 import { config, mount } from './testing/fixtures';
 import { HabitsComponent } from './habits';
 import { jarLevel } from './ui/jar';
-import { PALETTE } from './ui/pixels';
-import * as village from './ui/village-sprites';
 import { plantStage } from './ui/plant';
 import { deviceReducedMotion } from './ui/viewport';
 
@@ -16,14 +14,6 @@ Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration: as
 describe('jar', () => {
   it('shows a stack once started and fills only at 100', () => {
     expect([0, 1, 50, 99, 100, 130].map(jarLevel)).toEqual([0, 1, 3, 5, 6, 6]);
-  });
-});
-
-describe('village sprites', () => {
-  it.each(Object.entries(village))('%s is rectangular and uses only known colours', (_name, sprite) => {
-    const rows = sprite.trim().split('\n');
-    expect(new Set(rows.map((r) => r.length)).size).toBe(1);
-    expect([...new Set(rows.join(''))].filter((c) => c !== '.' && !(c in PALETTE))).toEqual([]);
   });
 });
 

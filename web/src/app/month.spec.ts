@@ -1,10 +1,11 @@
-import { HttpClient } from '@angular/common/http';
-import { WritableSignal } from '@angular/core';
+import { getDebugNode, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { athensDay } from '../../../shared/src/month.ts';
 import { Month, monthTab, spendingMore } from './month';
 import { Api } from './api';
+import { addMonths, monthLabel } from './format';
+import { Harbour } from './ui/harbour/harbour';
 import { config, mount, month, row, summary } from './testing/fixtures';
 import { hidden } from './ui/privacy';
 import { phone } from './ui/viewport';
@@ -112,8 +113,8 @@ describe('month', () => {
   it('puts the numbers before the notice on a phone', async () => {
     setPhone(true);
     const el = await show({ ...full(), '/api/notices': [notice] });
-    const order = [...el.querySelectorAll('app-world, .hero, app-notices, .due, .tabs')].map((x) => x.classList.contains('hero') ? 'hero' : x.classList.contains('due') ? 'due' : x.classList.contains('tabs') ? 'tabs' : x.tagName.toLowerCase());
-    expect(order.slice(0, 5)).toEqual(['app-world', 'hero', 'app-notices', 'due', 'tabs']);
+    const order = [...el.querySelectorAll('app-harbour, .hero, app-notices, .due, .tabs')].map((x) => x.classList.contains('hero') ? 'hero' : x.classList.contains('due') ? 'due' : x.classList.contains('tabs') ? 'tabs' : x.tagName.toLowerCase());
+    expect(order.slice(0, 5)).toEqual(['app-harbour', 'hero', 'app-notices', 'due', 'tabs']);
   });
 
   it('moves between tabs with the arrow keys and remembers the tab', async () => {
@@ -164,7 +165,7 @@ describe('month', () => {
 
   it('shows the scene, the calendar and what is due next', async () => {
     const el = await show({ '/api/records': [row(1, { grp: 'Takeout' }), row(2, { grp: 'Takeout', amountCents: -750 })] });
-    expect(el.querySelector('app-world .say p')!.textContent).toMatch(/budget/i);
+    expect(el.querySelector('app-harbour .say p')!.textContent).toMatch(/budget/i);
     expect(el.querySelector('app-spend-calendar button[aria-label^="Sat 5 "], app-spend-calendar button[aria-label*=" 5 "]')!.getAttribute('aria-label')).toContain('€20.00');
     expect(el.querySelector('.due')!.textContent).toContain('Gym membership');
     expect(el.querySelector('.due a')!.getAttribute('href')).toBe('/recurring');
@@ -272,7 +273,7 @@ describe('month', () => {
       vi.useRealTimers();
     }
   };
-  const said = (el: HTMLElement) => [...el.querySelectorAll('app-world .say p, app-world .say small')].map((x) => x.textContent!.trim()).join(' | ');
+  const said = (el: HTMLElement) => [...el.querySelectorAll('app-harbour .say p, app-harbour .say small')].map((x) => x.textContent!.trim()).join(' | ');
 
   it('has Pip judge the whole month, not only fun', async () => {
     expect(said(await judged({ Groceries: 30000, Kiosk: 5000 }))).toContain("You're within budget, €150.00 free to spend.");
@@ -293,37 +294,24 @@ describe('month', () => {
     expect(cashLink(await show(cash({ hasAccount: false })))).toBeNull();
   });
 
-  const village = (items: string[], newest: string | null = null) => ({ '/api/village': { months: [], items, newest } });
-  const scene = (el: HTMLElement) => el.querySelector('app-world')!;
+  const scene = (el: HTMLElement) => el.querySelector('app-harbour')!;
+  const houses = (el: HTMLElement) => scene(el).querySelector('canvas')!.getAttribute('aria-label')!;
 
-  it('draws the earned village for this month and past ones', async () => {
-    const el = await show(village(['path', 'fence', 'lamp']));
-    expect([...scene(el).querySelectorAll('[data-item]')].map((x) => x.getAttribute('data-item'))).toEqual(['lamp', 'fence', 'path']);
-    expect(scene(el).textContent).toContain("Pip's village: 3 of 12 built");
-    const press = (name: string) => {
-      el.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!.click();
-      TestBed.tick();
-    };
-    press('Previous month');
-    expect(scene(el).querySelector('[data-item="lamp"]')).not.toBeNull();
+  it('gives the harbour a house per month, without asking for anything more', async () => {
+    const spent = { [month]: { Gifts: { cents: 200000, count: 1 } } };
+    const el = await show({ '/api/summary': { spend: spent, income: {} } });
+    const name = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    expect(houses(el)).toContain(`${name(month)} being built`);
+    expect(houses(el)).toContain(`${name(addMonths(month, -1))} empty`);
+    expect(houses(el)).toContain(`Pip is by the house for ${name(month)}`);
   });
 
-  it('tells about a new village item and marks it seen', async () => {
-    const posted = vi.spyOn(HttpClient.prototype, 'post');
-    const el = await show(village(['path'], 'path'));
-    expect(said(el)).toContain('A past month stayed within budget, so the village got a path!');
-    expect(posted.mock.calls.map((c) => c[0])).toEqual(['/api/village/seen']);
-    posted.mockRestore();
-  });
-
-  it('keeps the village and its news to itself while amounts are hidden', async () => {
-    hidden.set(true);
-    const posted = vi.spyOn(HttpClient.prototype, 'post');
-    const el = await show(village(['path'], 'path'));
-    expect(scene(el).querySelector('[data-item]')).toBeNull();
-    expect(scene(el).textContent).not.toContain('village');
-    expect(posted).not.toHaveBeenCalled();
-    posted.mockRestore();
+  it('shows the month the harbour picks, as the month control does', async () => {
+    const el = await show();
+    const picked = addMonths(month, -1);
+    (getDebugNode(scene(el))!.componentInstance as Harbour).pick.emit(picked);
+    TestBed.tick();
+    expect(el.querySelector('app-month-picker .lbl')!.textContent!.trim()).toBe(monthLabel(picked));
   });
 
   it('counts unplanned spend in the month card, as Pip does', async () => {
@@ -343,8 +331,8 @@ describe('month', () => {
   it('gives away no amount through Pip when amounts are hidden', async () => {
     hidden.set(true);
     const el = await judged({ Gifts: 200000 });
-    expect(el.querySelector('app-world')!.textContent).toContain('Amounts are hidden.');
-    expect(el.querySelector('app-world')!.innerHTML).not.toMatch(/[€$]\s?\d/);
+    expect(el.querySelector('app-harbour')!.textContent).toContain('Amounts are hidden.');
+    expect(el.querySelector('app-harbour')!.innerHTML).not.toMatch(/[€$]\s?\d/);
     expect(el.querySelector('.kpi.big')!.textContent).not.toMatch(/[€$]\s?\d/);
   });
 });

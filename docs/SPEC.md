@@ -157,13 +157,14 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 - Sent only to subscribed push devices.
 - Text: the month verdict level (nothing for none), bills due in the next 6 days, and the number of notices. Never amounts, merchants or group names.
 
-### Pip's village
+### Pip's harbour
 
-`shared/src/village.ts`, `GET /api/village`, `POST /api/village/seen`.
+`shared/src/harbour.ts`, computed in the browser from what Month already loads; nothing is stored.
 
-- A finished month is earned when its month verdict is within or funOver. Only the last 6 finished months are judged, those with spend and not before `wallet.completeFrom`, so older history does not fill the village at once.
-- Each earned month adds one of 12 items, in a fixed order. An earned month is never removed, by budget edits or later records.
-- State is `sync_state` key `village`: earned months and the number of items seen. `newest` is the latest item when it has not been seen. On the first call ever, what is there counts as seen.
+- Twelve houses, January to December. Each stands for the most recent such month up to today, so in January the other houses show last year.
+- A finished month looks good (within), tight (funOver, or no plan), over, or red (deficit), judged as on its Month page. Correcting its records changes its house.
+- The running month is a building site that rises with the days. A month without records or before `wallet.completeFrom` is an empty plot.
+- The lighthouse reaches as far as the finished months went well on average.
 
 ### Cash pocket
 
@@ -296,7 +297,7 @@ Other additions:
 - Motion: every animation, charts included, stops under `prefers-reduced-motion`, unless "Always animate" in Settings (per device, off by default) is on.
 - Phone menu: icon tiles, with the four screens opened most on this device first.
 - Phone Month: scene, spend, fun left, safe to spend, the most urgent notice and the next three payments, then the tabs Spending, Plan and Money. In Spending, pace, accounts and latest records open with "More on spending". The current month offers last month's recap.
-- Village: Pip's scene draws the earned items for the current and past months, and nothing when amounts are hidden. A new item is announced once.
+- Harbour: sky and season follow the time in Athens, the weather follows the month on screen. Tapping a house opens its month. A phone starts with the short view and remembers the choice. The scene is drawn only while visible, at 15 frames a second; with amounts hidden every house looks the same.
 - Payday plan: on Month for 5 days after pay, always on Forecast. Ticking a transfer marks it in last month's month close.
 - What if (Forecast): change or cancel bills, save more each month; a dashed line on the chart, safe to spend, lowest point, months to each goal and the amount invested for 10 years. Extra saving goes to the first unmet goal, else it counts as invested. Nothing is stored.
 - Settings: "Spending limit alerts" switch, hosted only; saves `limitAlerts`.

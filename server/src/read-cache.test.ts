@@ -78,7 +78,7 @@ const seeded = (): DatabaseSync => {
 };
 
 const PATHS = [
-  '/api/meta', '/api/summary', '/api/recurring', '/api/forecast', '/api/notices', '/api/payday', '/api/village',
+  '/api/meta', '/api/summary', '/api/recurring', '/api/forecast', '/api/notices', '/api/payday',
   '/api/cash', '/api/accounts', '/api/unclassified', '/api/possible-duplicates', '/api/cash-topups', '/api/cash-splits',
   '/api/actuals', `/api/month-close/${month}`, `/api/records?month=${month}`, `/api/year/${month.slice(0, 4)}`, '/api/balances/history',
 ];

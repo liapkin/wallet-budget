@@ -48,29 +48,6 @@ beforeEach(() => {
   setConfig(cfg);
 });
 
-test('village: finished good months, old ones seen at first, new ones kept and flagged until seen', async () => {
-  spendIn(0, 100);
-  spendIn(2, 100);
-  spendIn(3, 50_000); // over
-  spendIn(7, 100); // too old to count
-  assert.deepEqual((await call('/api/village')).body, { months: [monthBack(2)], items: ['path'], newest: null });
-  spendIn(1, 100);
-  const next = { months: [monthBack(2), monthBack(1)], items: ['path', 'fence'], newest: 'fence' };
-  assert.deepEqual((await call('/api/village')).body, next);
-  assert.equal((await call('/api/village/seen', 'POST')).status, 204);
-  spendIn(1, 50_000);
-  assert.deepEqual((await call('/api/village')).body, { ...next, newest: null });
-});
-
-test('village: months before completeFrom are not judged', async () => {
-  const cfg = getConfig();
-  cfg.wallet.completeFrom = monthBack(1);
-  setConfig(cfg);
-  spendIn(2, 100);
-  spendIn(1, 100);
-  assert.deepEqual((await call('/api/village')).body.months, [monthBack(1)]);
-});
-
 test('summary: single buys of 100 or more, without duplicates and linked core costs', async () => {
   spendIn(1, 9_999);
   spendIn(1, 10_000);
@@ -81,15 +58,12 @@ test('summary: single buys of 100 or more, without duplicates and linked core co
   db.exec('DELETE FROM core_links');
 });
 
-test('village: income above the salary covers spend above the plan', async () => {
+test('summary: income counts in the month it is filed under', async () => {
   const month = monthBack(1);
-  spendIn(1, 60_000);
-  assert.deepEqual((await call('/api/village')).body.months, []);
   // an advance paid the month before, counted in this one, and a bonus
   add(`${monthBack(2)}-28T10:00:00.000Z`, 80_000, { type: 'Income', grp: 'Income', month });
   add(`${month}-15T10:00:00.000Z`, 200_000, { type: 'Income', grp: 'Income' });
   assert.equal((await call('/api/summary')).body.income[month], 280_000);
-  assert.deepEqual((await call('/api/village')).body.months, [month]);
 });
 
 test('cash: count, pocket, gap, and late-entered old records', async () => {

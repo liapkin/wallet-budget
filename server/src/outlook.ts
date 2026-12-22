@@ -11,7 +11,6 @@ import { forecast, paydays, usualMonthly, type Forecast } from '../../shared/src
 import { merchantOf, monthClose, suggestGroup, type Transfer } from '../../shared/src/insights.ts';
 import { athensDay } from '../../shared/src/month.ts';
 import { paydayPlan, type PaydayPlan } from '../../shared/src/payday.ts';
-import { earnedMonths, VILLAGE_ITEMS } from '../../shared/src/village.ts';
 import { notices, type Notice } from '../../shared/src/notices.ts';
 import { daysBetween, recurring, recurringTotal, type RecurringItem } from '../../shared/src/recurring.ts';
 import type { Rec } from '../../shared/src/types.ts';
@@ -202,33 +201,6 @@ export const limitFacts = (): { month: string; limits: CloseLimit[] } =>
     const month = today.slice(0, 7);
     return { month, limits: closeLimits(capsFor(month, getConfig()), monthGroupSpend(month)) };
   });
-
-/** Judges the finished months and keeps what was earned. `markSeen` marks every item as seen. */
-export function villageOutlook(markSeen = false): { months: string[]; items: string[]; newest: string | null } {
-  const cfg = getConfig();
-  const { completeFrom, excludedGroups } = cfg.wallet;
-  const today = athensDay();
-  const current = today.slice(0, 7);
-  // years of history must not finish the village on the first day
-  const from = monthBack(today, 6);
-  const judged = stored(`village:${current}`, () => Object.entries(spendSummary())
-    .filter(([month, groups]) => month < current && month >= from && !(completeFrom && month < completeFrom)
-      && Object.entries(groups).some(([g, c]) => c.cents > 0 && g !== 'Income' && !excludedGroups.includes(g)))
-    .map(([month]) => {
-      const days = daysIn(month);
-      return { month, level: monthVerdict(cfg, statusOf(month), { day: days, total: days, current: false }).level };
-    }));
-  const row = db.prepare("SELECT value FROM sync_state WHERE key='village'").get() as { value: string } | undefined;
-  const saved = row ? (JSON.parse(row.value) as { months: string[]; seen: number }) : null;
-  const months = earnedMonths(saved?.months ?? [], judged);
-  const items = VILLAGE_ITEMS.slice(0, months.length);
-  // the first call ever shows what is already there as seen
-  const seen = markSeen || !saved ? items.length : saved.seen;
-  if (!saved || seen !== saved.seen || months.join() !== saved.months.join()) {
-    db.prepare("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('village', ?)").run(JSON.stringify({ months, seen }));
-  }
-  return { months, items, newest: items.length > seen ? items.at(-1)! : null };
-}
 
 export const noticesOutlook = (): Notice[] =>
   daily('notices', (today) => {

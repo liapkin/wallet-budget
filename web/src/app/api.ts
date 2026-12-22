@@ -40,7 +40,6 @@ export type Meta = {
   currency?: Currency; currencyLocked?: boolean;
 };
 export type CashSplit = Row & { paired: boolean; parts: { key: string; label: string; cents: number }[] };
-export type Village = { months: string[]; items: string[]; newest: string | null };
 export type Cash = { hasAccount: boolean; walletCents: number | null; count: CashCount | null; pocketCents: number | null; records: Row[] };
 export type CashSplits = { cashAccountId: string | null; emergency: string | null; items: CashSplit[] };
 export type MonthClose = { transfers: { key: string; label: string; from: string; to: string; cents: number; gap?: number; optional?: boolean }[]; done: string[] };
@@ -89,8 +88,6 @@ export class Api {
   forecast = () => firstValueFrom(this.http.get<{ account: string | null; forecast: Forecast | null }>('/api/forecast'));
   notices = () => firstValueFrom(this.http.get<Notice[]>('/api/notices'));
   payday = () => firstValueFrom(this.http.get<{ account: string | null; plan: PaydayPlan | null }>('/api/payday'));
-  village = () => firstValueFrom(this.http.get<Village>('/api/village'));
-  villageSeen = () => this.write(this.http.post<void>('/api/village/seen', {}));
   cash = () => firstValueFrom(this.http.get<Cash>('/api/cash'));
   countCash = (cents: number) => this.write(this.http.put<Cash & { gapCents: number | null }>('/api/cash/count', { cents }));
   dismissNotice = (key: string) => this.write(this.http.post<void>('/api/notices/dismiss', { key }));

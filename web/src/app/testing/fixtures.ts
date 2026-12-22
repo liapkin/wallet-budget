@@ -41,8 +41,6 @@ export const responses = (): Record<string, unknown> => ({
   '/api/notices': [],
   '/api/cash': { hasAccount: false, walletCents: null, count: null, pocketCents: null, records: [] },
   '/api/payday': { account: null, plan: null },
-  '/api/village': { months: [], items: [], newest: null },
-  '/api/village/seen': {},
   '/api/push/key': { key: null },
   '/api/wallet-categories': [],
   '/api/records': [row(1), row(2)],
