@@ -153,18 +153,18 @@ export function forecast(s: Scene, place: Of<'forecast'>): void {
   water(s);
   // the mast stands on the end of a pier, with stays down to it
   const deck = SEA + 9;
-  f.line(41, 42, 12, deck - 3, tint('#4c3a48'));
-  f.line(41, 42, 70, deck - 3, tint('#4c3a48'));
+  f.line(41, 57, 12, deck - 3, tint('#4c3a48'));
+  f.line(41, 57, 70, deck - 3, tint('#4c3a48'));
   pier(s, 78, deck);
-  f.r(39, 33, 4, deck - 36, tint('#6f4a38'));
-  f.r(39, 33, 1, deck - 36, tint('#a87850'));
-  for (let y = 45; y < deck - 5; y += 5) f.r(37, y, 8, 1, tint('#d8a970'));
-  s.pip(28, 11);
-  for (let j = 0; j < 11; j++) f.r(24 + (j >> 2), 29 + j, 35 - (j >> 2) * 2, 1, tint(j % 4 === 0 ? '#d8a970' : '#8a5a40'));
-  post(s, 62, deck - 3, 17);
+  f.r(39, 48, 4, deck - 51, tint('#6f4a38'));
+  f.r(39, 48, 1, deck - 51, tint('#a87850'));
+  for (let y = 60; y < deck - 5; y += 5) f.r(37, y, 8, 1, tint('#d8a970'));
+  s.pip(28, 26);
+  for (let j = 0; j < 11; j++) f.r(24 + (j >> 2), 44 + j, 35 - (j >> 2) * 2, 1, tint(j % 4 === 0 ? '#d8a970' : '#8a5a40'));
+  post(s, 70, deck - 3, 22);
   const sway = Math.round(Math.sin(t * 0.7) * 2);
-  f.line(48, 20, 62, 17 + sway, colour('#c98a3a'));
-  f.line(48, 21, 62, 18 + sway, colour('#c98a3a'));
-  f.line(48, 22, 62, 19 + sway, colour('#8a5a2c'));
-  f.r(62, 15 + sway, 3, 6, colour('#ffe08a'));
+  f.line(48, 35, 62, 32 + sway, colour('#c98a3a'));
+  f.line(48, 36, 62, 33 + sway, colour('#c98a3a'));
+  f.line(48, 37, 62, 34 + sway, colour('#8a5a2c'));
+  f.r(62, 30 + sway, 3, 6, colour('#ffe08a'));
 }
