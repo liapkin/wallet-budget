@@ -45,8 +45,7 @@ export function boat(frame: Frame, b: Boat): void {
   f.r(x - 21, y + 7, 43, 2, mix(sea, colour('#0b1030'), 0.5));
   if (!b.ashore) f.line(x - b.direction * 7, y - 5, x - b.direction * Math.round(17 + row * 5), y + 9, tint('#d8a970', 0.5));
 
-  const at = pipAt(b);
-  pip(frame, at.x, at.y, b.hop > 0 ? 'happy' : b.mood);
+  if (!b.ashore) crew(frame, b);
 
   // hull
   const rim = colour('#e8b27a');
@@ -66,6 +65,12 @@ export function boat(frame: Frame, b: Boat): void {
   f.light(lamp, y - 19, 34, colour('#ffab4a'), 0.22 + air.lamp * 0.5);
   if (air.lamp <= 0.2) return;
   for (let k = 0; k < 6; k++) f.r(lamp - 3 + Math.round(Math.sin(t * 3 + k * 1.7) * 2), y + 10 + k * 3, 7 - k, 1, mix(sea, colour('#ffc56e'), 0.75 - k * 0.1));
+}
+
+/** Pip in the boat, or standing where it went ashore. */
+export function crew(frame: Frame, b: Boat): void {
+  const at = pipAt(b);
+  pip(frame, at.x, at.y, b.hop > 0 ? 'happy' : b.mood);
 }
 
 /** Pip standing with the sprite's corner at `x`, `y`; the feet are 24 rows below. */

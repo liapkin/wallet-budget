@@ -6,6 +6,7 @@ import type { Mood } from '../../../../../shared/src/mood.ts';
 import { hidden } from '../privacy';
 import { deviceReducedMotion, phone } from '../viewport';
 import { Harbour } from './harbour';
+import { tallLayout, wideLayout } from './layout';
 import { HarbourScene, reachOf } from './scene';
 
 const state: Mood = { sky: 'day', weather: 'storm', season: 'winter', pip: 'sad', purse: 0 };
@@ -164,6 +165,19 @@ describe('harbour', () => {
       const pip = scene.pipBox();
       expect(visible(month)).toBe(months[month]!.look !== 'empty');
       expect(pip.y >= 0 && pip.y + pip.height <= 125 && pip.x >= 0 && pip.x + pip.width <= 190, `Pip at month ${month}`).toBe(true);
+    }
+  });
+
+  it('stands Pip on the terrace of a house up the hill, never past its edge', () => {
+    for (const [shape, layout, columns, rows] of [['wide', wideLayout(), 396, 224], ['tall', tallLayout(11), 196, 242]] as const) {
+      const scene = new HarbourScene();
+      scene.resize(shape, columns, rows, rows - layout.sea, 11, new Uint32Array(columns * rows));
+      for (const [month, spot] of layout.spots.entries()) {
+        if (!spot.e) continue;
+        scene.show({ slots: months, selected: month, weather: 'sun', pip: 'calm', clock: { season: 1, tod: 1 }, reach: 1 });
+        const pip = scene.pipBox();
+        expect([pip.x >= spot.x - 5, pip.x + pip.width <= spot.x + 38 + 1, pip.y + pip.height], `${shape} ${month}`).toEqual([true, true, layout.sea - 6 - spot.e]);
+      }
     }
   });
 

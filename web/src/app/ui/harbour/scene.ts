@@ -1,7 +1,7 @@
 /** The whole picture: what is shown, how it moves, and what a tap lands on. */
 import type { HarbourSlot } from '../../../../../shared/src/harbour.ts';
 import type { Mood } from '../../../../../shared/src/mood.ts';
-import { boat, pipAt, type Boat } from './boat';
+import { boat, crew, pipAt, type Boat } from './boat';
 import { clamp, colour, FrameBuffer, lerp } from './buffer';
 import { garlands, hill, quay, beside } from './land';
 import { tallLayout, wideLayout, type Layout } from './layout';
@@ -26,6 +26,8 @@ export type Hit = { kind: 'house'; index: number } | { kind: 'lighthouse' } | { 
 
 const SCORE = { good: 1, tight: 2 / 3, over: 1 / 3, red: 0 };
 const REACH_UNKNOWN = 0.6;
+/** Height of a roof above its walls. */
+const ROOF = 16;
 
 /** How far the light carries: the average look of the finished months. */
 export function reachOf(slots: readonly HarbourSlot[]): number {
@@ -81,12 +83,21 @@ export class HarbourScene {
     const lot = this.lots[picture.selected]!;
     const floor = this.layout.sea - 6 - lot.e;
     // houses up the hill are reached on foot; the boat waits at the quay
-    this.boat.ashore = lot.e ? { x: lot.x + 34, y: floor } : null;
+    this.boat.ashore = lot.e ? { x: this.clearEnd(lot), y: floor } : null;
     // a short view moves up the hill to keep the viewed house in it
     this.buffer.oy = Math.min(this.top, Math.max(0, floor - lot.h - 26));
     this.target = this.home();
     if (this.adrift) this.moor();
     this.adrift = false;
+  }
+
+  /** The end of a terrace, x - 5 to x + 38, where the roofs of the row below hide Pip least. */
+  private clearEnd(lot: Lot): number {
+    const roofs = this.lots.filter((l) => l.e < lot.e && l.e + l.h + ROOF > lot.e).map((l) => l.x + 17);
+    const room = (x: number) => Math.min(...roofs.map((roof) => Math.abs(roof - x)));
+    // the narrowest phone cuts 4 columns off the left of the world
+    const [left, right] = [Math.max(lot.x + 9, 17), lot.x + 25];
+    return room(left) > room(right) ? left : right;
   }
 
   private home(): number {
@@ -146,6 +157,8 @@ export class HarbourScene {
       if (lot.progress !== null) site(scene, lot, i);
       else if (lot.look === 'empty') emptyPlot(scene, lot);
       else house(scene, lot, i, glows);
+      // behind the roofs of the row below, like the terrace Pip stands on
+      if (this.boat.ashore && i === picture.selected) crew(scene, this.boat);
     }
     quay(scene, layout.width);
     garlands(scene, lots, glows);
