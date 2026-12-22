@@ -47,6 +47,16 @@ describe('Settings', () => {
     if (hidden()) togglePrivacy();
   });
 
+  it('offers the demo switch only where the server has a demo database', async () => {
+    const { fixture } = await mount();
+    const card = () => fixture.nativeElement.querySelector('label.demo');
+    expect(card()).toBeNull();
+    refresh.applyMeta({ groups: [], excludedGroups: [], accounts: [], months: [], demoSwitch: true });
+    fixture.detectChanges();
+    expect(card()).not.toBeNull();
+    expect(card().querySelector('input').checked).toBe(false);
+  });
+
   async function mount() {
     const fixture = TestBed.createComponent(Settings);
     fixture.detectChanges();

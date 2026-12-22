@@ -1,4 +1,5 @@
 import { afterRenderEffect, booleanAttribute, Component, DestroyRef, computed, effect, ElementRef, inject, input, model, output, signal, viewChild } from '@angular/core';
+import { storageKey } from './demo';
 import { Icon } from './icons';
 import { placeMenu } from './placement';
 import { closeOnOutside } from './popover';
@@ -198,7 +199,7 @@ export class Combo {
     const k = this.recentKey();
     if (!k) return [];
     try {
-      const v = JSON.parse(localStorage.getItem(k) ?? '[]');
+      const v = JSON.parse(localStorage.getItem(storageKey(k)) ?? '[]');
       return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
     } catch {
       return [];
@@ -212,7 +213,7 @@ export class Combo {
     const k = this.recentKey();
     if (k && !o.create) {
       try {
-        localStorage.setItem(k, JSON.stringify([o.value, ...this.loadRecent().filter((v) => v !== o.value)].slice(0, 5)));
+        localStorage.setItem(storageKey(k), JSON.stringify([o.value, ...this.loadRecent().filter((v) => v !== o.value)].slice(0, 5)));
       } catch {
         // storage unavailable: recents are a convenience only
       }

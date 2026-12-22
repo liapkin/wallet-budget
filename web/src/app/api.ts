@@ -35,6 +35,8 @@ export type Row = {
 export type CoreCandidates = { linked: Row[]; suggested: Row[]; others: Row[]; fed?: Row[] };
 export type Meta = {
   groups: string[]; excludedGroups: string[]; accounts: string[]; months: string[]; demo?: boolean; lastSync?: string | null; completeFrom?: string | null;
+  /** Hosted only: the server has a separate demo database to switch to. */
+  demoSwitch?: boolean;
   currency?: Currency; currencyLocked?: boolean;
 };
 export type CashSplit = Row & { paired: boolean; parts: { key: string; label: string; cents: number }[] };

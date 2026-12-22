@@ -374,3 +374,11 @@ body:has(dialog[open]) { overflow: hidden; }
   .toast-stack { left: var(--sp-3); right: var(--sp-3); max-width: none; }
   .toast { text-align: center; }
 }
+
+/* Demo mode bar (app.html); here because app.css is near its size budget */
+.demo-bar { --demo-h: calc(52px + env(safe-area-inset-top)); position: sticky; top: 0; z-index: 41; box-sizing: border-box; height: var(--demo-h); display: flex; align-items: center; justify-content: center; gap: var(--sp-3); padding: env(safe-area-inset-top) var(--sp-3) 0; background: color-mix(in oklab, var(--accent) 14%, var(--surface)); border-bottom: 1px solid var(--accent); color: var(--text); font-weight: 700; }
+.demo-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.demo-bar button { flex: none; min-height: 44px; }
+@media (max-width: 800px) {
+  .demo-bar ~ header.topbar { top: calc(52px + env(safe-area-inset-top)); padding-top: var(--sp-2); }
+}

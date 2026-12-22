@@ -3,6 +3,7 @@ import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/
 import { NavigationError, PreloadAllModules, provideRouter, withInMemoryScrolling, withNavigationErrorHandler, withPreloading, withViewTransitions } from '@angular/router';
 import { routes } from './app.routes';
 import { accessInterceptor } from './access';
+import { demoInterceptor } from './ui/demo';
 
 const CHUNK_RELOAD_KEY = 'chunk-reload';
 const CHUNK_RELOAD_WINDOW_MS = 10_000;
@@ -24,7 +25,7 @@ function isChunkLoadError(error: unknown): boolean {
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideHttpClient(withFetch(), withInterceptors([accessInterceptor])),
+    provideHttpClient(withFetch(), withInterceptors([accessInterceptor, demoInterceptor])),
     provideRouter(
       routes,
       withPreloading(PreloadAllModules),

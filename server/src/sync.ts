@@ -7,7 +7,7 @@ import { toDelete } from './reconcile.ts';
 import { toCents } from '../../shared/src/money.ts';
 import { athensDay } from '../../shared/src/month.ts';
 import type { SyncJob } from '../../shared/src/sync-job.ts';
-import { runtimeEnv, type SyncController } from './runtime.ts';
+import { perDatabase, runtimeEnv, type SyncController } from './runtime.ts';
 
 type Stage = 'accounts' | 'categories' | 'records' | 'edited' | 'deletions' | 'crypto' | 'etf' | 'pipeline';
 type Cursor = {
@@ -109,12 +109,13 @@ export const SETTLED = `COALESCE(json_extract(raw_json, '$.recordState'), 'clear
 export const cashAccount = () => db.prepare("SELECT id, currency FROM accounts WHERE name='Cash'").get() as { id: string; currency: string } | undefined;
 
 type Withdrawal = { extId: string; cents: number; dateUtc: string };
-const adding = new Set<string>();
+const adding = perDatabase(() => new Set<string>());
 
 /** Creates the Cash side of the transfer in Wallet, paired to the existing ATM record. */
 export async function createCashSide(w: Withdrawal, accountId: string): Promise<{ extId: string } | { error: string }> {
-  if (adding.has(w.extId)) return { error: 'already being added' };
-  adding.add(w.extId);
+  const busy = adding();
+  if (busy.has(w.extId)) return { error: 'already being added' };
+  busy.add(w.extId);
   try {
     // claimed before the await: the automatic step never tries a withdrawal twice, nor recreates what the user deleted
     db.prepare('INSERT OR IGNORE INTO cash_topups (ext_id) VALUES (?)').run(w.extId);
@@ -134,7 +135,7 @@ export async function createCashSide(w: Withdrawal, accountId: string): Promise<
     runPipeline();
     return { extId: result.record.id };
   } finally {
-    adding.delete(w.extId);
+    busy.delete(w.extId);
   }
 }
 
@@ -386,14 +387,17 @@ export async function sync({ full = false } = {}): Promise<{ inserted: number; u
   return { inserted: job.inserted, updated: job.updated, deleted: job.deleted };
 }
 
-let running: ReturnType<typeof sync> | undefined;
-export const syncOnce = (): ReturnType<typeof sync> => (running ??= sync().finally(() => (running = undefined)));
+const running = perDatabase(() => ({ job: undefined as ReturnType<typeof sync> | undefined }));
+export const syncOnce = (): ReturnType<typeof sync> => {
+  const state = running();
+  return (state.job ??= sync().finally(() => (state.job = undefined)));
+};
 export const lastSync = (): string | null => state('last_sync') ?? null;
 
 export const localSyncController: SyncController = {
   start: () => {
     const job = beginSync();
-    if (job.status === 'running' && !running) void syncOnce().catch(() => undefined);
+    if (job.status === 'running' && !running().job) void syncOnce().catch(() => undefined);
     return job;
   },
   status: readJob,

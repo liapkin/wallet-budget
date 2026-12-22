@@ -44,6 +44,8 @@ CREATE INDEX IF NOT EXISTS records_source_date ON records(source, date_utc);
 CREATE INDEX IF NOT EXISTS records_grp ON records(grp);
 `;
 
+export const APP_TABLES = [...SCHEMA.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
+
 const normalizeConfig = (cfg: Config): Config => ({
   ...cfg,
   currency: cfg.currency ?? 'EUR',

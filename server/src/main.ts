@@ -20,7 +20,7 @@ import { toCents } from '../../shared/src/money.ts';
 import { isPocket } from '../../shared/src/cash.ts';
 import { holdingsHistory, holdingsSummary, type CryptoQuotes } from '../../shared/src/crypto.ts';
 import type { Config } from '../../shared/src/types.ts';
-import { currentRuntime, runtimeEnv } from './runtime.ts';
+import { currentRuntime, perDatabase, runtimeEnv } from './runtime.ts';
 
 const isDemo = (): boolean => runtimeEnv().DEMO === '1';
 export const app = express();
@@ -96,7 +96,7 @@ export const getMeta = () => {
     memo(`meta:${c}`, () => (db.prepare(`SELECT DISTINCT ${c} AS v FROM records WHERE ${s.sql} ${order}`).all(...s.args) as { v: string }[]).map((r) => r.v));
   const cfg = getConfig();
   const { groups, excludedGroups } = cfg.wallet;
-  return { demo: isDemo(), currency: cfg.currency, currencyLocked: isDemo() || currencyLocked(), groups, excludedGroups, accounts: col('account', 'ORDER BY 1'), months: col('month', 'ORDER BY 1 DESC'), lastSync: lastSync(), completeFrom: cfg.wallet.completeFrom ?? null };
+  return { demo: isDemo(), currency: cfg.currency, currencyLocked: isDemo() || currencyLocked(), groups, excludedGroups, accounts: col('account', 'ORDER BY 1'), months: col('month', 'ORDER BY 1 DESC'), lastSync: lastSync(), completeFrom: cfg.wallet.completeFrom ?? null, ...(runtimeEnv().HOSTED === '1' && { demoSwitch: true }) };
 };
 
 app.get('/api/meta', (req, res) => {
@@ -128,14 +128,15 @@ app.get('/api/holdings/:kind', (req, res) => {
   res.json(holdingsPayload(kind as 'crypto' | 'etf'));
 });
 
-const refreshing = new Map<string, Promise<void>>();
+const refreshing = perDatabase(() => new Map<string, Promise<void>>());
 app.post('/api/holdings/:kind/refresh', async (req, res, next) => {
   try {
     if (isDemo()) bad('Disabled in demo mode');
     const { kind } = req.params;
     if (kind !== 'crypto' && kind !== 'etf') bad('kind must be crypto or etf');
-    let job = refreshing.get(kind);
-    if (!job) refreshing.set(kind, (job = refreshHoldings(kind as 'crypto' | 'etf').finally(() => refreshing.delete(kind))));
+    const jobs = refreshing();
+    let job = jobs.get(kind);
+    if (!job) jobs.set(kind, (job = refreshHoldings(kind as 'crypto' | 'etf').finally(() => jobs.delete(kind))));
     try {
       await job;
     } catch (e) {
@@ -685,6 +686,7 @@ app.get('/api/push/key', (req, res) => {
 
 // Never log subscriptions: the endpoint is a bearer URL for pushing to this device.
 app.post('/api/push/subscribe', (req, res) => {
+  if (isDemo()) bad('Disabled in demo mode');
   const { endpoint, keys } = req.body ?? {};
   let https = false;
   try {
@@ -696,6 +698,7 @@ app.post('/api/push/subscribe', (req, res) => {
 });
 
 app.delete('/api/push/subscribe', (req, res) => {
+  if (isDemo()) bad('Disabled in demo mode');
   const endpoint = req.body?.endpoint;
   if (typeof endpoint !== 'string' || !endpoint) bad('endpoint required');
   db.prepare('DELETE FROM push_subscriptions WHERE endpoint=?').run(endpoint);

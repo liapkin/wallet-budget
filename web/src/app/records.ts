@@ -8,6 +8,7 @@ import { Api, type Row } from './api';
 import { athensDay } from '../../../shared/src/month.ts';
 import type { parseEntry } from '../../../shared/src/quick-entry.ts';
 import { athensNow, currentMonth, dayLabel, groupColor, groupDot, HOLLOW } from './format';
+import { storageKey } from './ui/demo';
 import { Combo, type ComboOption } from './ui/combo';
 import { DateTime } from './ui/date-time';
 import { Icon } from './ui/icons';
@@ -521,11 +522,11 @@ export class Records {
   protected setToWallet(e: Event) {
     const on = (e.target as HTMLInputElement).checked;
     this.savedToWallet.set(on);
-    try { localStorage.setItem('addToWallet', on ? '1' : '0'); } catch { /* preference remains for this session */ }
+    try { localStorage.setItem(storageKey('addToWallet'), on ? '1' : '0'); } catch { /* preference remains for this session */ }
   }
 
   private readAddToWallet() {
-    try { return localStorage.getItem('addToWallet') === '1'; } catch { return false; }
+    try { return localStorage.getItem(storageKey('addToWallet')) === '1'; } catch { return false; }
   }
 
   protected onBackdrop(e: MouseEvent) {

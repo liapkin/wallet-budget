@@ -5,16 +5,19 @@ import seed from '../../config/seed-config.example.json' with { type: 'json' };
 import { seedToConfig } from '../../shared/src/seed.ts';
 import { initializeSchema } from '../../server/src/db.ts';
 import { app } from '../../server/src/main.ts';
+import { seedDemo } from '../../server/src/demo-data.ts';
 import { beginSync, localSyncController, runSyncStep } from '../../server/src/sync.ts';
 import { withRuntime, type Runtime, type SyncController } from '../../server/src/runtime.ts';
 import type { SyncJob } from '../../shared/src/sync-job.ts';
 import { accessToken, verifyAccessJwt, type AccessSettings } from './access.ts';
+import { objectName } from './demo.ts';
 import { DurableDatabase, type DurableStorage } from './database.ts';
 import { MigrationStore } from './migration.ts';
 import { routeKey, UsageMeter } from './meter.ts';
 import { nextReminderAt } from '../../shared/src/habits.ts';
 import { nextWeeklyAt } from '../../shared/src/weekly.ts';
 import type { Config } from '../../shared/src/types.ts';
+import { athensDay } from '../../shared/src/month.ts';
 import { limitFacts, weeklyFacts } from '../../server/src/outlook.ts';
 import { canRunSync, nextAlarmAt, sendLimits, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from './schedule.ts';
 
@@ -92,6 +95,8 @@ export class BudgetObject extends DurableObject<Env> {
   private readonly sync: CloudSyncController;
   private readonly recovery: DurableObjectStorage;
   private readonly usage = new UsageMeter();
+  /** Known from the object's own id, never from a request. */
+  private readonly demo: boolean;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -99,8 +104,11 @@ export class BudgetObject extends DurableObject<Env> {
     this.migration = new MigrationStore(this.db);
     this.recovery = ctx.storage;
     this.sync = new CloudSyncController((time) => this.arm(time));
-    this.runtime = { db: this.db, env: runtimeEnv(env), sync: this.sync };
+    this.demo = ctx.id.equals(env.BUDGET.idFromName('demo'));
+    // the demo gets no credentials and no sync controller, so nothing in it can reach outside or arm an alarm
+    this.runtime = this.demo ? { db: this.db, env: { HOSTED: env.HOSTED, DEMO: '1' } } : { db: this.db, env: runtimeEnv(env), sync: this.sync };
     ctx.blockConcurrencyWhile(async () => {
+      if (this.demo) return initializeSchema(this.db);
       const initial = env.PREVIEW_SEED === '1' ? seedToConfig(seed as Parameters<typeof seedToConfig>[0]) : undefined;
       initializeSchema(this.db, initial);
       if (env.PREVIEW_SEED === '1') this.migration.markReady();
@@ -145,8 +153,46 @@ export class BudgetObject extends DurableObject<Env> {
     return new Response(JSON.stringify({ error: 'not found' }), { status: 404, headers });
   }
 
+  private async demoRequest(request: Request, path: string): Promise<Response> {
+    if (!path.startsWith('/api/')) return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
+    return this.api(request, path, () => this.freshDemo());
+  }
+
+  /** Demo data is rebuilt on the first request of each Athens day. */
+  private async freshDemo(): Promise<void> {
+    const day = athensDay();
+    const stale = () => this.ctx.storage.kv.get<string>('demo_day') !== day;
+    if (!stale()) return;
+    await this.ctx.blockConcurrencyWhile(async () => {
+      if (!stale()) return;
+      withRuntime(this.runtime, () => seedDemo(seed as Parameters<typeof seedDemo>[0]));
+      this.ctx.storage.kv.put('demo_day', day);
+    });
+  }
+
+  /** Runs one request through Express, metering the rows it reads and writes. */
+  private async api(request: Request, path: string, prepare?: () => Promise<void>): Promise<Response> {
+    const { result, meter } = await this.usage.track(routeKey(request.method, path), async () => {
+      await prepare?.();
+      return withRuntime(this.runtime, () => handleAsNodeRequest(EXPRESS_PORT, request));
+    });
+    const response = new Response(result.body, result);
+    response.headers.set('x-rows-read', String(meter.rowsRead));
+    response.headers.set('x-rows-written', String(meter.rowsWritten));
+    return response;
+  }
+
   async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
+    const response = await (this.demo ? this.demoRequest(request, path) : this.ownerRequest(request, path));
+    if (!path.startsWith('/api/')) return response;
+    // the page checks this against its own mode and drops an answer from the wrong database
+    const marked = new Response(response.body, response);
+    marked.headers.set('x-demo', this.demo ? '1' : '0');
+    return marked;
+  }
+
+  private async ownerRequest(request: Request, path: string): Promise<Response> {
     if (this.env.RECOVERY_ENABLED === '1') {
       if (path.startsWith('/__cloud/recovery/')) return this.recoveryRequest(request);
       if (path === '/__cloud/export') return this.migration.handle(request);
@@ -166,16 +212,13 @@ export class BudgetObject extends DurableObject<Env> {
     if (path.startsWith('/__cloud/')) return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
     if (!this.migration.ready()) return new Response('Maintenance', { status: 503, headers: { 'cache-control': 'no-store', 'retry-after': '60' } });
     if (!path.startsWith('/api/')) return withRuntime(this.runtime, () => handleAsNodeRequest(EXPRESS_PORT, request));
-    const { result, meter } = await this.usage.track(routeKey(request.method, path), () =>
-      withRuntime(this.runtime, () => handleAsNodeRequest(EXPRESS_PORT, request)));
-    if (request.method === 'PUT' && path === '/api/config' && result.ok) await this.arm(this.syncDue()); // habit times or the weekly summary may have changed
-    const response = new Response(result.body, result);
-    response.headers.set('x-rows-read', String(meter.rowsRead));
-    response.headers.set('x-rows-written', String(meter.rowsWritten));
+    const response = await this.api(request, path);
+    if (request.method === 'PUT' && path === '/api/config' && response.ok) await this.arm(this.syncDue()); // habit times or the weekly summary may have changed
     return response;
   }
 
   async alarm(): Promise<void> {
+    if (this.demo) return;
     const flags = { ready: this.migration.ready(), migrationEnabled: this.env.MIGRATION_ENABLED === '1', recoveryEnabled: this.env.RECOVERY_ENABLED === '1' };
     if (!canRunSync(flags)) {
       await this.arm(Date.now() + BLOCKED_RETRY_MS);
@@ -219,7 +262,7 @@ export default {
     }
 
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/__cloud/')) {
-      const id = env.BUDGET.idFromName('owner');
+      const id = env.BUDGET.idFromName(url.pathname.startsWith('/__cloud/') ? 'owner' : objectName(request.headers));
       const response = await env.BUDGET.get(id).fetch(request);
       const headers = new Headers(response.headers);
       headers.set('cache-control', 'no-store');

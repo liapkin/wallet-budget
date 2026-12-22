@@ -12,6 +12,7 @@ export class Refresh {
   readonly syncing = signal(false);
   /** `null` means metadata has not confirmed a safe mode yet. */
   readonly demo = signal<boolean | null>(null);
+  readonly demoSwitch = signal(false);
   readonly currencyLocked = signal(true);
   readonly walletAvailable = computed(() => this.demo() === false && currency() === 'EUR');
   private api = inject(Api);
@@ -31,6 +32,7 @@ export class Refresh {
     currency.set(meta.currency === 'USD' ? 'USD' : 'EUR');
     this.currencyLocked.set(meta.currencyLocked !== false);
     this.demo.set(meta.demo === true);
+    this.demoSwitch.set(meta.demoSwitch === true);
     if (!this.walletAvailable()) {
       this.cancelPolling();
       this.syncing.set(false);

@@ -1,5 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { seedToConfig } from '../../shared/src/seed.ts';
+import type { Database, Runtime, Statement } from './runtime.ts';
 
 process.env.BUDGET_DB = ':memory:';
 process.env.DEMO = '1';
@@ -51,4 +55,31 @@ test('indexes serve month list, deletions scan and unclassified queries', async 
   const arg = ['2026-03', '2026-02-01', undefined];
   q.forEach((sql, i) => assert.doesNotMatch(plan(sql, ...(arg[i] ? [arg[i]] : [])), /SCAN records\b(?! USING)/, sql));
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM records WHERE grp='Other'").get() as { n: number }).n, 40);
+});
+
+test('two databases never see each other\'s cached values', async () => {
+  const { memo } = await import('./memo.ts');
+  const { initializeSchema, db } = await import('./db.ts');
+  const { spendSummary } = await import('./pipeline.ts');
+  const { withRuntime } = await import('./runtime.ts');
+  const make = (cents: number): Runtime => {
+    const sqlite = new DatabaseSync(':memory:');
+    const database: Database = { prepare: (sql) => sqlite.prepare(sql) as Statement, exec: (sql) => sqlite.exec(sql), transaction: (fn) => fn() };
+    initializeSchema(database, seedToConfig(JSON.parse(readFileSync(new URL('../../config/seed-config.example.json', import.meta.url), 'utf8'))));
+    sqlite.prepare(`INSERT INTO records (source, type, grp, month, amount_cents) VALUES ('api', 'Expenses', 'Groceries', '2026-01', ?)`).run(cents);
+    return { db: database, env: {} };
+  };
+  const a = make(-100), b = make(-200);
+  const spent = (r: Runtime) => withRuntime(r, () => spendSummary()['2026-01'].Groceries.cents);
+  const own = (r: Runtime, value: string) => withRuntime(r, () => memo('same-key', () => value));
+  assert.equal(own(a, 'a'), 'a');
+  assert.equal(own(b, 'b'), 'b');
+  const first = [spent(a), spent(b)];
+  assert.notEqual(first[0], first[1]);
+  assert.deepEqual([spent(b), spent(a)], [first[1], first[0]]);
+  withRuntime(a, () => db.prepare('UPDATE records SET amount_cents=-300').run());
+  assert.equal(own(b, 'stale'), 'b', 'a write in one database keeps the other cache');
+  assert.equal(spent(b), first[1]);
+  assert.notEqual(spent(a), first[0]);
+  assert.equal(own(a, 'again'), 'again');
 });

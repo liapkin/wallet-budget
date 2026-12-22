@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import type { Currency } from '../../../shared/src/types.ts';
 import { Api } from './api';
 import { currency } from './format';
+import { demoMode, enterDemo, exitDemo } from './ui/demo';
 import { hidden, togglePrivacy } from './ui/privacy';
 import { Refresh } from './ui/refresh';
 import { setTheme, theme } from './ui/theme';
@@ -13,7 +14,7 @@ import { alwaysAnimate, setAlwaysAnimate } from './ui/viewport';
   selector: 'app-settings',
   imports: [RouterLink],
   styles: `
-    .weekly, .limits, .habits { min-height: 44px; }
+    .weekly, .limits, .habits, .demo { min-height: 44px; }
     .habits { display: inline-flex; align-items: center; }
     @media (max-width: 640px) { select { width: 100%; } }
     @media (hover: none) { .shortcut { display: none; } }
@@ -57,9 +58,16 @@ import { alwaysAnimate, setAlwaysAnimate } from './ui/viewport';
       <p class="muted">Sunday at 18:00, on devices with reminders turned on. No amounts, shops or group names.</p>
       <label class="switch limits"><input type="checkbox" [checked]="limits()" [disabled]="weeklyBlocked()" (change)="setAlert('limitAlerts', $event)" /> Spending limit alerts</label>
       <p class="muted">One notification when a limit is close. No amounts, shops or group names.</p>
-      @if (localOnly()) { <p class="muted">Available in the hosted app only.</p> }
+      @if (localOnly()) { <p class="muted">{{ demoMode() ? 'Not available in demo mode.' : 'Available in the hosted app only.' }}</p> }
       <a class="habits" routerLink="/habits">Turn reminders on in Habits</a>
     </section>
+    @if (refresh.demoSwitch()) {
+      <section class="card">
+        <h2>Demo mode</h2>
+        <label class="switch demo"><input type="checkbox" [checked]="demoMode()" (change)="setDemo($event)" /> Show demo data</label>
+        <p class="muted">Made-up data to show others. Your data is untouched, and the demo starts fresh each day.</p>
+      </section>
+    }
   `,
 })
 export class Settings {
@@ -67,6 +75,7 @@ export class Settings {
   private toast = inject(Toast);
   protected refresh = inject(Refresh);
   protected currency = currency;
+  protected demoMode = demoMode;
   protected theme = theme;
   protected hidden = hidden;
   protected togglePrivacy = togglePrivacy;
@@ -95,6 +104,11 @@ export class Settings {
   protected chooseCurrency(event: Event) {
     const value = (event.target as HTMLSelectElement).value;
     if (!this.blocked() && (value === 'EUR' || value === 'USD')) this.selected.set(value);
+  }
+
+  protected setDemo(event: Event) {
+    if ((event.target as HTMLInputElement).checked) enterDemo();
+    else exitDemo();
   }
 
   protected chooseTheme(event: Event) {

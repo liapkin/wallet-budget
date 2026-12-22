@@ -6,6 +6,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { currency, dayLabel, fmt } from './format';
 import { Api } from './api';
 import { Brand } from './ui/brand';
+import { demoMode, exitDemo, reloadIfSwitched, storageKey } from './ui/demo';
 import { Icon } from './ui/icons';
 import { Palette } from './ui/palette';
 import { Pip } from './ui/pip';
@@ -21,7 +22,7 @@ const TAB_BAR = new Set(['month', 'records', 'inbox']);
 /** How often each menu screen was opened on this device. */
 const readVisits = (): Record<string, number> => {
   try {
-    const v = JSON.parse(localStorage.getItem('nav-counts') ?? '{}');
+    const v = JSON.parse(localStorage.getItem(storageKey('nav-counts')) ?? '{}');
     return v && typeof v === 'object' ? v : {};
   } catch {
     return {};
@@ -36,6 +37,8 @@ const readVisits = (): Record<string, number> => {
 })
 export class App {
   protected nav = NAV;
+  protected demoMode = demoMode;
+  protected exitDemo = () => exitDemo();
   protected refresh = inject(Refresh);
   protected access = inject(Access);
   private api = inject(Api);
@@ -122,7 +125,7 @@ export class App {
 
   private countVisit(path: string) {
     this.visits.update((v) => ({ ...v, [path]: (Number(v[path]) || 0) + 1 }));
-    try { localStorage.setItem('nav-counts', JSON.stringify(this.visits())); } catch { /* storage unavailable: counts last for this session */ }
+    try { localStorage.setItem(storageKey('nav-counts'), JSON.stringify(this.visits())); } catch { /* storage unavailable: counts last for this session */ }
   }
 
   protected openMenu() {
@@ -143,9 +146,17 @@ export class App {
     this.moreBtn()?.nativeElement.focus();
   }
 
+  @HostListener('window:pageshow')
+  @HostListener('window:focus')
+  onShown() {
+    reloadIfSwitched();
+  }
+
   @HostListener('document:visibilitychange')
   onVisibilityChange() {
     const away = document.visibilityState === 'hidden';
+    // returning early keeps the old page blurred while the other mode loads
+    if (!away && reloadIfSwitched()) return;
     this.backgrounded.set(away);
     if (away) return void (this.hiddenAt = Date.now());
     // the server syncs hourly on its own; an installed app resumed later would keep showing what it loaded before

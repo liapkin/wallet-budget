@@ -32,6 +32,18 @@ const storage = new AsyncLocalStorage<Runtime>();
 export const currentRuntime = (): Runtime | undefined => storage.getStore();
 export const runtimeEnv = (): Record<string, string | undefined> => currentRuntime()?.env ?? process.env;
 
+const LOCAL_DATABASE = {};
+/** Module-level state, one copy per database: two Durable Objects can share one isolate. */
+export function perDatabase<T extends object>(make: () => T): () => T {
+  const states = new WeakMap<object, T>();
+  return () => {
+    const key = currentRuntime()?.db ?? LOCAL_DATABASE;
+    let state = states.get(key);
+    if (!state) states.set(key, (state = make()));
+    return state;
+  };
+}
+
 export function withRuntime<T>(runtime: Runtime, fn: () => T): T {
   return storage.run(runtime, fn);
 }

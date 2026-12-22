@@ -50,7 +50,7 @@ Local server listens on localhost only. The database, exports, `.env` and person
 
 ## Private hosting and Android
 
-Optional Cloudflare deployment serves this app from a free HTTPS address, with owner-only Cloudflare Access and a SQLite-backed Durable Object. Install through Android Chrome's menu; viewing and edits require internet. Local mode and demo remain available, without automatic database synchronization.
+Optional Cloudflare deployment serves this app from a free HTTPS address, with owner-only Cloudflare Access and a SQLite-backed Durable Object. Install through Android Chrome's menu; viewing and edits require internet. Local mode and demo remain available, without automatic database synchronization. In the hosted app, the Demo mode switch in Settings swaps in made-up data from a separate database, for showing the app to others.
 
 Habits are a daily checklist with optional reminder times, seeded from `habits` in the seed config. Reminders are Web Push and hosted only: Android Chrome receives them; on iOS the app must be added to the Home Screen first. VAPID setup: [cloud/OPERATIONS.md](cloud/OPERATIONS.md).
 

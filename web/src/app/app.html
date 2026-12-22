@@ -4,6 +4,12 @@
     <button class="primary" type="button" (click)="access.reload()">{{ problem === 'session' ? 'Reload and sign in' : 'Reload' }}</button>
   </section>
 }
+@if (demoMode()) {
+  <div class="demo-bar">
+    <span>Demo, made-up data</span>
+    <button type="button" (click)="exitDemo()">Exit demo</button>
+  </div>
+}
 <header class="topbar">
   @if (title()) { <h1>{{ title() }}</h1> } @else { <app-brand /> }
   @if (refresh.syncing()) { <span class="spin" role="status" aria-label="Fetching"></span> }

@@ -310,6 +310,16 @@ Other additions:
 - Purse: money left in the budget measured against the fun plan. 0 with no fun plan or nothing left; otherwise 1 to 4 (up to 25%, 50%, 75%, more).
 - With amounts hidden, weather is sun, Pip calm and purse 2. Sky and season still follow the clock and calendar.
 
+### Demo mode (hosted)
+
+- "Demo mode" switch in Settings, shown only when hosted. It sets the cookie `demo=1` (one year, until switched off) and loads Month again. A bar with "Exit demo" stays on every screen.
+- Data is made up and lives in a second Durable Object, `demo`, with its own database. It is rebuilt on the first request of each Athens day (about 8,300 rows written), so guest edits last until then.
+- The Worker picks the object for `/api/` from the `X-Demo` header, else the cookie, after the Access and Origin checks. `/__cloud/` is always the owner's.
+- The demo object knows itself by its id. It has no Wallet, CoinMarketCap or push values, sets no alarm and refuses push subscriptions.
+- Every `/api/` answer carries `x-demo`; the page rejects one from the other mode. A page whose mode no longer matches the cookie reloads when shown.
+- On the device, demo keeps its own menu counts, grocery checks, recent choices and "Also add to Wallet". Theme, hidden amounts and motion are shared.
+- Module-level state in the server is kept per database (`perDatabase`).
+
 ## 8. Phases and acceptance checks
 ## 8. Phases and acceptance checks
 

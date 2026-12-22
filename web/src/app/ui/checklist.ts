@@ -1,3 +1,5 @@
+import { storageKey } from './demo';
+
 const KEY = 'grocery-checks';
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -16,7 +18,7 @@ export function checkKeys(list: string, items: { where: string; item: string }[]
 
 export function loadChecks(now: number): Checks {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Checks;
+    const raw = JSON.parse(localStorage.getItem(storageKey(KEY)) ?? '{}') as Checks;
     return Object.fromEntries(Object.entries(raw).filter(([, t]) => typeof t === 'number' && now - t < DAY));
   } catch {
     return {};
@@ -25,7 +27,7 @@ export function loadChecks(now: number): Checks {
 
 export function saveChecks(map: Checks): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(map));
+    localStorage.setItem(storageKey(KEY), JSON.stringify(map));
   } catch {
     // storage unavailable: checks stay in memory only
   }
@@ -42,7 +44,7 @@ export function pruneChecks(map: Checks, validKeys: Set<string>): Checks {
 
 export function resetChecks(): void {
   try {
-    localStorage.removeItem(KEY);
+    localStorage.removeItem(storageKey(KEY));
   } catch {
     // storage unavailable
   }

@@ -120,4 +120,56 @@ test('runtime on workerd', { timeout: 300_000 }, async (t) => {
     assert.ok(body.totals.calls > 0);
     assert.ok([401, 403].includes((await call(preview, '/__cloud/usage', false)).status));
   });
+
+  await t.test('g) demo and owner stay apart, also when requests interleave', async () => {
+    const as = async (mf: Miniflare, path: string, demo: '0' | '1' | null, init: { method?: string; body?: unknown; cookie?: string } = {}) =>
+      mf.dispatchFetch(`http://localhost${path}`, {
+        method: init.method ?? 'GET',
+        headers: {
+          'cf-access-jwt-assertion': await sign(), origin: 'http://localhost', 'content-type': 'application/json',
+          ...(demo !== null && { 'x-demo': demo }), ...(init.cookie && { cookie: init.cookie }),
+        },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      });
+    type Meta = { demo: boolean; currency: string; months: string[] };
+    const meta = async (demo: '0' | '1' | null, cookie?: string) => {
+      const r = await as(preview, '/api/meta', demo, { cookie });
+      return { mark: r.headers.get('x-demo'), ...await r.json() as Meta };
+    };
+
+    const rounds = await Promise.all(Array.from({ length: 8 }, (_, i) => meta(i % 2 ? '1' : '0')));
+    rounds.forEach((m, i) => {
+      assert.equal(m.mark, i % 2 ? '1' : '0');
+      assert.equal(m.demo, i % 2 === 1);
+      assert.equal(m.currency, i % 2 ? 'USD' : 'EUR');
+      assert.equal(m.months.length, i % 2 ? 18 : 0);
+    });
+    assert.equal((await meta(null, 'demo=1')).mark, '1');
+    assert.equal((await meta('0', 'demo=1')).mark, '0');
+    assert.equal((await meta(null)).mark, '0');
+
+    const add = (demo: '0' | '1', note: string) => as(preview, '/api/records', demo, { method: 'POST', body: { date: '2026-01-15T12:00', amount: 10, note } });
+    for (const r of await Promise.all([add('1', 'guest entry'), add('0', 'owner entry')])) assert.equal(r.status, 201);
+    const notes = async (demo: '0' | '1') => (await (await as(preview, '/api/records?month=2026-01', demo)).json() as { note: string }[]).map((r) => r.note);
+    const [mine, theirs] = await Promise.all([notes('0'), notes('1')]);
+    assert.deepEqual(mine, ['owner entry']);
+    assert.ok(theirs.includes('guest entry') && !theirs.includes('owner entry'));
+
+    for (const method of ['POST', 'DELETE']) {
+      const r = await as(preview, '/api/push/subscribe', '1', { method, body: { endpoint: 'https://push.example.test/x', keys: { p256dh: 'a', auth: 'b' } } });
+      assert.equal(r.status, 400, method);
+    }
+    assert.equal((await as(preview, '/api/sync', '1', { method: 'POST' })).status, 400);
+    // /__cloud/ is the owner's whatever the request claims
+    const usage = await as(preview, '/__cloud/usage', '1', { cookie: 'demo=1' });
+    assert.equal(usage.status, 200);
+    assert.ok((await usage.json() as { routes: { route: string }[] }).routes.some((x) => x.route === 'GET /api/config'));
+    // an owner object in maintenance says so for itself; the demo does not depend on it
+    const held = await as(prod, '/api/meta', '0');
+    assert.deepEqual([held.status, held.headers.get('x-demo')], [503, '0']);
+    const first = await as(prod, '/api/meta', '1');
+    assert.equal(first.status, 200);
+    console.log(`demo seed rows written: ${first.headers.get('x-rows-written')}`);
+    assert.equal((await as(preview, '/api/meta', '1', { method: 'GET' })).headers.get('x-rows-written'), '0', 'seeded once a day');
+  });
 });
