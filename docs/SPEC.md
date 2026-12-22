@@ -90,6 +90,68 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 - Price rise: when all earlier payments are within 1% of their median and the latest is more than 2% above it, the item carries the old and new amounts.
 - Response: items sorted by next due day, then merchant, and their total. The payee is never returned.
 
+### Yearly bills
+
+`shared/src/yearly.ts`, `server/src/yearly-config.ts`, served with recurring as `yearly` by `GET /api/recurring`.
+
+- Bills are config: `config.yearlyBills` (label, cents, month, day; at most 100). Validated on `PUT /api/config`. Day 29 February is allowed.
+- Next due: this year's date when it is not before today, else next year's; day clamped to month end.
+- Suggestions: a non-duplicate spend merchant in the last 26 months, not a monthly recurring item or an existing bill, that is charged again 350 to 380 days after an earlier payment at about the same amount (within 50% of the midpoint), with its latest payment within 380 days and at most 4 payments in that time.
+- Set-aside: year = sum of bills + `allocation.annualIrregulars`; month = year ÷ 12, rounded up.
+
+### Forecast
+
+`shared/src/forecast.ts`, `forecastOutlook` in `server/src/outlook.ts`, served by `GET /api/forecast`.
+
+- Start balance: the payroll account (`allocation.payrollAccount`). No forecast when it is unset or has no balance.
+- Paydays: from income in the 3 complete months before today, in `wallet.incomeGroups`, of at least a fifth of net salary. The number of paydays is the fewest in any of those months; each is the median day and amount of the largest ones. With no such income, one payday on day 31 at net salary.
+- Bonuses: `income.bonusMonths` fractions of salary, paid with the last payday of the month.
+- Bills: recurring items from non-duplicate spend, plus records in `wallet.excludedGroups` other than Transfer, Cash withdrawal and Investing (loans leave the account).
+- Pay already received within 5 days of a payday settles it, also across a month boundary; pay up to 5 days late is expected tomorrow.
+- Usual spend: median of the non-bill spend of up to the last 3 complete months (from `wallet.completeFrom`); spread per day as × 12 ÷ 365.
+- Daily path: 90 days ahead (horizon); each day subtracts the usual spend and adds the events of that day.
+- Safe to spend: the lowest balance before the next payday (the whole horizon without one), floored at 0. `belowZeroDay` is the first day below 0 in that window.
+
+### Can I afford it?
+
+`shared/src/afford.ts`, on the Forecast screen. For a price, given the forecast, fun left this month, and the sinking monthly cap:
+
+- Fun left after the purchase.
+- Lowest balance before payday minus the price; short when below 0.
+- Months of sinking-fund saving the price equals (one decimal; left out without a cap).
+- Invested for 10 years instead, in today's money, at gross return minus TER, deflated by inflation.
+
+### Notices
+
+`shared/src/notices.ts`, `noticesOutlook` in `server/src/outlook.ts`, served by `GET /api/notices`. Pip shows at most 5, most urgent first. Dismissing stores the key in `notice_dismissed`; a dismissed key never returns.
+
+| Kind | Condition |
+| --- | --- |
+| `short` | Forecast goes below 0 before the next payday. Key `short:YYYY-MM`. |
+| `twice` | Same merchant, same account and same amount on two records within 1 day, the later in the last 14 days, and that merchant was not charged like this before. Amount at least 1% of net salary or 5.00, whichever is lower. |
+| `missing` | A recurring bill whose next due day is more than 5 days ago. |
+| `rise` | A recurring bill with a price rise (see Recurring payments). |
+| `large` | A spend in the last 14 days, not a known recurring merchant, above 3 times the median of its group over the 6 months before, with at least 8 such records and above 2% of net salary. |
+| `new` | A recurring bill with exactly 3 payments, all the merchant's records, whose first payment is at least 35 days after the start of the history. |
+| `hot` | From day 10 of the month: a group whose month to date is above 1.5 times its usual spend by that day (average of up to 3 prior months), by more than 1% of net salary; not when the group already has a `large` notice. |
+| `yearly` | A yearly bill due in 0 to 30 days. |
+| `recap` | Days 1 to 7 of the month, when the previous month has spend. Key `recap:YYYY-MM`. |
+
+### Quick entry
+
+`shared/src/quick-entry.ts` parses one typed line such as `coffee 3,50 yesterday`: a note, an amount (`.` or `,` decimals, optional € or $ next to it), and an optional date. Dates: today, yesterday, the day before yesterday, a weekday name (the latest one up to today), `d/m` (latest past date) or `d/m/yyyy`. Without a note or a valid amount, nothing is parsed.
+
+`suggest` in `server/src/outlook.ts`, served by `GET /api/suggest?note=`: the group from a merchant keyword, else the group of similar past records at confidence 0.5 or more; the Wallet category most often used for the same merchant in the last 24 months.
+
+### Weekly summary
+
+`shared/src/weekly.ts`, `cloud/src/schedule.ts`. Hosted only; local mode sends nothing.
+
+- Sent on Sunday at 18:00 Europe/Athens, at most once per summary time. The check time is stored in `sync_state` before sending, so a retry does not send twice.
+- Off when `config.weeklySummary` is false; omitted means on.
+- Sent only to subscribed push devices.
+- Text: fun status (none, ok, tight, over), bills due in the next 6 days, and the number of notices. Never amounts, merchants or group names.
+
 ## 4. Budget model
 
 Fixed amounts in the database currency, not percentages.
@@ -111,6 +173,18 @@ Fixed amounts in the database currency, not percentages.
 ### Investing projection
 
 Fifteen years, yearly steps. Contribution in year n = annual investing × (1 + salary growth)^(n−1) − trading cost. Everything goes to one global equity ETF at gross return minus TER; contributions earn half a year of return in the year they are made. A `houseFundFirst` switch, off by default, routes contributions to a low-return house fund until the house cash (deposit plus purchase costs) is covered. Show nominal and inflation-adjusted totals, and the first year the total covers the house cash. State on screen that the return is an assumption.
+
+### Core links
+
+A record can be linked to one core line (table `core_links`, one row per record). Only non-duplicate expenses that are not split withdrawals can be linked; key `null` unlinks. `PUT /api/records/:id/core` sets or clears the link; `GET /api/core-candidates?month=&key=` lists a month's records for a line as linked, suggested (same merchant as an earlier link to that line in the last 12 months, or a word of 4+ letters from its label), others, and fed (records in a group that feeds the line).
+
+- A linked record counts only in its line: its amount is added to the line's actual and taken out of its group for the fun, unplanned and feeding-line sums.
+- Spend by group totals are unchanged.
+- When a record becomes a duplicate, its link moves to the record that stays (`dup_of`). Removing a record from Wallet removes its link.
+
+### Plan suggestions
+
+`shared/src/tuning.ts`, card in `web/src/app/tuning.ts` on Budget. For each in-plan core line, Fun, Takeout cap and Kiosk cap: with at least 3 complete months of actuals (from `wallet.completeFrom`, last 6, assumed values left out), when the median is more than 10% of the plan and more than 500 cents away, the suggestion is the median rounded up to 500 cents. The card shows the investing a month that would remain if all suggestions were applied.
 
 ## 5. Diet and groceries
 
@@ -134,12 +208,13 @@ Fifteen years, yearly steps. Contribution in year n = annual investing × (1 + s
 1. **Month** (home): groups against plan and caps, takeout per day, days left, investing remainder so far, savings, invested and payroll balances.
 2. **History**: one row per month, same columns, duplicates excluded.
 3. **Records**: filter by month, group, account; show the duplicate flag; reassign a group.
-4. **Budget**: core lines, allocation, caps, accounts, groups, keywords, category map; edit in place.
-5. **Core actuals**: month by line, typed cells and Wallet-fed cells visibly different.
+4. **Budget**: core lines, allocation, caps, accounts, groups, keywords, category map; edit in place. "Tune your plan" card (Plan suggestions).
+5. **Core actuals**: month by line, typed cells and Wallet-fed cells visibly different. Each line lists the transactions behind it (Core links); a record is linked or unlinked from there.
 6. **Meal plan** and **Grocery list**.
 7. **Investing**: the projection.
 8. **Analysis** (`/analysis/:group?month=`): group total against its 6-month average, 12-month bars, split by Wallet category, top merchants by note, by account, record list without payee, link to Records.
-9. **Recurring** (`/recurring`): the recurring payments of the Recurring payments rule, with next due dates and price rises.
+9. **Recurring** (`/recurring`): the recurring payments of the Recurring payments rule, with next due dates and price rises; and the yearly bills (Yearly bills rule): add, delete, set-aside per month and "looks yearly" suggestions.
+10. **Forecast** (`/forecast`): balance path for 90 days, safe to spend until payday, events list, and "Can I afford it?" for a typed price.
 
 Month additions:
 - Balance chip in the topbar: sum of Wallet accounts in the database currency, excluding hidden and `local:*` accounts. Click lists each account; accounts in another currency are shown separately, not summed.
@@ -157,8 +232,11 @@ Other additions:
 - The app reloads its data when it returns to the foreground after more than 5 minutes. Month marks the sync stale when the last sync is over 3 hours old.
 - Pages with unsaved config edits ask before in-app navigation.
 - Spending calendar (Month): each day is shaded by discretionary spend (fun and unplanned), the same rule as the pace chart. Tapping a day lists all its spend records; core lines on that day are marked.
-- Due next (Month): the upcoming recurring payments, linking to Recurring.
+- Coming up (Month): safe to spend until payday (or for the next 90 days), linking to Forecast; then the upcoming recurring and yearly payments, linking to Recurring.
+- Pip noticed (Month, current month only): the Notices rule, at most 5, each dismissible; a recap notice links to the recap.
+- Monthly recap (Month): "Play recap" for a complete past month with spend, or `?recap=1` on Month. Slides: total spent, plan, what changed, biggest single spend, transfers to make or all done.
 - Command palette: Ctrl/Cmd+K opens a search over screens, spending groups and actions.
+- Settings: "Weekly summary" switch, hosted only; saves `weeklySummary`.
 - Year story: a year review in slides. The running month is excluded from lowest and highest month and from the year on year comparison, which uses the same months of the prior year.
 - Goals: each goal is a coin jar filled to its percentage; one coin once started, the sixth only when the goal is met.
 - Habits: each habit is a plant whose stage follows its streak: 0 at streak 0, 1 at 1, 2 at 3, 3 at 7, 4 at 21. A streak counts back over up to 365 days of log.
