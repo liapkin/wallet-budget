@@ -13,7 +13,7 @@ import { alwaysAnimate, setAlwaysAnimate } from './ui/viewport';
   selector: 'app-settings',
   imports: [RouterLink],
   styles: `
-    .weekly, .habits { min-height: 44px; }
+    .weekly, .limits, .habits { min-height: 44px; }
     .habits { display: inline-flex; align-items: center; }
     @media (max-width: 640px) { select { width: 100%; } }
     @media (hover: none) { .shortcut { display: none; } }
@@ -53,8 +53,10 @@ import { alwaysAnimate, setAlwaysAnimate } from './ui/viewport';
     </section>
     <section class="card">
       <h2>Notifications</h2>
-      <label class="switch weekly"><input type="checkbox" [checked]="weekly()" [disabled]="weeklyBlocked()" (change)="setWeekly($event)" /> Weekly summary</label>
+      <label class="switch weekly"><input type="checkbox" [checked]="weekly()" [disabled]="weeklyBlocked()" (change)="setAlert('weeklySummary', $event)" /> Weekly summary</label>
       <p class="muted">Sunday at 18:00, on devices with reminders turned on. No amounts, shops or group names.</p>
+      <label class="switch limits"><input type="checkbox" [checked]="limits()" [disabled]="weeklyBlocked()" (change)="setAlert('limitAlerts', $event)" /> Spending limit alerts</label>
+      <p class="muted">One notification when a limit is close. No amounts, shops or group names.</p>
       @if (localOnly()) { <p class="muted">Available in the hosted app only.</p> }
       <a class="habits" routerLink="/habits">Turn reminders on in Habits</a>
     </section>
@@ -75,16 +77,17 @@ export class Settings {
   protected saving = signal(false);
   protected error = signal('');
   protected weekly = signal(true);
-  private savingWeekly = signal(false);
+  protected limits = signal(true);
+  private savingAlert = signal(false);
   private push = resource({ loader: () => this.api.pushKey() });
   /** No push key means no server that can send. */
   protected localOnly = computed(() => this.push.hasValue() && this.push.value()!.key === null);
-  protected weeklyBlocked = computed(() => this.loading() || this.saving() || this.savingWeekly() || this.localOnly());
-  protected blocked = computed(() => this.loading() || this.saving() || this.savingWeekly() || this.refresh.currencyLocked() || this.refresh.demo() !== false);
+  protected weeklyBlocked = computed(() => this.loading() || this.saving() || this.savingAlert() || this.localOnly());
+  protected blocked = computed(() => this.loading() || this.saving() || this.savingAlert() || this.refresh.currencyLocked() || this.refresh.demo() !== false);
 
   constructor() {
     this.api.config().then(
-      (config) => { this.selected.set(config.currency ?? 'EUR'); this.weekly.set(config.weeklySummary !== false); this.loading.set(false); },
+      (config) => { this.selected.set(config.currency ?? 'EUR'); this.weekly.set(config.weeklySummary !== false); this.limits.set(config.limitAlerts !== false); this.loading.set(false); },
       () => this.error.set('Failed to load currency settings. Reload to retry.'),
     );
   }
@@ -99,20 +102,21 @@ export class Settings {
     if (value === 'light' || value === 'dark') setTheme(value);
   }
 
-  protected async setWeekly(event: Event) {
+  protected async setAlert(key: 'weeklySummary' | 'limitAlerts', event: Event) {
     const box = event.target as HTMLInputElement;
     const on = box.checked;
     if (this.weeklyBlocked()) return;
-    this.savingWeekly.set(true);
+    const [state, name] = key === 'weeklySummary' ? [this.weekly, 'Weekly summary'] as const : [this.limits, 'Spending limit alerts'] as const;
+    this.savingAlert.set(true);
     try {
-      const saved = await this.api.saveConfig({ ...(await this.api.config()), weeklySummary: on });
-      this.weekly.set(saved.weeklySummary !== false);
-      this.toast.show(on ? 'Weekly summary on' : 'Weekly summary off');
+      const saved = await this.api.saveConfig({ ...(await this.api.config()), [key]: on });
+      state.set(saved[key] !== false);
+      this.toast.show(`${name} ${on ? 'on' : 'off'}`);
     } catch (e: any) {
       box.checked = !on;
       this.toast.show(e?.error?.error ?? 'Save failed', 'err');
     } finally {
-      this.savingWeekly.set(false);
+      this.savingAlert.set(false);
     }
   }
 

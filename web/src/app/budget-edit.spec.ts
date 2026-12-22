@@ -131,3 +131,37 @@ describe('Budget screen on a phone', () => {
     expect(el.querySelector('button[aria-label="Details of Rent"]')).toBeNull();
   });
 });
+
+describe('Budget group limits', () => {
+  const api = () => ({ config: async () => config(), saveConfig: vi.fn(), summary: async () => ({ spend: {}, income: {} }), actuals: async () => ({}) });
+
+  async function mount() {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: Api, useValue: api() }] });
+    const fixture = TestBed.createComponent(BudgetEdit);
+    const settle = async () => { for (let i = 0; i < 3; i++) { fixture.detectChanges(); await fixture.whenStable(); } };
+    await settle();
+    return { component: fixture.componentInstance as any, el: fixture.nativeElement as HTMLElement, settle };
+  }
+
+  it('offers only spending groups without a limit, then adds, edits and drops the key when empty', async () => {
+    const { component, el, settle } = await mount();
+    const offered = () => component.limitGroups().map((o: { value: string }) => o.value);
+    const cfg = component.draft();
+    for (const g of ['Takeout', 'Kiosk', 'Income', ...cfg.wallet.excludedGroups, ...cfg.wallet.incomeGroups]) expect(offered()).not.toContain(g);
+    const group = offered()[0];
+    component.limitGroup.set(group);
+    component.limitTyped.set('50');
+    component.addLimit();
+    await settle();
+    expect(component.draft().caps.groups).toEqual({ [group]: 5000 });
+    expect(offered()).not.toContain(group);
+    const input = el.querySelector<HTMLInputElement>(`input[aria-label="Limit for ${group}"]`)!;
+    input.value = '0';
+    input.dispatchEvent(new Event('change'));
+    expect(input.value).toBe('50');
+    el.querySelector<HTMLButtonElement>(`button[aria-label="Remove the limit for ${group}"]`)!.click();
+    await settle();
+    expect(component.draft().caps).not.toHaveProperty('groups');
+    expect(component.dirty()).toBe(false);
+  });
+});

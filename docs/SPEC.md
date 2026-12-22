@@ -262,6 +262,7 @@ A record can be linked to one core line (table `core_links`, one row per record)
 8. **Analysis** (`/analysis/:group?month=`): group total against its 6-month average, 12-month bars, split by Wallet category, top merchants by note, by account, record list without payee, link to Records.
 9. **Recurring** (`/recurring`): the recurring payments of the Recurring payments rule, with next due dates and price rises; and the yearly bills (Yearly bills rule): add, delete, set-aside per month and "looks yearly" suggestions.
 10. **Forecast** (`/forecast`): balance path for 90 days, safe to spend until payday, events list, and "Can I afford it?" for a typed price.
+11. **Cash** (`/cash`): the pocket, or Wallet's balance before the first count; count my cash with the gap; taken out and spent this month; 60 days of records by day. A gap can be added as a `Cash` expense dated one minute before the count, through the normal add form.
 
 Month additions:
 - Balance chip in the topbar: sum of Wallet accounts in the database currency, excluding hidden and `local:*` accounts. Click lists each account; accounts in another currency are shown separately, not summed.
@@ -291,7 +292,11 @@ Other additions:
 - Net worth: a coin stack per positive column; with amounts hidden, four coins.
 - Motion: every animation, charts included, stops under `prefers-reduced-motion`, unless "Always animate" in Settings (per device, off by default) is on.
 - Phone menu: icon tiles, with the four screens opened most on this device first.
-- Phone Month: scene, the most urgent notice, spend, fun left, safe to spend and the next three payments, then the tabs Spending, Plan and Money. The current month offers last month's recap.
+- Phone Month: scene, spend, fun left, safe to spend, the most urgent notice and the next three payments, then the tabs Spending, Plan and Money. In Spending, pace, accounts and latest records open with "More on spending". The current month offers last month's recap.
+- Village: Pip's scene draws the earned items for the current and past months, and nothing when amounts are hidden. A new item is announced once.
+- Payday plan: on Month for 5 days after pay, always on Forecast. Ticking a transfer marks it in last month's month close.
+- What if (Forecast): change or cancel bills, save more each month; a dashed line on the chart, safe to spend, lowest point, months to each goal and the amount invested for 10 years. Extra saving goes to the first unmet goal, else it counts as invested. Nothing is stored.
+- Settings: "Spending limit alerts" switch, hosted only; saves `limitAlerts`.
 
 ### Mood
 

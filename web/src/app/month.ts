@@ -12,11 +12,13 @@ import { mood } from '../../../shared/src/mood.ts';
 import { Api } from './api';
 import { addMonths, dayLabel, groupColor, HOLLOW } from './format';
 import { MonthStory } from './month-story';
+import { PaydayPlan } from './payday-plan';
 import { burst } from './ui/burst';
 import { SpendCalendar } from './ui/calendar';
 import { ChartView } from './ui/chart';
 import { Icon } from './ui/icons';
 import { isDark } from './ui/theme';
+import { hidden } from './ui/privacy';
 import { MonthPicker } from './ui/month-picker';
 import { Notices } from './ui/notices';
 import { Pip } from './ui/pip';
@@ -33,13 +35,15 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
 const TABS = [{ id: 'spending', label: 'Spending' }, { id: 'plan', label: 'Plan' }, { id: 'money', label: 'Money' }] as const;
 /** The chosen phone tab, kept while the app is open. */
 export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
+/** Whether the phone's Spending tab shows everything, kept like the tab. */
+export const spendingMore = signal(false);
 
 @Component({
   selector: 'app-month',
-  imports: [Icon, MonthPicker, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, World, MonthStory, Notices],
+  imports: [Icon, MonthPicker, PaydayPlan, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, World, MonthStory, Notices],
   styles: `
     /* phones use the shared .kpis grid: two per row */
-    @media (min-width: 641px) { .hero { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); } }
+    @media (min-width: 641px) { .hero { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); } }
     .hero .kpi .over { color: var(--bad); }
     .progress > i { background: var(--dot, var(--accent)); }
     .progress > i.over { background: var(--bad); }
@@ -59,6 +63,12 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
     .latest small { display: block; margin-top: var(--sp-1); }
     .latest .chip { font-size: var(--fs-sm); }
     .latest .amt { display: flex; flex-direction: column; align-items: flex-end; }
+    .facts { display: contents; }
+    .balances { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5, 2rem); }
+    .balances > * { display: flex; align-items: center; gap: var(--sp-2); }
+    .balances a { color: inherit; min-height: 44px; margin-block: calc(-1 * var(--sp-2)); }
+    .balances a .muted { text-decoration: underline; }
+    .wide { width: 100%; min-height: 44px; margin-bottom: var(--sp-3); }
     .safe { display: block; margin-bottom: var(--sp-2); font-weight: 700; }
     a.kpi { color: inherit; text-decoration: none; }
     .tabs { display: flex; width: 100%; margin-bottom: var(--sp-3); }
@@ -85,6 +95,10 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
       .card-head h2 { flex: 1 1 100%; }
       .card-head:has(> a) h2 { flex: 1 1 auto; }
       .card { padding: var(--sp-3); }
+      .facts { display: flex; flex-wrap: wrap; column-gap: var(--sp-4); }
+      .balances { flex: 1 1 100%; flex-direction: column; gap: 0; }
+      .balances > * { justify-content: space-between; min-height: 2rem; }
+      .balances a { min-height: 44px; margin: 0; }
       .hero .kpi:not(.big) .value { font-size: min(var(--fs-lg), 6vw); }
       .add { width: 44px; padding: 0; display: inline-grid; place-items: center; }
       .add span { display: none; }
@@ -103,6 +117,15 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
       .core .num { margin-left: auto; font-size: var(--fs-sm); }
       .core .progress { flex: 0 0 100%; }
       .more { width: 100%; margin-top: var(--sp-3); }
+      .card-head .more { width: auto; min-height: 44px; margin: calc(-1 * var(--sp-2)) 0; }
+      .card-head:has(> .more) h2 { flex: 1 1 auto; }
+      /* a tighter phone page: numbers first, less scrolling */
+      app-world, .tabs, .card, .hero.kpis.kpis.kpis { margin-bottom: var(--sp-2); }
+      .hero .kpi.big .value { font-size: 2rem; }
+      .due .latest li { padding: var(--sp-1) 0; }
+      .page-head { margin-bottom: var(--sp-2); }
+      .recap { min-height: 44px; padding: 0 var(--sp-1); font-size: var(--fs-xs); }
+      .page-head ::ng-deep app-month-picker .lbl { min-width: 8rem; }
       /* latest records: name and amount, then date and group */
       .records li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
       .records li > div { display: contents; }
@@ -118,8 +141,9 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
       <div class="actions">
         <button type="button" class="primary add" aria-label="Add expense" (click)="addExpense()"><app-icon name="plus" [size]="16" />&ngsp;<span>Add expense</span></button>
         <app-month-picker [(month)]="month" />
-        @if (hasRecap()) { <button type="button" (click)="playRecap($event)">Play recap</button> }
-        @if (lastRecap(); as last) { <button type="button" class="link" (click)="playRecap($event, last)">Play last month's recap</button> }
+        <!-- phones: one word beside the month picker, so the head stays one row -->
+        @if (hasRecap()) { <button type="button" [class.recap]="phone()" aria-label="Play recap" (click)="playRecap($event)">@if (phone()) { Recap } @else { Play recap }</button> }
+        @if (lastRecap(); as last) { <button type="button" [class]="phone() ? 'recap' : 'link'" aria-label="Play last month's recap" (click)="playRecap($event, last)">@if (phone()) { Recap } @else { Play last month's recap }</button> }
         @if (updated()) { <span [class.muted]="!stale()" [class.err]="stale()">{{ stale() ? 'Sync stale, ' + updated().toLowerCase() : updated() }}</span> }
       </div>
     </div>
@@ -140,9 +164,11 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
           <span class="value"><app-roll [cents]="v.spend" /></span>
           <div class="progress"><i [class.over]="v.spend > v.budget" [style.width.%]="v.spendPct"></i></div>
           <span class="sub">of {{ fmt(v.budget) }} (core {{ fmt(v.alloc.core) }} + fun {{ fmt(v.alloc.fun) }})</span>
-          @if (v.st.unplanned) { <span class="sub">includes {{ fmt(v.st.unplanned) }} unplanned</span> }
-          @if (v.verdict.total > v.spend) { <span class="sub">{{ fmt(v.verdict.total - v.spend) }} core costs still to come</span> }
-          @if (current()) { <span class="sub">{{ daysLeft() }} days left</span> }
+          <div class="facts">
+            @if (v.st.unplanned) { <span class="sub">includes {{ fmt(v.st.unplanned) }} unplanned</span> }
+            @if (v.verdict.total > v.spend) { <span class="sub">{{ fmt(v.verdict.total - v.spend) }} core costs still to come</span> }
+            @if (current()) { <span class="sub">{{ daysLeft() }} days left</span> }
+          </div>
         </div>
       </ng-template>
       <ng-template #funKpi>
@@ -228,11 +254,11 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
       <section class="card" data-slide>
         <div class="card-head">
           <h2>Money &amp; goals</h2>
-          <div class="actions">
-            @if (showClose() && allDone()) { <span class="badge">Month closed</span> }
-            @if (v.payroll !== null) { <span class="muted">Payroll {{ fmt(v.payroll) }}</span> }
-            @if (v.cash !== null) { <span class="muted">Cash {{ fmt(v.cash) }}</span> }
-            <span class="muted">Savings {{ fmt(v.sav.total) }}</span>
+          @if (showClose() && allDone()) { <span class="badge">Month closed</span> }
+          <div class="balances">
+            @if (v.payroll !== null) { <span><span class="muted">Payroll</span>&ngsp;<b class="num">{{ fmt(v.payroll) }}</b></span> }
+            @if (v.cash !== null) { <a routerLink="/cash"><span class="muted">Cash</span>&ngsp;<b class="num">{{ fmt(v.cash) }}</b></a> }
+            <span><span class="muted">Savings</span>&ngsp;<b class="num">{{ fmt(v.sav.total) }}</b></span>
           </div>
         </div>
         <div class="rows">
@@ -260,7 +286,12 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
       </ng-template>
       <ng-template #groupsCard>
         <section class="card">
-          <div class="card-head"><h2>Spend by group</h2></div>
+          <div class="card-head">
+            <h2>Spend by group</h2>
+            @if (phone() && v.bars.length > 4) {
+              <button type="button" class="link more" [attr.aria-expanded]="allGroups()" (click)="allGroups.set(!allGroups())">{{ allGroups() ? 'Show fewer' : 'Show all' }}</button>
+            }
+          </div>
           @if (!v.caps) {
             <p class="muted">{{ month() === cfg.value()!.caps.bufferMonth ? 'Buffer month, no target' : 'No caps before ' + cfg.value()!.caps.applyFrom }}</p>
           }
@@ -268,7 +299,7 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
             <div class="empty"><app-pip scene="no-spending" /><strong>No spending yet</strong><span>Nothing recorded for {{ label() }}.</span></div>
           }
           <div class="rows links">
-            @for (b of phone() && !allGroups() ? v.bars.slice(0, 6) : v.bars; track b.group) {
+            @for (b of phone() && !allGroups() ? v.bars.slice(0, 4) : v.bars; track b.group) {
               <a class="row" [style.--dot]="b.color" routerLink="/analysis/{{ b.group }}" [queryParams]="{ month: month() }">
                 <span class="name"><span class="dot" [class.hollow]="b.hollow"></span>{{ b.group }}</span>
                 <span class="num" [class.err]="b.over">{{ fmt(b.cents) }}@if (b.target) { <span class="muted"> / {{ fmt(b.target) }}</span> }@if (trendOf(b.group); as t) { <span class="trend" [class.worse]="t.worse" [class.better]="!t.worse" title="vs average of prior months at this day">{{ t.text }}</span> }</span>
@@ -282,9 +313,6 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
               </a>
             }
           </div>
-          @if (phone() && v.bars.length > 6) {
-            <button type="button" class="more" [attr.aria-expanded]="allGroups()" (click)="allGroups.set(!allGroups())">{{ allGroups() ? 'Show fewer' : 'Show all' }}</button>
-          }
         </section>
       </ng-template>
       <ng-template #coreCard>
@@ -349,8 +377,9 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
       </section>
       </ng-template>
 
-      <app-world data-slide [state]="scene()!" [message]="words().message" [sub]="words().sub" />
-      @if (current()) { <app-notices data-slide [brief]="phone()" /> }
+      <app-world data-slide [state]="scene()!" [message]="words().message" [sub]="news() ? 'A past month stayed within budget, so the village got a ' + news() + '!' : words().sub" [village]="homes()" [fresh]="news()" />
+      @if (current()) { <app-payday-plan data-slide [auto]="true" /> }
+      @if (current() && !phone()) { <app-notices data-slide /> }
 
       @if (phone()) {
         <div class="hero kpis" data-slide>
@@ -364,6 +393,7 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
             </a>
           }
         </div>
+        @if (current()) { <app-notices data-slide [brief]="true" /> }
         <ng-container [ngTemplateOutlet]="dueCard" />
         <div class="seg tabs" role="tablist" aria-label="Month details" (keydown)="onTabKey($event)">
           @for (t of tabs; track t.id) {
@@ -376,10 +406,13 @@ export const monthTab = signal<(typeof TABS)[number]['id']>('spending');
               <div data-slide>
                 <ng-container [ngTemplateOutlet]="calendarCard" />
                 <ng-container [ngTemplateOutlet]="groupsCard" />
+              </div>
+              <button type="button" class="wide" [attr.aria-expanded]="spendingMore()" (click)="spendingMore.set(!spendingMore())">{{ spendingMore() ? 'Less on spending' : 'More on spending' }}</button>
+              @if (spendingMore()) {
                 <ng-container [ngTemplateOutlet]="paceCard" />
                 <ng-container [ngTemplateOutlet]="accountsCard" />
-              </div>
-              <ng-container [ngTemplateOutlet]="latestCard" />
+                <ng-container [ngTemplateOutlet]="latestCard" />
+              }
             }
             @case ('plan') {
               <div data-slide>
@@ -440,6 +473,7 @@ export class Month {
   protected phone = phone;
   protected tabs = TABS;
   protected tab = monthTab;
+  protected spendingMore = spendingMore;
   protected allGroups = signal(false);
   protected allCore = signal(false);
   protected dayLabel = dayLabel;
@@ -471,6 +505,13 @@ export class Month {
       return Promise.all(months.map((month) => this.api.records({ month })));
     },
   });
+  private village = resource({ params: () => this.tick(), loader: () => this.api.village() });
+  private cash = resource({ params: () => this.tick(), loader: () => this.api.cash() });
+  /** A village that did not load draws nothing. */
+  protected homes = computed(() => (this.village.hasValue() ? this.village.value().items : []));
+  private arrived = signal<string | null>(null);
+  /** The item just earned, told about on the current month. */
+  protected news = computed(() => (this.current() && !hidden() ? this.arrived() : null));
   private meta = resource({ params: () => this.tick(), loader: () => this.api.meta() });
   protected close = resource({ params: () => ({ month: this.month(), t: this.tick() }), loader: ({ params }) => this.api.monthClose(params.month) });
   protected doneKeys = signal<string[]>([]);
@@ -508,6 +549,13 @@ export class Month {
     const id = setInterval(() => this.now.set(Date.now()), 60000);
     inject(DestroyRef).onDestroy(() => clearInterval(id));
     effect(() => this.doneKeys.set(this.close.value()?.done ?? []));
+    effect(() => {
+      const item = this.village.hasValue() ? this.village.value().newest : null;
+      if (!item || !this.v() || !this.current() || hidden() || item === untracked(this.arrived)) return;
+      this.arrived.set(item);
+      // should this fail, the village only tells the same news again next time
+      untracked(() => this.api.villageSeen().catch(() => {}));
+    });
     // a signal, not the snapshot: a recap link can arrive while Month is already open
     const params = toSignal(inject(ActivatedRoute).queryParamMap.pipe(map((p) => (p.get('recap') === '1' ? p : null))));
     effect(() => {
@@ -611,7 +659,8 @@ export class Month {
       funProjected: isCurrent && day < total ? projectMonthEnd(st.fun, day, total) : null,
       invested: investmentAccounts.length ? investmentAccounts.reduce((s, n) => s + (byName[n] ?? 0), 0) : null,
       payroll: payrollAccount && payrollAccount in byName ? byName[payrollAccount] : null,
-      cash: byName['Cash'] ?? null,
+      // what the last count says, else what Wallet says
+      cash: this.cash.hasValue() && this.cash.value().hasAccount ? (this.cash.value().pocketCents ?? this.cash.value().walletCents) : null,
       spendPct: pct(spend, budget),
       invPct: pct(Math.abs(st.investingSoFar), alloc.investing),
       takeoutOver: !!caps && takeout.cents > caps.Takeout,

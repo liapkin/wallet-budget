@@ -235,6 +235,20 @@ describe('Settings', () => {
     expect(weeklyBox(fixture.nativeElement).checked).toBe(true);
   });
 
+  it('has spending limit alerts on by default and saves them off', async () => {
+    const fixture = TestBed.createComponent(Settings);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const box = fixture.nativeElement.querySelector('.limits input') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    box.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(stored).toMatchObject({ limitAlerts: false, income: { netSalaryPerMonth: 123400 } });
+    expect(stored.weeklySummary).toBeUndefined();
+    expect(box.checked).toBe(false);
+  });
+
   it('disables the weekly summary where nothing can send it', async () => {
     api.pushKey.mockResolvedValue({ key: null });
     const { fixture } = await mount();

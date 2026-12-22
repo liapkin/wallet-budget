@@ -1,8 +1,10 @@
+import { HttpClient } from '@angular/common/http';
 import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { athensDay } from '../../../shared/src/month.ts';
-import { Month, monthTab } from './month';
+import { Month, monthTab, spendingMore } from './month';
+import { Api } from './api';
 import { config, mount, month, row, summary } from './testing/fixtures';
 import { hidden } from './ui/privacy';
 import { phone } from './ui/viewport';
@@ -26,6 +28,7 @@ describe('month', () => {
     hidden.set(false);
     setPhone(false);
     monthTab.set('spending');
+    spendingMore.set(false);
   });
 
   const long = () => {
@@ -62,7 +65,7 @@ describe('month', () => {
   it('shortens the lists on a phone until Show all is pressed', async () => {
     setPhone(true);
     const el = await show(long());
-    expect(counts(el)).toEqual([6, 0, 3]);
+    expect(counts(el)).toEqual([4, 0, 3]);
     expand(el);
     expect(counts(el)).toEqual([8, 0, 3]);
     tab(el, 'Plan');
@@ -81,7 +84,7 @@ describe('month', () => {
     setPhone(true);
     const el = await show(full());
     const head = ['Spend this month', 'Fun left', 'Safe to spend', 'Coming up'];
-    expect(titles(el)).toEqual([...head, expect.any(String), 'Spend by group', 'Discretionary spend vs pace', 'Spend by account', 'Latest records']);
+    expect(titles(el)).toEqual([...head, expect.any(String), 'Spend by group']);
     expect(el.querySelector('.due .safe')).toBeNull();
     const safe = el.querySelector('a.kpi')!;
     expect(safe.getAttribute('href')).toBe('/forecast');
@@ -91,6 +94,26 @@ describe('month', () => {
     expect(titles(el)).toEqual([...head, 'Core lines', 'Takeout', 'Investing remainder so far']);
     tab(el, 'Money');
     expect(titles(el)).toEqual([...head, 'Money & goals']);
+  });
+
+  it('keeps the rest of the spending behind one button', async () => {
+    setPhone(true);
+    const button = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>('[role="tabpanel"] button')].find((b) => /on spending/.test(b.textContent!))!;
+    const el = await show(full());
+    expect([button(el).textContent!.trim(), button(el).getAttribute('aria-expanded')]).toEqual(['More on spending', 'false']);
+    button(el).click();
+    TestBed.tick();
+    expect(button(el).getAttribute('aria-expanded')).toBe('true');
+    expect(titles(el).slice(-3)).toEqual(['Discretionary spend vs pace', 'Spend by account', 'Latest records']);
+    TestBed.resetTestingModule();
+    expect(button(await show(full())).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('puts the numbers before the notice on a phone', async () => {
+    setPhone(true);
+    const el = await show({ ...full(), '/api/notices': [notice] });
+    const order = [...el.querySelectorAll('app-world, .hero, app-notices, .due, .tabs')].map((x) => x.classList.contains('hero') ? 'hero' : x.classList.contains('due') ? 'due' : x.classList.contains('tabs') ? 'tabs' : x.tagName.toLowerCase());
+    expect(order.slice(0, 5)).toEqual(['app-world', 'hero', 'app-notices', 'due', 'tabs']);
   });
 
   it('moves between tabs with the arrow keys and remembers the tab', async () => {
@@ -259,11 +282,48 @@ describe('month', () => {
     expect(said(await judged({ Gifts: 200000 }))).toContain('more than you earn.');
   });
 
-  it('shows the Cash balance only when there is a Cash account', async () => {
-    const cash = { id: 'c1', name: 'Cash', balanceCents: 4500, currency: 'EUR', updatedAt: `${month}-01T00:00:00Z` };
-    expect((await show({ '/api/accounts': [cash] })).textContent).toContain('Cash €45.00');
+  const cash = (over: Record<string, unknown>) => ({ '/api/cash': { hasAccount: true, walletCents: 4500, count: null, pocketCents: null, records: [], ...over } });
+  const cashLink = (el: HTMLElement) => el.querySelector('a[href="/cash"]');
+
+  it('shows the Cash pocket, else the Wallet balance, linking to Cash', async () => {
+    expect(cashLink(await show(cash({})))!.textContent).toBe('Cash €45.00');
     TestBed.resetTestingModule();
-    expect((await show()).textContent).not.toContain('Cash €');
+    expect(cashLink(await show(cash({ pocketCents: 2000 })))!.textContent).toBe('Cash €20.00');
+    TestBed.resetTestingModule();
+    expect(cashLink(await show(cash({ hasAccount: false })))).toBeNull();
+  });
+
+  const village = (items: string[], newest: string | null = null) => ({ '/api/village': { months: [], items, newest } });
+  const scene = (el: HTMLElement) => el.querySelector('app-world')!;
+
+  it('draws the earned village for this month and past ones', async () => {
+    const el = await show(village(['path', 'fence', 'lamp']));
+    expect([...scene(el).querySelectorAll('[data-item]')].map((x) => x.getAttribute('data-item'))).toEqual(['lamp', 'fence', 'path']);
+    expect(scene(el).textContent).toContain("Pip's village: 3 of 12 built");
+    const press = (name: string) => {
+      el.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!.click();
+      TestBed.tick();
+    };
+    press('Previous month');
+    expect(scene(el).querySelector('[data-item="lamp"]')).not.toBeNull();
+  });
+
+  it('tells about a new village item and marks it seen', async () => {
+    const posted = vi.spyOn(HttpClient.prototype, 'post');
+    const el = await show(village(['path'], 'path'));
+    expect(said(el)).toContain('A past month stayed within budget, so the village got a path!');
+    expect(posted.mock.calls.map((c) => c[0])).toEqual(['/api/village/seen']);
+    posted.mockRestore();
+  });
+
+  it('keeps the village and its news to itself while amounts are hidden', async () => {
+    hidden.set(true);
+    const posted = vi.spyOn(HttpClient.prototype, 'post');
+    const el = await show(village(['path'], 'path'));
+    expect(scene(el).querySelector('[data-item]')).toBeNull();
+    expect(scene(el).textContent).not.toContain('village');
+    expect(posted).not.toHaveBeenCalled();
+    posted.mockRestore();
   });
 
   it('counts unplanned spend in the month card, as Pip does', async () => {

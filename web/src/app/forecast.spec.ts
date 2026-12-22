@@ -42,6 +42,61 @@ const price = (el: HTMLElement, value: string) => {
   return el.querySelector('.afford [role="status"]')!.textContent!.replace(/\s+/g, ' ');
 };
 
+describe('what if', () => {
+  const events: Data['events'] = [
+    { day: '2026-12-23', label: 'Rent', cents: -100_000, kind: 'bill' },
+    { day: '2026-12-28', label: 'Salary', cents: 300_000, kind: 'income' },
+    { day: '2027-01-02', label: 'Insurance', cents: -24_000, kind: 'yearly' },
+  ];
+  const days = ['2026-12-22', '2026-12-23', '2026-12-28', '2027-01-01', '2027-01-02'].map((day) => ({ day, cents: 500_000 }));
+  const open = () => show(data({ events, days, perDayCents: 0 }));
+  const type = (el: HTMLElement, selector: string, value: string) => {
+    const input = el.querySelector<HTMLInputElement>(selector)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    TestBed.tick();
+  };
+  const card = (el: HTMLElement) => el.querySelector('app-what-if')!;
+  const text = (el: HTMLElement) => card(el).textContent!.replace(/\s+/g, ' ');
+
+  it('changes nothing until asked, then previews a cancelled bill and draws it dashed', async () => {
+    const el = await open();
+    expect(text(el)).toContain('Only a preview. Nothing is saved.');
+    expect(card(el).querySelector('.result')).toBeNull();
+    expect((await charted()).series).toHaveLength(2);
+    card(el).querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    TestBed.tick();
+    expect(card(el).querySelector('.result')!.textContent!.replace(/\s+/g, ' ')).toContain(`Safe to spend${fmt(400_000)}${fmt(500_000)}`);
+    expect(text(el)).toContain(`${fmt(100_000)} a month invested for 10 years`);
+    await vi.waitFor(() => expect(setOption.mock.lastCall![0].series.at(-1)).toMatchObject({ name: 'What if', lineStyle: { type: 'dashed' } }));
+    card(el).querySelector<HTMLButtonElement>('.reset')!.click();
+    TestBed.tick();
+    expect(card(el).querySelector('.result')).toBeNull();
+  });
+
+  it('raises a bill and warns when the balance goes below zero', async () => {
+    const el = await open();
+    const component = card(el);
+    component.querySelector<HTMLButtonElement>('.trigger')!.click();
+    TestBed.tick();
+    component.querySelector<HTMLElement>('[role="option"]')!.click();
+    TestBed.tick();
+    type(el, 'app-what-if .by', '5000');
+    expect(text(el)).toContain('goes below zero on Wed 23 Dec');
+  });
+
+  it('gives the extra saving to the first unmet goal', async () => {
+    const cfg = config();
+    cfg.allocation.goals.emergency = { target: 200_000, accounts: ['Savings'], depositTo: 'Savings', perMonth: 10_000 };
+    cfg.allocation.goals.sinking = { target: 80_000, accounts: ['Savings'], depositTo: 'Savings', perMonth: 10_000 };
+    const el = await mount(Forecast, { '/api/forecast': { account: 'Main', forecast: data() }, '/api/config': cfg });
+    type(el, 'app-what-if .save', '400');
+    expect(text(el)).toContain('Emergency fund3 months instead of 15');
+    expect(text(el)).toContain('Sinking fund3 months');
+    expect(text(el)).not.toContain('Sinking fund3 months instead');
+  });
+});
+
 describe('forecast', () => {
   afterEach(() => { if (hidden()) togglePrivacy(); });
 

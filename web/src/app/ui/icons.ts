@@ -5,6 +5,7 @@ const PATHS = {
   calendar: 'M4 2h1v2h-1zM11 2h1v2h-1zM2 4h12v2h-12zM2 6h1v7h-1zM13 6h1v7h-1zM4 7h1v1h-1zM7 7h1v1h-1zM10 7h1v1h-1zM4 9h1v1h-1zM7 9h1v1h-1zM10 9h1v1h-1zM4 11h1v1h-1zM7 11h1v1h-1zM2 13h12v1h-12z',
   history: 'M4 2h8v1h-8zM2 3h3v1h-3zM11 3h2v1h-2zM2 4h2v1h-2zM12 4h1v1h-1zM2 5h1v1h-1zM7 5h1v3h-1zM13 5h1v6h-1zM2 7h1v4h-1zM7 8h4v1h-4zM3 11h1v1h-1zM12 11h1v1h-1zM3 12h2v1h-2zM11 12h2v1h-2zM4 13h8v1h-8z',
   list: 'M2 4h2v1h-2zM6 4h8v1h-8zM2 8h2v1h-2zM6 8h8v1h-8zM2 12h2v1h-2zM6 12h8v1h-8z',
+  cash: 'M1 4h14v1h-14zM1 5h1v6h-1zM14 5h1v6h-1zM1 11h14v1h-14zM7 6h2v1h-2zM6 7h1v2h-1zM9 7h1v2h-1zM7 9h2v1h-2zM3 7h1v2h-1zM12 7h1v2h-1zM3 13h12v1h-12z',
   wallet: 'M2 3h12v1h-12zM1 4h1v9h-1zM14 4h1v2h-1zM9 6h6v1h-6zM9 7h1v2h-1zM11 7h1v1h-1zM14 7h1v2h-1zM9 9h6v1h-6zM14 10h1v3h-1zM2 13h12v1h-12z',
   pencil: 'M12 1h2v1h-2zM11 2h4v1h-4zM10 3h4v1h-4zM9 4h4v1h-4zM8 5h4v1h-4zM7 6h4v1h-4zM6 7h4v1h-4zM5 8h4v1h-4zM4 9h4v1h-4zM3 10h4v1h-4zM2 11h4v1h-4zM2 12h3v1h-3zM2 13h1v1h-1z',
   sliders: 'M4 3h3v1h-3zM2 4h12v1h-12zM4 5h3v1h-3zM8 7h3v1h-3zM2 8h12v1h-12zM8 9h3v1h-3zM6 11h3v1h-3zM2 12h12v1h-12zM6 13h3v1h-3z',

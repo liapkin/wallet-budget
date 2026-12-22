@@ -1,0 +1,187 @@
+import { Component, computed, inject, resource, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { isPocket } from '../../../shared/src/cash.ts';
+import { athensDay } from '../../../shared/src/month.ts';
+import { Api, type Row } from './api';
+import { currencySymbol, fmt, groupDot, isoDay, parseMoney } from './format';
+import { MoneyInput } from './ui/money-input';
+import { Pip } from './ui/pip';
+import { Refresh } from './ui/refresh';
+import { Roll } from './ui/roll';
+import { Toast } from './ui/toast';
+
+/** 'YYYY-MM-DDTHH:mm' in Athens, the form's date value. */
+const athensMinute = (ms: number) => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Europe/Athens' }).slice(0, 16).replace(' ', 'T');
+const withdrawal = (r: Row) => r.type === 'Income' && r.grp === 'Cash withdrawal';
+
+@Component({
+  selector: 'app-cash',
+  imports: [MoneyInput, Pip, Roll, RouterLink],
+  styles: `
+    :host { display: block; max-width: 40rem; }
+    .big { display: block; font-size: 2.56rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+    .label { color: var(--muted); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+    form { display: flex; gap: var(--sp-2); align-items: end; margin-top: var(--sp-4); }
+    form label { flex: 1; min-width: 0; }
+    form .affix { display: flex; }
+    form .affix input { flex: 1; width: 100%; min-height: 44px; text-align: left; }
+    button, .link { min-height: 44px; }
+    .gap p { margin: var(--sp-3) 0 var(--sp-2); font-weight: 700; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+    .stats .kpi { padding: var(--sp-3); }
+    .stats .value { font-size: var(--fs-lg); overflow-wrap: anywhere; }
+    h3 { margin: var(--sp-3) 0 0; font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); min-height: 44px; padding: var(--sp-1) 0; }
+    li + li { border-top: 1px dashed var(--border); }
+    li > div { min-width: 0; overflow-wrap: anywhere; }
+    li small { display: flex; align-items: center; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-xs); }
+    li .dot { width: 8px; height: 8px; }
+    li > span { font-weight: 700; white-space: nowrap; }
+  `,
+  template: `
+    <div class="page-head">
+      <h1>Cash</h1>
+      @if (data.value()?.hasAccount) {
+        <div class="actions"><button type="button" class="primary" (click)="add()">Add cash expense</button></div>
+      }
+    </div>
+    @if (data.error()) {
+      <p class="err">Could not load your cash. <button type="button" (click)="data.reload()">Retry</button></p>
+    } @else if (!data.hasValue()) {
+      <div class="card" role="status" aria-label="Loading"><div class="skeleton" style="height: 10rem"></div></div>
+    } @else if (!data.value()!.hasAccount) {
+      <div class="card empty">
+        <app-pip scene="no-records" /><strong>No account named Cash in Wallet</strong>
+        <span>If it is hidden, show it again. <a class="link" routerLink="/goals">Open Goals</a></span>
+      </div>
+    } @else {
+      @let c = data.value()!;
+      <section class="card">
+        <span class="label">{{ c.count ? 'In your pocket' : "Wallet's balance" }}</span>
+        <app-roll class="big" [cents]="(c.count ? c.pocketCents : c.walletCents) ?? 0" />
+        <div class="muted">
+          @if (c.count) { Counted {{ fmt(c.count.cents) }} on {{ day(c.count.at) }} }
+          @else { Count your cash once and this follows your real pocket from then on. }
+        </div>
+        <form (submit)="save($event)">
+          <label class="field">Count my cash
+            <span class="affix" [attr.data-pre]="currencySymbol()"><input name="counted" appMoney type="text" required /></span>
+          </label>
+          <button class="primary" [disabled]="busy()">Save</button>
+        </form>
+        <div class="gap" role="status">
+          @if (gap(); as g) {
+            @if (g.cents > 0) {
+              <p>{{ fmt(g.cents) }} less than expected. Add it as an expense?</p>
+              <button type="button" (click)="addGap(g.cents)">Add it as an expense</button>
+            } @else if (g.cents < 0) {
+              <p>{{ fmt(-g.cents) }} more than expected. Check for a withdrawal or cash income that is missing.</p>
+            } @else {
+              <p>Matches.</p>
+            }
+          }
+        </div>
+      </section>
+
+      <div class="stats">
+        <div class="kpi"><div class="label">Taken out this month</div><div class="value">{{ fmt(sums().out) }}</div></div>
+        <div class="kpi"><div class="label">Spent this month</div><div class="value">{{ fmt(sums().spent) }}</div></div>
+      </div>
+
+      @if (days().length) {
+        <section class="card">
+          <div class="card-head"><h2>Last 60 days</h2></div>
+          @for (d of days(); track d.day) {
+            <div class="day">
+              <h3>{{ isoDay(d.day) }}</h3>
+              <ul>
+                @for (r of d.rows; track r.id) {
+                  <li>
+                    <div>
+                      <strong>{{ r.note || label(r) }}</strong>
+                      @if (r.note) { <small><span class="dot" [style.--dot]="dot(r)"></span>{{ label(r) }}</small> }
+                    </div>
+                    <span [class.pos]="r.type === 'Income'">{{ (r.amountCents < 0 ? '−' : '+') + fmt(abs(r.amountCents)) }}</span>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        </section>
+      } @else {
+        <div class="card empty"><app-pip scene="no-records" /><strong>No cash records yet</strong><span>Cash expenses and withdrawals of the last 60 days show here.</span></div>
+      }
+    }
+  `,
+})
+export class Cash {
+  private api = inject(Api);
+  private router = inject(Router);
+  private toast = inject(Toast);
+  private tick = inject(Refresh).tick;
+  protected fmt = fmt;
+  protected isoDay = isoDay;
+  protected abs = Math.abs;
+  protected currencySymbol = currencySymbol;
+  protected data = resource({ params: () => this.tick(), loader: () => this.api.cash() });
+  private meta = resource({ params: () => this.tick(), loader: () => this.api.meta() });
+  protected busy = signal(false);
+  /** The result of the last count on this visit; null before a first count has anything to compare with. */
+  protected gap = signal<{ cents: number } | null>(null);
+
+  private records = computed(() => (this.data.hasValue() ? this.data.value()!.records.filter(isPocket) : []));
+  protected days = computed(() => {
+    const days = new Map<string, Row[]>();
+    for (const r of [...this.records()].sort((a, b) => b.dateUtc.localeCompare(a.dateUtc))) {
+      const day = athensDay(r.dateUtc);
+      days.set(day, [...(days.get(day) ?? []), r]);
+    }
+    return [...days].map(([day, rows]) => ({ day, rows }));
+  });
+  protected sums = computed(() => {
+    const month = athensDay().slice(0, 7);
+    const excluded = this.meta.value()?.excludedGroups ?? [];
+    let out = 0, spent = 0;
+    for (const r of this.records()) {
+      if (!athensDay(r.dateUtc).startsWith(month)) continue;
+      if (withdrawal(r)) out += r.amountCents;
+      else if (r.type === 'Expenses' && !excluded.includes(r.grp)) spent -= r.amountCents;
+    }
+    return { out, spent };
+  });
+
+  protected day = (at: string) => isoDay(athensDay(at));
+  protected label = (r: Row) => (withdrawal(r) ? 'Withdrawal' : r.grp || 'Unclassified');
+  protected dot = (r: Row) => groupDot(r.grp).dot;
+
+  protected async save(e: Event) {
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    const cents = parseMoney(form.querySelector('input')!.value);
+    if (cents === null || cents < 0) return void this.toast.show('Enter the amount you counted', 'err');
+    this.busy.set(true);
+    try {
+      const saved = await this.api.countCash(cents);
+      this.data.set(saved);
+      this.gap.set(saved.gapCents === null ? null : { cents: saved.gapCents });
+      form.reset();
+      this.toast.show('Cash counted');
+    } catch (err: any) {
+      this.toast.show(err?.error?.error ?? 'Save failed', 'err');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  // router state, not the URL: a note and an amount must not end up in history or logs
+  protected add(entry?: object) {
+    void this.router.navigate(['/records'], { queryParams: { add: 1 }, state: { account: 'Cash', ...(entry && { entry }) } });
+  }
+
+  protected addGap(cents: number) {
+    // dated before the count, which already excludes this money; dated now it would lower the pocket twice
+    const when = athensMinute(Date.parse(this.data.value()!.count!.at) - 60_000);
+    this.add({ cents, note: 'Cash not tracked', day: when.slice(0, 10), when });
+  }
+}

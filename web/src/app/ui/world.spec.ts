@@ -37,4 +37,22 @@ describe('world', () => {
     expect(el.querySelector('.drop')).toBeNull();
     expect(el.querySelector('app-pip-live')!.classList).toContain('mood-calm');
   });
+
+  it('draws the village, glowing after dark, and none of it when amounts are hidden', () => {
+    const f = TestBed.createComponent(World);
+    f.componentRef.setInput('state', state);
+    f.componentRef.setInput('message', 'ok');
+    f.componentRef.setInput('village', ['lamp', 'house', 'chimney', 'windmill', 'flag']);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const drawn = () => [...el.querySelectorAll('[data-item]')].map((x) => x.getAttribute('data-item')).sort();
+    expect(drawn()).toEqual(['chimney', 'flag', 'house', 'lamp', 'windmill']);
+    expect(el.querySelectorAll('.glow').length).toBe(3);
+    expect(el.querySelectorAll('.puff').length).toBe(2);
+    expect(el.querySelector('.sr')!.textContent).toBe("Pip's village: 5 of 12 built");
+    hidden.set(true);
+    f.detectChanges();
+    expect(drawn()).toEqual([]);
+    expect(el.querySelector('.glow, .puff, .sr')).toBeNull();
+  });
 });

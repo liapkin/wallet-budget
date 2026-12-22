@@ -63,6 +63,21 @@ describe('notices', () => {
     expect(more.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('drops the heading row when brief until Show all, and still moves on after Dismiss', async () => {
+    const { el } = await render([n('short'), n('twice')], undefined, true);
+    const head = el.querySelector('.card-head')!;
+    expect(el.querySelector('section')!.getAttribute('aria-label')).toBe('Pip noticed');
+    expect(head.classList).toContain('quiet');
+    el.querySelector<HTMLButtonElement>('button.more')!.click();
+    TestBed.tick();
+    expect(head.classList).not.toContain('quiet');
+    el.querySelector<HTMLButtonElement>('button.more')!.click();
+    TestBed.tick();
+    buttons(el)[0]!.click();
+    await settle();
+    expect(el.textContent).toContain('Charged twice?');
+  });
+
   it('has no Show all for a single notice', async () => {
     const { el } = await render([n('short')], undefined, true);
     expect(el.querySelector('button.more')).toBeNull();

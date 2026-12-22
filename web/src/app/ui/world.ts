@@ -1,9 +1,12 @@
-import { Component, computed, input, viewChild } from '@angular/core';
+import { afterRenderEffect, Component, computed, ElementRef, inject, input, viewChild } from '@angular/core';
 import type { Mood } from '../../../../shared/src/mood.ts';
+import { VILLAGE_ITEMS } from '../../../../shared/src/village.ts';
+import { burst } from './burst';
 import { PipLive } from './pip';
 import { Px } from './pixels';
 import { hidden } from './privacy';
 import * as S from './sprites';
+import * as V from './village-sprites';
 
 const SKY = {
   dawn: '#7d86c4 #a794c4 #dd9fb0 #f5b99a #fcd9a0',
@@ -55,11 +58,14 @@ const CLOUDS: [number, number, boolean][] = [
   [14, 20, false], [58, 8, false], [86, 44, true], [34, 6, true], [3, 46, true], [72, 30, false], [44, 34, false], [93, 4, false], [24, 48, true],
 ];
 
+/** Village items that are one sprite standing on the ground; the windmill, flag and chimney have their own markup. */
+const PLAIN: Record<string, string> = { well: V.WELL, house: V.HOUSE, lamp: V.LAMP, fence: V.FENCE, path: V.PATH, garden: V.GARDEN, bench: V.BENCH, mailbox: V.MAILBOX, bridge: V.BRIDGE };
+
 /** `<app-world [state]="mood" message="..." sub="..." />`: Pip's scene. With privacy on it shows nothing about money. */
 @Component({
   selector: 'app-world',
   imports: [Px, PipLive],
-  host: { '[class]': "view().weather + ' ' + view().sky" },
+  host: { '[class]': "view().weather + ' ' + view().sky + (built().length ? ' village' : '')" },
   template: `
     <div class="scene" [style]="vars()">
       <div class="bg" aria-hidden="true">
@@ -77,15 +83,33 @@ const CLOUDS: [number, number, boolean][] = [
             <app-px class="far" [sprite]="hillFar" [scale]="3" [style.left.px]="i * 310 - 90" />
             <app-px class="near" [sprite]="hillNear" [scale]="3" [style.left.px]="i * 330 + 80" />
           }
-          @for (x of farTrees; track x) { <app-px class="tree back" [sprite]="tree()" [scale]="3" [style.left.px]="x" /> }
+          @for (x of farTrees(); track x) { <app-px class="tree back" [sprite]="tree()" [scale]="3" [style.left.px]="x" /> }
+          @if (has('windmill')) {
+            <div class="v windmill" data-item="windmill">
+              <app-px [sprite]="v.WINDMILL" [scale]="3" />
+              <app-px class="blades one" [sprite]="v.BLADES" [scale]="3" />
+              <app-px class="blades two" [sprite]="v.BLADES_TURNED" [scale]="3" />
+            </div>
+          }
           <app-px class="stall" [sprite]="stall" [scale]="3" />
           <div class="ground"></div>
-          @for (x of nearTrees; track x) { <app-px class="tree" [sprite]="tree()" [scale]="3" [style.left.px]="x" /> }
-          @for (x of tufts; track x) {
+          @for (x of nearTrees(); track x) { <app-px class="tree" [sprite]="tree()" [scale]="3" [style.left.px]="x" /> }
+          @for (x of tufts(); track x) {
             @if (deco(); as d) { <app-px class="tuft" [sprite]="d" [scale]="3" [style.left.px]="x" [style.bottom.px]="9 + ($index % 3) * 7" /> }
           }
+          @for (i of plain(); track i.id) { <app-px class="v" [class]="i.id" [attr.data-item]="i.id" [sprite]="i.sprite" [scale]="3" /> }
+          @if (has('chimney')) { <app-px class="v chimney" data-item="chimney" [sprite]="v.CHIMNEY" [scale]="3" /> }
+          @if (has('flag')) {
+            <app-px class="v flag one" data-item="flag" [sprite]="v.FLAG" [scale]="3" />
+            <app-px class="v flag two" [sprite]="v.FLAG_WAVE" [scale]="3" />
+          }
         </div>
-        <div class="coins">
+        @if (has('chimney')) { <i class="puff"></i><i class="puff late"></i> }
+        @if (view().sky === 'dusk' || view().sky === 'night') {
+          @if (has('lamp')) { <i class="glow lamplight"></i> }
+          @if (has('house')) { <i class="glow windowlight"></i><i class="glow windowlight second"></i> }
+        }
+        <div class="coins" [class.low]="has('house')">
           @for (c of coins[view().purse]; track $index) { <app-px [sprite]="c[2] ? stack : coin" [scale]="3" [style.left.px]="c[0]" [style.bottom.px]="c[1]" /> }
         </div>
         @if (falling(); as kind) {
@@ -96,6 +120,7 @@ const CLOUDS: [number, number, boolean][] = [
         @for (d of drops(); track $index) { <i class="drop" [style.left.%]="d.x" [style.animation-delay.s]="d.d"></i> }
         @if (view().weather === 'storm') { <i class="flash"></i> }
       </div>
+      @if (built().length) { <span class="sr">Pip's village: {{ built().length }} of {{ total }} built</span> }
       <button type="button" class="pip" aria-label="Pip" (click)="live().hop()"><app-pip-live [mood]="view().pip" [scale]="4" /></button>
     </div>
     <div class="say">
@@ -104,6 +129,8 @@ const CLOUDS: [number, number, boolean][] = [
     </div>`,
   styles: `
     :host { display: block; position: relative; container-type: inline-size; margin-bottom: var(--sp-4); --pip: clamp(66px, 17cqw, 250px); }
+    /* room left of Pip for the flag, lamp and house; narrow scenes set their own below */
+    :host(.village) { --pip: clamp(170px, 17cqw, 250px); }
     .scene, .bg, .flash { position: absolute; inset: 0; }
     .scene { position: relative; height: 190px; overflow: hidden; border: 3px solid #2a2320; border-radius: var(--r); background: var(--sky); isolation: isolate; }
     .bg app-px, .bg i { position: absolute; }
@@ -120,6 +147,33 @@ const CLOUDS: [number, number, boolean][] = [
     .near { --c4: var(--hill-near); }
     .tree.back { bottom: 45px; opacity: .92; }
     .stall { right: clamp(6px, 3cqw, 48px); }
+    /* the village: houses and posts stand on the ground line, the small things of a phone in front of it */
+    .scene { --flag: max(4px, var(--pip) - 172px); --lamp: max(44px, var(--pip) - 124px); --house: max(68px, var(--pip) - 98px); }
+    .land .house { left: var(--house); }
+    .land .chimney { left: calc(var(--house) + 63px); bottom: 84px; }
+    .land .lamp { left: var(--lamp); }
+    .land .flag { left: var(--flag); }
+    .land .path { left: calc(var(--house) + 27px); bottom: 6px; }
+    /* small things stand in front of the ground line, where the speech bubble never reaches */
+    .land .well { left: calc(var(--pip) + 214px); bottom: 6px; }
+    .land .fence { left: calc(var(--pip) + 264px); bottom: 3px; }
+    .land .garden { left: calc(var(--pip) + 318px); bottom: 3px; }
+    .land .bench { left: calc(var(--pip) + 378px); bottom: 3px; }
+    .land .mailbox { left: calc(var(--pip) + 430px); bottom: 3px; }
+    .land .bridge { right: 2px; bottom: 0; }
+    .land .windmill { position: absolute; right: calc(clamp(6px, 3cqw, 48px) + 76px); bottom: 36px; width: 48px; height: 84px; }
+    .land .windmill app-px { left: 0; bottom: 0; }
+    .land .windmill .blades { left: -7px; bottom: 30px; }
+    .blades.one, .flag.one { animation: frame-one 1.2s steps(1) infinite; }
+    .blades.two, .flag.two { opacity: 0; animation: frame-two 1.2s steps(1) infinite; }
+    .bg .glow { background: #ffd966; }
+    .lamplight { left: calc(var(--lamp) + 6px); bottom: 78px; width: 9px; height: 12px; box-shadow: 0 0 0 6px rgb(255 217 102 / .3), 0 0 0 15px rgb(255 217 102 / .14); }
+    .windowlight { left: calc(var(--house) + 18px); bottom: 51px; width: 12px; height: 12px; opacity: .85; box-shadow: 0 0 9px 3px rgb(255 217 102 / .35); }
+    .windowlight.second { left: calc(var(--house) + 60px); }
+    .puff { left: calc(var(--house) + 69px); bottom: 114px; width: 6px; height: 6px; background: #f4f4f4; opacity: .8; animation: smoke 4s steps(10) infinite; }
+    .puff.late { animation-delay: -2s; bottom: 123px; width: 9px; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
     .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 39px; background:
       repeating-linear-gradient(90deg, var(--grass) 0 6px, transparent 6px 15px, var(--grass) 15px 18px, transparent 18px 33px) 0 0 / 100% 6px no-repeat,
       repeating-linear-gradient(90deg, transparent 0 21px, var(--speck) 21px 27px, transparent 27px 57px) 0 24px / 100% 3px no-repeat,
@@ -145,12 +199,33 @@ const CLOUDS: [number, number, boolean][] = [
     .say::before { content: ''; position: absolute; left: -18px; top: 26px; width: 12px; height: 18px; background: #2a2320; clip-path: polygon(100% 0, 100% 100%, 66% 100%, 66% 83%, 33% 83%, 33% 66%, 0 66%, 0 33%, 33% 33%, 33% 17%, 66% 17%, 66% 0); }
     p { margin: 0; font-weight: 700; font-size: var(--fs-lg); line-height: 1.35; text-wrap: balance; }
     small { display: block; margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); text-wrap: pretty; }
+    :host(.village) .say { max-width: min(430px, max(270px, 100% - var(--pip) - 400px)); }
+    /* a narrow bubble runs tall: more sky keeps it off the small things, and the windmill moves past it */
+    @container (641px <= width <= 900px) {
+      :host(.village) .scene { height: 220px; }
+      .land .windmill { right: 2px; bottom: 72px; }
+    }
     @container (max-width: 640px) {
-      .scene { height: 170px; }
+      :host(.village) .say { max-width: none; }
+      .say.say { margin: 10px 6px 0; }
+      .scene, .say { --pip: clamp(66px, 17cqw, 250px); }
+      .coins.low { bottom: 12px; }
+      .scene { height: 170px; --flag: 4px; --lamp: calc(var(--pip) - 20px); --house: calc(var(--pip) + 102px); }
+      .land .well { left: 2px; }
+      .land .garden { left: 2px; bottom: 0; }
+      .land .mailbox { left: calc(var(--pip) - 6px); bottom: 0; }
+      .land .bench { left: calc(var(--pip) + 22px); bottom: 0; }
+      .land .fence { left: calc(var(--pip) + 66px); bottom: 0; }
+      .land .path { bottom: 0; }
+      /* on the far hill, so its sails clear the stall */
+      .land .windmill { right: 10px; bottom: 72px; }
       .say { position: relative; left: 0; top: 0; max-width: none; margin: 12px 6px 6px; }
       .say::before { left: calc(var(--pip) + 40px); top: -18px; width: 18px; height: 12px; clip-path: polygon(0 100%, 100% 100%, 100% 66%, 83% 66%, 83% 33%, 66% 33%, 66% 0, 33% 0, 33% 33%, 17% 33%, 17% 66%, 0 66%); }
     }
 
+    @keyframes frame-one { 50% { opacity: 0; } }
+    @keyframes frame-two { 50% { opacity: 1; } }
+    @keyframes smoke { to { transform: translate(12px, -30px); opacity: 0; } }
     @keyframes twinkle { 50% { opacity: .35; } }
     @keyframes drift { to { transform: translateX(66px); } }
     @keyframes fall { to { transform: translate(36px, 190px); } }
@@ -169,12 +244,37 @@ export class World {
   state = input.required<Mood>();
   message = input.required<string>();
   sub = input('');
+  /** Village items earned so far; `fresh` is the one to celebrate. */
+  village = input<readonly string[]>([]);
+  fresh = input<string | null>(null);
   protected live = viewChild.required(PipLive);
 
   protected view = computed<Mood>(() => (hidden() ? { ...this.state(), weather: 'sun', purse: 2, pip: 'calm' } : this.state()));
   protected text = computed(() =>
     hidden() ? { message: 'Amounts are hidden.', sub: 'Pip is keeping the numbers safe.' } : { message: this.message(), sub: this.sub() },
   );
+  protected built = computed(() => (hidden() ? [] : this.village()));
+  protected has = (item: string) => this.built().includes(item);
+  protected plain = computed(() => Object.keys(PLAIN).filter((id) => this.has(id)).map((id) => ({ id, sprite: PLAIN[id]! })));
+  // the two trees at the left edge make room for the village
+  protected farTrees = computed(() => (this.built().length ? FAR_TREES.filter((x) => x > 200) : FAR_TREES));
+  protected nearTrees = computed(() => (this.built().length ? NEAR_TREES.filter((x) => x > 200) : NEAR_TREES));
+  protected tufts = computed(() => (this.built().length ? TUFTS.filter((x) => x > 500) : TUFTS));
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private celebrated: string | null = null;
+
+  constructor() {
+    afterRenderEffect(() => {
+      const item = this.fresh();
+      if (!item || item === this.celebrated || !this.has(item)) return;
+      this.celebrated = item;
+      const el = this.host.nativeElement.querySelector(`[data-item="${item}"]`);
+      if (el) burst(el);
+    });
+  }
+
+  protected v = V;
+  protected total = VILLAGE_ITEMS.length;
   protected clear = computed(() => this.view().weather === 'sun' || this.view().weather === 'cloud');
   protected clouds = computed(() => {
     const w = this.view().weather;
@@ -218,7 +318,4 @@ export class World {
   protected stars = STARS;
   protected flakes = FLAKES;
   protected coins = COINS;
-  protected farTrees = FAR_TREES;
-  protected nearTrees = NEAR_TREES;
-  protected tufts = TUFTS;
 }

@@ -8,17 +8,19 @@ import { Api } from './api';
 import { currencySymbol, currentMonth, fmt, isoDay, parseMoney, relativeDay, val, axisEuro } from './format';
 import { ChartView } from './ui/chart';
 import { MoneyInput } from './ui/money-input';
+import { PaydayPlan } from './payday-plan';
 import { Pip, PipLive } from './ui/pip';
 import { Refresh } from './ui/refresh';
 import { Roll } from './ui/roll';
 import { isDark } from './ui/theme';
 import { phone } from './ui/viewport';
+import { WhatIfCard } from './what-if';
 
 const FIRST = 12;
 
 @Component({
   selector: 'app-forecast',
-  imports: [ChartView, MoneyInput, Pip, PipLive, Roll, RouterLink],
+  imports: [ChartView, MoneyInput, PaydayPlan, Pip, PipLive, Roll, RouterLink, WhatIfCard],
   styles: `
     .top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 var(--sp-4); align-items: start; }
     .top > * { min-width: 0; }
@@ -59,6 +61,7 @@ const FIRST = 12;
         <p class="err run-out">Money runs out on {{ day(f.belowZeroDay) }}{{ f.nextPayday ? ', before the next payday.' : '.' }}</p>
       }
     }
+    <app-payday-plan [auto]="false" />
 
     <div class="top">
       <div>
@@ -102,6 +105,7 @@ const FIRST = 12;
     </div>
 
     @if (view(); as f) {
+      <app-what-if [forecast]="f" />
       <section class="card">
         <div class="card-head"><h2>Coming up</h2></div>
         @if (f.events.length) {
@@ -144,6 +148,7 @@ export class Forecast {
   private actuals = resource({ params: () => this.tick(), loader: () => this.api.actuals() });
   protected moneyError = computed(() => !!(this.cfg.error() || this.summary.error() || this.actuals.error()));
 
+  private whatIf = viewChild(WhatIfCard);
   protected view = computed(() => (this.data.hasValue() ? this.data.value()!.forecast : null));
   protected all = signal(false);
   protected shown = computed(() => {
@@ -182,12 +187,16 @@ export class Forecast {
     const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
     const paydays = new Set(f.events.filter((e) => e.kind === 'income').map((e) => e.day));
     const line = { type: 'line', color: css('--accent') };
+    const preview = this.whatIf()?.preview() ?? null;
     return {
-      grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
-      legend: { show: false },
+      grid: { left: 8, right: 16, top: preview ? 32 : 16, bottom: 8, containLabel: true },
+      legend: { show: !!preview, data: ['Balance', 'What if'] },
       tooltip: {
         trigger: 'axis',
-        formatter: (ps: { axisValue: string; value: number }[]) => `<strong>${ps[0]?.axisValue ?? ''}</strong><div>${fmt(ps[0]?.value ?? 0)}</div>`,
+        formatter: (ps: { axisValue: string; value: number; seriesName?: string }[]) => {
+          const then = ps.find((p) => p.seriesName === 'What if');
+          return `<strong>${ps[0]?.axisValue ?? ''}</strong><div>${fmt(ps[0]?.value ?? 0)}</div>${then ? `<div>What if: ${fmt(then.value)}</div>` : ''}`;
+        },
       },
       // labels are preformatted: the chart drops formatter functions while amounts are hidden
       xAxis: { type: 'category', data: f.days.map((d) => isoDay(d.day)) },
@@ -195,10 +204,11 @@ export class Forecast {
       series: [
         {
           ...line,
+          name: 'Balance',
           step: 'end',
           areaStyle: { opacity: 0.15 },
           data: f.days.map((d) => d.cents),
-          ...(f.days.some((d) => d.cents < 0) && {
+          ...([f, preview].some((x) => x?.days.some((d) => d.cents < 0)) && {
             markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: css('--bad'), type: 'solid' }, data: [{ yAxis: 0 }] },
           }),
         },
@@ -211,6 +221,7 @@ export class Forecast {
           showAllSymbol: true,
           data: f.days.map((d) => (paydays.has(d.day) ? d.cents : null)),
         },
+        ...(preview ? [{ type: 'line', name: 'What if', step: 'end', color: css('--c2'), lineStyle: { type: 'dashed' }, data: preview.days.map((d) => d.cents) }] : []),
       ],
     };
   });

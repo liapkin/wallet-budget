@@ -18,6 +18,8 @@ import { Refresh } from './ui/refresh';
 import { Toast } from './ui/toast';
 import { phone } from './ui/viewport';
 
+type Prefill = NonNullable<ReturnType<typeof parseEntry>> & { when?: string };
+
 const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 'Request failed');
 
 @Component({
@@ -311,6 +313,8 @@ export class Records {
   protected toWallet = computed(() => this.refresh.walletAvailable() && this.savedToWallet());
   protected walletAcc = signal<string | null>(null);
   protected walletCat = signal<string | null>('');
+  /** Account asked for by the link that opened the form; its Wallet twin may not be loaded yet. */
+  private wantedAccount = signal<string | null>(null);
   protected draft = signal<{ cents: number; date: string; time: string; note: string } | null>(null);
   protected review = computed(() => this.toWallet() ? this.draft() : null);
   protected amountTouched = signal(false);
@@ -401,9 +405,16 @@ export class Records {
     effect(() => {
       if (add() === '1') {
         // read once: the replacing navigation below drops the state, so a reload or reopen starts empty
-        this.openAdd((this.location.getState() as { entry?: ReturnType<typeof parseEntry> } | null)?.entry);
+        const state = this.location.getState() as { entry?: Prefill; account?: string } | null;
+        this.openAdd(state?.entry, state?.account);
         this.router.navigate([], { queryParams: { add: null }, queryParamsHandling: 'merge', replaceUrl: true });
       }
+    });
+    effect(() => {
+      const hit = this.walletAccountOptions().find((o) => o.label === this.wantedAccount());
+      if (!hit) return;
+      this.walletAcc.set(hit.value);
+      this.wantedAccount.set(null);
     });
     effect(() => {
       const name = this.type() === 'Expenses' ? this.guess()?.category : null;
@@ -479,7 +490,7 @@ export class Records {
     return true;
   }
 
-  protected openAdd(entry?: ReturnType<typeof parseEntry>) {
+  protected openAdd(entry?: Prefill, account?: string) {
     this.askedNote = '';
     this.guessSeq++;
     this.guess.set(null);
@@ -487,7 +498,8 @@ export class Records {
     this.catPicked = false;
     this.when.set(athensNow());
     this.type.set('Expenses');
-    this.addAccount.set('Manual');
+    this.addAccount.set(account ?? 'Manual');
+    this.wantedAccount.set(account ?? null);
     this.draft.set(null);
     this.walletCat.set('');
     this.walletAcc.set(this.walletAccountOptions()[0]?.value ?? null);
@@ -500,7 +512,7 @@ export class Records {
       // the template reads the amount from the DOM; an input event makes it look again
       amount.dispatchEvent(new Event('input'));
       (form.elements.namedItem('note') as HTMLInputElement).value = entry.note;
-      if (entry.day !== athensDay()) this.when.set(`${entry.day}T12:00`);
+      if (entry.when || entry.day !== athensDay()) this.when.set(entry.when ?? `${entry.day}T12:00`);
       void this.suggest(entry.note);
     }
     this.dialogEl().nativeElement.showModal();

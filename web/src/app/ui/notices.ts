@@ -59,8 +59,8 @@ const TONE: Record<Notice['kind'], string> = {
   imports: [Icon, PipLive, RouterLink],
   template: `
     @if (items.hasValue() && items.value().length) {
-      <section class="card">
-        <div class="card-head">
+      <section class="card" aria-label="Pip noticed">
+        <div class="card-head" [class.quiet]="brief() && !all()">
           <app-pip-live [scale]="2" />
           <h2 #head tabindex="-1">Pip noticed</h2>
         </div>
@@ -78,7 +78,7 @@ const TONE: Record<Notice['kind'], string> = {
         </ul>
         @if (!shown().length) { <p class="muted">Nothing else for now.</p> }
         @if (brief() && shown().length > 1) {
-          <button type="button" class="more" [attr.aria-expanded]="all()" (click)="all.set(!all())">{{ all() ? 'Show fewer' : 'Show all' }}</button>
+          <button type="button" class="more" [class.corner]="!all()" [attr.aria-expanded]="all()" (click)="all.set(!all())">{{ all() ? 'Show fewer' : 'Show all' }}</button>
         }
       </section>
     }`,
@@ -86,6 +86,10 @@ const TONE: Record<Notice['kind'], string> = {
     :host { display: block; }
     .card-head { justify-content: flex-start; }
     .card-head h2 { flex: 0 1 auto; }
+    /* one notice on a phone needs no heading; it stays for screen readers and focus */
+    section:has(> .quiet) { position: relative; }
+    .more.corner { position: absolute; right: var(--sp-3); bottom: var(--sp-2); width: auto; margin: 0; }
+    .card-head.quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
     li { display: flex; align-items: center; gap: var(--sp-3); border-left: 4px solid var(--accent); padding-left: var(--sp-3); }
     li.bad { border-left-color: var(--bad); }

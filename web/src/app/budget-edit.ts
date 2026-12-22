@@ -42,6 +42,12 @@ const SECTIONS = [
     .legend .l { display: flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
     .legend .v { display: block; color: var(--text); font-weight: 600; font-size: var(--fs); }
     .bad .v { color: var(--bad); }
+    .limit { display: grid; grid-template-columns: minmax(0, 1fr) 8rem 44px; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); max-width: 32rem; }
+    .limit > span:first-child { overflow-wrap: anywhere; }
+    .limit .affix, .limit .affix input { display: flex; width: 100%; min-height: 44px; }
+    .limit button { min-width: 44px; min-height: 44px; }
+    .limit.new { grid-template-columns: minmax(0, 1fr) 8rem auto; }
+    .limit.new app-combo ::ng-deep .trigger { min-height: 44px; }
     .annual { margin: var(--sp-3) 0 0; color: var(--muted); }
     .card td .affix input { width: 5.5rem; }
     @media (min-width: 641px) { td > input { min-width: 10rem; } }
@@ -74,6 +80,8 @@ const SECTIONS = [
       nav { position: static; flex-direction: row; gap: var(--sp-2); overflow-x: auto; scroll-snap-type: x proximity; }
       nav button { flex: none; white-space: nowrap; scroll-snap-align: start; background: var(--surface-2); }
       .grid { grid-template-columns: minmax(0, 1fr); }
+      .limit.new { grid-template-columns: minmax(0, 1fr) 8rem; }
+      .limit.new button { grid-column: 1 / -1; }
       .grid .field input, .grid .field .affix { width: 100%; }
       .card { min-width: 0; }
       .tools { flex-wrap: wrap; }
@@ -174,6 +182,20 @@ const SECTIONS = [
               </label>
               <label class="field">Takeout / month<span class="affix" [attr.data-pre]="currencySymbol()"><input class="in-affix" appMoney type="text" [value]="eur(c.caps.takeoutPerMonth)" (change)="money('caps.takeoutPerMonth', $event)" /></span></label>
               <label class="field">Kiosk / month<span class="affix" [attr.data-pre]="currencySymbol()"><input class="in-affix" appMoney type="text" [value]="eur(c.caps.kioskPerMonth)" (change)="money('caps.kioskPerMonth', $event)" /></span></label>
+            </div>
+            <h3>Further limits</h3>
+            <p class="muted">Pip warns at 80%.</p>
+            @for (l of limits(); track l[0]) {
+              <div class="limit">
+                <span>{{ l[0] }}</span>
+                <span class="affix" [attr.data-pre]="currencySymbol()"><input appMoney type="text" [attr.aria-label]="'Limit for ' + l[0]" [value]="eur(l[1])" (change)="setLimit(l[0], $event)" /></span>
+                <button type="button" class="icon danger" [attr.aria-label]="'Remove the limit for ' + l[0]" (click)="removeLimit(l[0])"><app-icon name="trash" /></button>
+              </div>
+            }
+            <div class="limit new">
+              <app-combo [options]="limitGroups()" [(value)]="limitGroup" placeholder="Group" ariaLabel="Group to limit" />
+              <span class="affix" [attr.data-pre]="currencySymbol()"><input #limitAmount appMoney type="text" aria-label="New limit per month" placeholder="Amount" (input)="limitTyped.set(val($event))" /></span>
+              <button type="button" [disabled]="!limitGroup() || !newLimit()" (click)="addLimit(); limitAmount.value = ''">Add limit</button>
             </div>
           </section>
 
@@ -303,6 +325,37 @@ export class BudgetEdit {
       { name: 'Investing', v: inv, amount: a.investing, color: a.investing < 0 ? 'var(--bad)' : 'var(--c3)' },
     ];
   });
+
+  protected limits = computed(() => Object.entries(this.draft()?.caps.groups ?? {}));
+  protected limitGroup = signal<string | null>(null);
+  protected limitTyped = signal('');
+  protected newLimit = computed(() => Math.max(0, parseMoney(this.limitTyped()) ?? 0));
+  /** Spending groups that have no limit yet; Takeout and Kiosk have their own fields above. */
+  protected limitGroups = computed<ComboOption[]>(() => {
+    const c = this.draft()!;
+    const skip = new Set(['Takeout', 'Kiosk', 'Income', ...(c.wallet.excludedGroups ?? []), ...(c.wallet.incomeGroups ?? []), ...Object.keys(c.caps.groups ?? {})]);
+    return this.groupOptions().filter((o) => !skip.has(o.value));
+  });
+  protected addLimit() {
+    const group = this.limitGroup()!;
+    const cents = this.newLimit();
+    this.edit((c) => (c.caps.groups = { ...c.caps.groups, [group]: cents }));
+    this.limitGroup.set(null);
+    this.limitTyped.set('');
+  }
+  protected setLimit(group: string, e: Event) {
+    const el = e.target as HTMLInputElement;
+    const cents = parseMoney(el.value);
+    // the server takes positive limits only
+    if (cents === null || cents <= 0) el.value = this.eur(this.draft()!.caps.groups![group]!);
+    else this.edit((c) => (c.caps.groups[group] = cents));
+  }
+  protected removeLimit(group: string) {
+    this.edit((c) => {
+      delete c.caps.groups[group];
+      if (!Object.keys(c.caps.groups).length) delete c.caps.groups;
+    });
+  }
 
   protected eur = (c: number) => String(c / 100);
   protected go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });

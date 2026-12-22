@@ -129,6 +129,20 @@ describe('Records quick entry and group guess', () => {
     expect(field('note').value).toBe('');
   });
 
+  it('takes the account and the exact time asked for, and picks its Wallet twin', async () => {
+    localStorage.setItem('addToWallet', '1');
+    api['accounts'] = async () => [{ id: 'a1', name: 'Main', balanceCents: 0, currency: 'EUR', updatedAt: '' }, { id: 'a2', name: 'Cash', balanceCents: 0, currency: 'EUR', updatedAt: '' }];
+    const { component, el, settle } = await open();
+    TestBed.inject(Refresh).demo.set(false);
+    await TestBed.inject(Router).navigate(['/records'], { queryParams: { add: 1 }, state: { account: 'Cash', entry: { ...entry, when: '2026-01-05T14:29' } } });
+    await settle();
+    expect(el.querySelector('dialog')!.open).toBe(true);
+    expect(component.when()).toBe('2026-01-05T14:29');
+    expect(component.addAccount()).toBe('Cash');
+    expect(component.walletAcc()).toBe('a2');
+    localStorage.removeItem('addToWallet');
+  });
+
   it('uses the current time for a purchase made today', async () => {
     const { component } = await open({ entry: { ...entry, day: athensDay() } });
     expect(component.when().slice(0, 10)).toBe(athensDay());

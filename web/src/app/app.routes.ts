@@ -10,6 +10,7 @@ const pages: Routes = [
   { path: 'networth', loadComponent: () => import('./networth').then((m) => m.NetWorth) },
   { path: 'year', loadComponent: () => import('./year').then((m) => m.Year) },
   { path: 'records', loadComponent: () => import('./records').then((m) => m.Records) },
+  { path: 'cash', loadComponent: () => import('./cash').then((m) => m.Cash) },
   { path: 'budget', loadComponent: () => import('./budget-edit').then((m) => m.BudgetEdit) },
   { path: 'actuals', loadComponent: () => import('./actuals').then((m) => m.Actuals) },
   { path: 'forecast', loadComponent: () => import('./forecast').then((m) => m.Forecast) },
