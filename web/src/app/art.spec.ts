@@ -1,3 +1,4 @@
+import type { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { afterEach, beforeEach, vi } from 'vitest';
@@ -6,6 +7,7 @@ import { config, mount } from './testing/fixtures';
 import { HabitsComponent } from './habits';
 import { jarLevel } from './ui/jar';
 import { plantStage } from './ui/plant';
+import { reducedMotion } from './ui/viewport';
 
 Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration: async () => undefined }, configurable: true });
 
@@ -25,6 +27,8 @@ describe('habits burst', () => {
   // burst() appends one coin layer to the body; jsdom needs animate to get that far
   let burst: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
+    // spec files share one environment, and some fake matchMedia before viewport.ts loads
+    (reducedMotion as WritableSignal<boolean>).set(false);
     Element.prototype.animate = () => ({ finished: Promise.resolve() }) as unknown as Animation;
     burst = vi.spyOn(document.body, 'append');
   });
