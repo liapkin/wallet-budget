@@ -343,7 +343,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
       <div class="skeleton sk-card"></div>
     }
     @if (recap(); as r) {
-      @defer (on immediate) { <app-month-story [month]="r.month" (closed)="stopRecap()" /> }
+      <app-month-story [month]="r.month" (closed)="stopRecap()" />
     }
   `,
 })

@@ -74,7 +74,7 @@ type YearData = {
       </div>
     }
     @if (opener()) {
-      @defer (on immediate) { <app-year-story [year]="year()" (closed)="stop()" /> }
+      <app-year-story [year]="year()" (closed)="stop()" />
     }
   `,
 })

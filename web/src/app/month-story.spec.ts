@@ -127,7 +127,7 @@ describe('month recap', () => {
     hidden.set(true);
     try {
       await harness.navigateByUrl('/month?recap=1');
-      // the recap loads lazily, so its import can outlast a fixed number of ticks
+      // the recap loads its own data, which can outlast a fixed number of ticks
       await vi.waitFor(async () => { await settle(harness, data); expect(el.querySelector('app-month-story')).not.toBeNull(); }, { timeout: 4000 });
       await settle(harness, data);
       const story = el.querySelector('app-month-story')!;
