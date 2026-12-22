@@ -196,10 +196,10 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
       .card-head .actions button { flex: 1; }
       /* a pair: three aligned columns per record so the differences line up; labels stay for screen readers */
       .pair { grid-template-columns: 1fr; gap: var(--sp-2); }
-      .pair .rec { grid-template-columns: 5rem minmax(0, 1fr) 6.7rem; gap: 0 var(--sp-1); }
+      .pair .rec { grid-template-columns: minmax(0, 5rem) minmax(min-content, 1fr) minmax(min-content, 6.7rem); gap: 0 6px; }
       .pair .rec + .rec { border-top: 1px dashed var(--border); padding-top: var(--sp-2); }
       .pair dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-      .pair dd { font-size: var(--fs-xs); }
+      .pair dd { font-size: var(--fs-xs); overflow-wrap: break-word; }
       .pair dd:nth-of-type(1) { grid-area: 1 / 1 / auto / 3; }
       .pair dd:nth-of-type(6) { grid-area: 1 / 3; text-align: right; }
       .pair dd:nth-of-type(1), .pair dd:nth-of-type(6) { font-size: var(--fs); font-weight: 700; }

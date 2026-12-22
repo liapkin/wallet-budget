@@ -31,6 +31,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     h3 { margin-top: 0; }
     @media (max-width: 640px) {
       /* the row is the 44px target: the link's hit area covers both of its lines */
+      /* with large text the date wraps before a name is split mid-word */
+      table.stack.compact tbody > tr { grid-template-columns: minmax(min-content, 1fr) auto; }
+      .compact td { overflow-wrap: break-word; white-space: normal; }
       .compact .stack-title { position: relative; grid-row: 1 / span 2 !important; }
       .compact .when { display: inline; margin-left: var(--sp-2); }
       .group a::after { content: ''; position: absolute; inset: 0; }
