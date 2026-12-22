@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, resource, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { goalEta, savings } from '../../../shared/src/budget.ts';
 import { whatIf, type Forecast } from '../../../shared/src/forecast.ts';
 import { project } from '../../../shared/src/projection.ts';
@@ -6,7 +6,7 @@ import { Api } from './api';
 import { currencySymbol, fmt, isoDay, parseMoney, val } from './format';
 import { Combo, type ComboOption } from './ui/combo';
 import { MoneyInput } from './ui/money-input';
-import { Refresh } from './ui/refresh';
+import { live } from './ui/refresh';
 import { phone } from './ui/viewport';
 
 const GOALS = [['emergency', 'Emergency fund'], ['sinking', 'Sinking fund']] as const;
@@ -107,14 +107,13 @@ const amount = (typed: string) => Math.max(0, parseMoney(typed) ?? 0);
 export class WhatIfCard {
   forecast = input.required<Forecast>();
   private api = inject(Api);
-  private tick = inject(Refresh).tick;
   protected fmt = fmt;
   protected val = val;
   protected day = isoDay;
   protected phone = phone;
   protected currencySymbol = currencySymbol;
-  private cfg = resource({ params: () => this.tick(), loader: () => this.api.config() });
-  private accounts = resource({ params: () => this.tick(), loader: () => this.api.accounts() });
+  private cfg = live({ loader: () => this.api.config() });
+  private accounts = live({ loader: () => this.api.accounts() });
 
   protected bill = signal<string | null>(null);
   protected up = signal(true);

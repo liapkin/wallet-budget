@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, effect, inject, resource, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import { map } from 'rxjs';
@@ -22,7 +22,7 @@ import { isDark } from './ui/theme';
 import { MonthPicker } from './ui/month-picker';
 import { Notices } from './ui/notices';
 import { Pip } from './ui/pip';
-import { Refresh } from './ui/refresh';
+import { live, Refresh } from './ui/refresh';
 import { Roll } from './ui/roll';
 import { Toast } from './ui/toast';
 import { phone } from './ui/viewport';
@@ -482,33 +482,32 @@ export class Month {
   protected hollow = (g: string) => HOLLOW.has(g);
   private api = inject(Api);
   protected refresh = inject(Refresh);
-  private tick = this.refresh.tick;
   private router = inject(Router);
   private toast = inject(Toast);
   protected month = signal(athensMonth(new Date().toISOString()));
   protected label = computed(() =>
     new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(this.month() + '-01T00:00:00Z')),
   );
-  protected cfg = resource({ params: () => this.tick(), loader: () => this.api.config() });
-  protected summary = resource({ params: () => this.tick(), loader: () => this.api.summary() });
-  private actuals = resource({ params: () => this.tick(), loader: () => this.api.actuals() });
-  private recurring = resource({ params: () => this.tick(), loader: () => this.api.recurring() });
-  private accounts = resource({ params: () => this.tick(), loader: () => this.api.accounts() });
-  protected records = resource({
-    params: () => ({ month: this.month(), t: this.tick() }),
-    loader: ({ params }) => this.api.records({ month: params.month }),
+  protected cfg = live({ loader: () => this.api.config() });
+  protected summary = live({ loader: () => this.api.summary() });
+  private actuals = live({ loader: () => this.api.actuals() });
+  private recurring = live({ loader: () => this.api.recurring() });
+  private accounts = live({ loader: () => this.api.accounts() });
+  protected records = live({
+    params: () => this.month(),
+    loader: ({ params: month }) => this.api.records({ month }),
   });
-  private prevRecords = resource({
-    params: () => ({ month: this.month(), t: this.tick() }),
+  private prevRecords = live({
+    params: () => this.month(),
     loader: ({ params }) => {
-      const [y, m] = params.month.split('-').map(Number);
+      const [y, m] = params.split('-').map(Number);
       const months = [1, 2, 3].map((i) => new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7));
       return Promise.all(months.map((month) => this.api.records({ month })));
     },
   });
-  private cash = resource({ params: () => this.tick(), loader: () => this.api.cash() });
-  private meta = resource({ params: () => this.tick(), loader: () => this.api.meta() });
-  protected close = resource({ params: () => ({ month: this.month(), t: this.tick() }), loader: ({ params }) => this.api.monthClose(params.month) });
+  private cash = live({ loader: () => this.api.cash() });
+  private meta = live({ loader: () => this.api.meta() });
+  protected close = live({ params: () => this.month(), loader: ({ params }) => this.api.monthClose(params) });
   protected doneKeys = signal<string[]>([]);
   protected allDone = computed(() => {
     const t = (this.close.value()?.transfers ?? []).filter((x) => !x.optional);
@@ -710,7 +709,7 @@ export class Month {
     }
   });
 
-  private forecast = resource({ params: () => (this.current() ? this.tick() : undefined), loader: () => this.api.forecast() });
+  private forecast = live({ params: () => this.current() || undefined, loader: () => this.api.forecast() });
 
   protected safe = computed(() => {
     const f = this.current() && this.forecast.hasValue() ? this.forecast.value().forecast : null;

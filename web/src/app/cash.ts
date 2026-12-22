@@ -1,4 +1,4 @@
-import { Component, computed, inject, resource, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { isPocket } from '../../../shared/src/cash.ts';
 import { athensDay } from '../../../shared/src/month.ts';
@@ -9,7 +9,7 @@ import { Pip } from './ui/pip';
 import { cashPlace } from './place-facts';
 import { PlaceScene } from './ui/harbour/place';
 import { hidden } from './ui/privacy';
-import { Refresh } from './ui/refresh';
+import { live, Refresh } from './ui/refresh';
 import { Roll } from './ui/roll';
 import { Toast } from './ui/toast';
 
@@ -138,8 +138,8 @@ export class Cash {
   protected isoDay = isoDay;
   protected abs = Math.abs;
   protected currencySymbol = currencySymbol;
-  protected data = resource({ params: () => this.tick(), loader: () => this.api.cash() });
-  private meta = resource({ params: () => this.tick(), loader: () => this.api.meta() });
+  protected data = live({ loader: () => this.api.cash() });
+  private meta = live({ loader: () => this.api.meta() });
   protected busy = signal(false);
   /** The result of the last count on this visit; null before a first count has anything to compare with. */
   protected gap = signal<{ cents: number } | null>(null);

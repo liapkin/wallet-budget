@@ -1,11 +1,11 @@
-import { Component, ElementRef, inject, input, resource, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { RouterLink, type Params } from '@angular/router';
 import type { Notice } from '../../../../shared/src/notices.ts';
 import { Api } from '../api';
 import { fmt } from '../format';
 import { Icon } from './icons';
 import { PipLive } from './pip';
-import { Refresh } from './refresh';
+import { live } from './refresh';
 import { Toast } from './toast';
 
 const dayParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
@@ -108,13 +108,12 @@ export class Notices {
   protected all = signal(false);
   private api = inject(Api);
   private toast = inject(Toast);
-  private refresh = inject(Refresh);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   private head = viewChild<ElementRef<HTMLElement>>('head');
   protected sentence = sentence;
   protected link = linkOf;
   protected tone = TONE;
-  protected items = resource({ params: () => this.refresh.tick(), loader: () => this.api.notices() });
+  protected items = live({ loader: () => this.api.notices() });
   private gone = signal<ReadonlySet<string>>(new Set());
   protected shown = () => this.items.value()!.filter((n) => !this.gone().has(n.key));
   protected rows = () => (this.brief() && !this.all() ? this.shown().slice(0, 1) : this.shown());

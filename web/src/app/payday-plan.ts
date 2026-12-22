@@ -1,8 +1,8 @@
-import { Component, computed, inject, input, resource } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { athensDay } from '../../../shared/src/month.ts';
 import { Api } from './api';
 import { fmt, isoDay } from './format';
-import { Refresh } from './ui/refresh';
+import { live, Refresh } from './ui/refresh';
 import { Toast } from './ui/toast';
 
 /** `<app-payday-plan [auto]="true">` shows only just after payday; `false` whenever there is a plan. */
@@ -90,7 +90,7 @@ export class PaydayPlan {
   protected fmt = fmt;
   protected day = isoDay;
   protected colors = { bills: 'var(--c1)', everyday: 'var(--c2)', transfers: 'var(--c4)', left: 'var(--c3)' };
-  protected data = resource({ params: () => this.tick(), loader: () => this.api.payday() });
+  protected data = live({ loader: () => this.api.payday() });
 
   protected plan = computed(() => {
     const plan = this.data.hasValue() ? this.data.value()!.plan : null;

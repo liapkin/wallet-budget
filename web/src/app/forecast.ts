@@ -1,4 +1,4 @@
-import { Component, computed, effect, ElementRef, inject, resource, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
@@ -12,7 +12,7 @@ import { forecastPlace } from './place-facts';
 import { PlaceScene } from './ui/harbour/place';
 import { PaydayPlan } from './payday-plan';
 import { Pip, PipLive } from './ui/pip';
-import { Refresh } from './ui/refresh';
+import { live } from './ui/refresh';
 import { Roll } from './ui/roll';
 import { isDark } from './ui/theme';
 import { phone } from './ui/viewport';
@@ -138,7 +138,6 @@ const FIRST = 12;
 export class Forecast {
   private api = inject(Api);
   private router = inject(Router);
-  private tick = inject(Refresh).tick;
   protected fmt = fmt;
   protected val = val;
   protected day = isoDay;
@@ -147,10 +146,10 @@ export class Forecast {
   protected signed = (cents: number) => (cents < 0 ? '−' : '+') + fmt(Math.abs(cents));
   protected chartHeight = computed(() => (phone() ? 240 : 320));
 
-  protected data = resource({ params: () => this.tick(), loader: () => this.api.forecast() });
-  private cfg = resource({ params: () => this.tick(), loader: () => this.api.config() });
-  private summary = resource({ params: () => this.tick(), loader: () => this.api.summary() });
-  private actuals = resource({ params: () => this.tick(), loader: () => this.api.actuals() });
+  protected data = live({ loader: () => this.api.forecast() });
+  private cfg = live({ loader: () => this.api.config() });
+  private summary = live({ loader: () => this.api.summary() });
+  private actuals = live({ loader: () => this.api.actuals() });
   protected moneyError = computed(() => !!(this.cfg.error() || this.summary.error() || this.actuals.error()));
 
   private whatIf = viewChild(WhatIfCard);

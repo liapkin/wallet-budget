@@ -72,6 +72,22 @@ describe('cash', () => {
     });
   });
 
+  it('stays in place while the page loads again after a count', async () => {
+    const { el, api, count } = await show();
+    let answer!: (v: ReturnType<typeof cash>) => void;
+    api.cash = () => new Promise((resolve) => { answer = resolve; });
+    const card = el.querySelector('section.card');
+    // the page is not stable until the new load is answered
+    const counting = count('97');
+    for (let i = 0; i < 5; i++) { await new Promise((r) => setTimeout(r)); TestBed.tick(); }
+    expect(answer).toBeDefined();
+    expect(el.querySelector('section.card')).toBe(card);
+    expect(el.querySelector('.skeleton')).toBeNull();
+    answer(cash({ count: counted, pocketCents: 9700 }));
+    await counting;
+    expect(el.querySelector('section.card')).toBe(card);
+  });
+
   it.each([[-200, `${fmt(200)} more than expected`], [0, 'Matches.']])('says what a gap of %i means', async (gap, said) => {
     const { text, count } = await show(cash({ count: counted, pocketCents: 10000 }), gap);
     await count('1');

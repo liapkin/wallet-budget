@@ -1,10 +1,25 @@
-import { computed, DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { computed, DestroyRef, effect, Injectable, inject, resource, type ResourceRef, signal, untracked } from '@angular/core';
 import type { SyncJob } from '../../../../shared/src/sync-job.ts';
 import { Api, type Meta } from '../api';
 import { currency } from '../format';
 import { Toast } from './toast';
 
-/** Screens read `refresh()` inside effect/resource params to reload after a Wallet fetch. */
+/** A resource that loads again on every `Refresh.tick`, keeping the old value on screen until the new one is there. New `params` start empty. */
+export function live<T, P extends {} = true>(options: { params?: () => P | undefined; loader: (given: { params: P }) => Promise<T> }): ResourceRef<T | undefined> {
+  const { tick } = inject(Refresh);
+  const data = resource<T, P | undefined>({ params: options.params ?? (() => true as unknown as P), loader: ({ params }) => options.loader({ params: params as P }) });
+  let seen = untracked(tick);
+  effect(() => {
+    const now = tick();
+    // a load already under way may have started before the change: load again after it
+    if (now === seen || data.isLoading()) return;
+    seen = now;
+    untracked(() => data.reload());
+  });
+  return data;
+}
+
+/** Screens load with `live()`, or read `tick()` in their own resource params, to load again after a change or a Wallet fetch. */
 @Injectable({ providedIn: 'root' })
 export class Refresh {
   readonly tick = signal(0);

@@ -1,4 +1,4 @@
-import { Component, computed, inject, resource, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { YearlyBill } from '../../../shared/src/types.ts';
 import { Api } from './api';
@@ -7,7 +7,7 @@ import { MoneyInput } from './ui/money-input';
 import { recurringPlace } from './place-facts';
 import { PlaceScene } from './ui/harbour/place';
 import { Pip } from './ui/pip';
-import { Refresh } from './ui/refresh';
+import { live, Refresh } from './ui/refresh';
 import { Toast } from './ui/toast';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -141,7 +141,7 @@ export class Recurring {
   protected hollow = HOLLOW;
   protected day = day;
   protected relative = relative;
-  protected data = resource({ params: () => this.tick(), loader: () => this.api.recurring() });
+  protected data = live({ loader: () => this.api.recurring() });
   protected rises = computed(() => this.data.value()?.items.filter((i) => i.rise).length ?? 0);
   protected yearly = computed(() => (this.data.hasValue() ? this.data.value()!.yearly : undefined));
   protected scene = computed(() => {
@@ -149,7 +149,7 @@ export class Recurring {
     const payments = [...this.data.value()!.items, ...(this.yearly()?.bills ?? [])];
     return payments.length ? recurringPlace(payments) : null;
   });
-  private cfg = resource({ params: () => this.tick(), loader: () => this.api.config() });
+  private cfg = live({ loader: () => this.api.config() });
   protected sinking = computed(() => {
     if (!this.cfg.hasValue()) return null;
     const a = this.cfg.value()!.allocation;
