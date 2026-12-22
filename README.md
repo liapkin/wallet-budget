@@ -1,6 +1,6 @@
 # Budget tracker
 
-Single-user web app that pulls transactions from the Wallet (BudgetBakers) API or an export file, removes duplicates, classifies them and shows each month against a fixed-amount budget. It also holds a meal plan, a grocery list and an investing projection. Stack: Node.js, TypeScript, Express, SQLite, Angular. See `docs/SPEC.md`.
+Single-user web app that pulls transactions from the Wallet (BudgetBakers) API or an export file, removes duplicates, classifies them and shows each month against a fixed-amount budget. It also holds a meal plan, a grocery list and an investing projection. It detects recurring payments (next due day and price rises), shows a spending calendar and a year story, and opens a command palette with Ctrl/Cmd+K. Stack: Node.js, TypeScript, Express, SQLite, Angular. See `docs/SPEC.md`.
 
 ## Setup
 

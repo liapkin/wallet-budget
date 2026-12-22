@@ -78,6 +78,18 @@ Keywords, the category map, the group list, the excluded groups and the income g
 
 A record belongs to the month of its date in Europe/Athens. Exception: an income record whose note contains one of `income.advanceKeywords` (a salary advance) and is dated day 20 or later belongs to the next month. Counts ("orders", "visits") are the number of non-duplicate records in the group.
 
+### Recurring payments
+
+`shared/src/recurring.ts`, served by `GET /api/recurring`. Input is non-duplicate spend from the 13 months to the current one; excluded groups (e.g. Loan) and Income are not spend and are left out.
+
+- Payments are grouped by merchant: the normalised note (`merchantOf`).
+- A bill needs at least 3 payments in a run that ends at its latest payment. Every gap between consecutive payments is 25 to 36 days, so yearly and weekly bills are not detected.
+- Each amount is within 50% of the run's median.
+- The bill is active only when its latest payment is less than 45 days before today.
+- Next due: the run's most frequent day of month, placed in the last payment's month or one of the two after it, whichever is nearest to one month after the last payment; clamped to month end.
+- Price rise: when all earlier payments are within 1% of their median and the latest is more than 2% above it, the item carries the old and new amounts.
+- Response: items sorted by next due day, then merchant, and their total. The payee is never returned.
+
 ## 4. Budget model
 
 Fixed amounts in the database currency, not percentages.
@@ -127,9 +139,10 @@ Fifteen years, yearly steps. Contribution in year n = annual investing × (1 + s
 6. **Meal plan** and **Grocery list**.
 7. **Investing**: the projection.
 8. **Analysis** (`/analysis/:group?month=`): group total against its 6-month average, 12-month bars, split by Wallet category, top merchants by note, by account, record list without payee, link to Records.
+9. **Recurring** (`/recurring`): the recurring payments of the Recurring payments rule, with next due dates and price rises.
 
 Month additions:
-- Balance chip in the topbar: sum of EUR Wallet accounts, excluding hidden and `local:*` accounts. Click lists each account; non-EUR accounts are shown separately, not summed.
+- Balance chip in the topbar: sum of Wallet accounts in the database currency, excluding hidden and `local:*` accounts. Click lists each account; accounts in another currency are shown separately, not summed.
 - Trend marker on Spend by group rows: this month to date against the average of up to 3 prior months at the same Athens day-of-month.
 - Spend by account card.
 - Hero: core actuals plus fun against core plan plus fun plan. Unplanned spend is listed separately.
@@ -143,7 +156,27 @@ Other additions:
 - Net worth: change in Savings and Total against the latest snapshot at least 30 days old.
 - The app reloads its data when it returns to the foreground after more than 5 minutes. Month marks the sync stale when the last sync is over 3 hours old.
 - Pages with unsaved config edits ask before in-app navigation.
+- Spending calendar (Month): each day is shaded by discretionary spend (fun and unplanned), the same rule as the pace chart. Tapping a day lists all its spend records; core lines on that day are marked.
+- Due next (Month): the upcoming recurring payments, linking to Recurring.
+- Command palette: Ctrl/Cmd+K opens a search over screens, spending groups and actions.
+- Year story: a year review in slides. The running month is excluded from lowest and highest month and from the year on year comparison, which uses the same months of the prior year.
+- Goals: each goal is a coin jar filled to its percentage; one coin once started, the sixth only when the goal is met.
+- Habits: each habit is a plant whose stage follows its streak: 0 at streak 0, 1 at 1, 2 at 3, 3 at 7, 4 at 21. A streak counts back over up to 365 days of log.
+- Net worth: a coin stack per positive column; with amounts hidden, four coins.
+- Motion: every animation, charts included, stops under `prefers-reduced-motion`.
 
+### Mood
+
+`shared/src/mood.ts` sets the Month scene from the month's figures. It is display only.
+
+- Weather from fun spend against the fun plan: storm when spent exceeds the plan; otherwise sun, cloud, overcast or rain by projected spend as a share of the plan (current month: the projection; past months: spent) at up to 90%, 100%, 115% and above. No fun plan: sun. In the first five days of the current month, anything but sun and storm shows as cloud.
+- Pip: happy in sun, calm in cloud, worried in overcast and rain, sad in storm; asleep from 22:00 to 06:00 in the current month.
+- Sky: day in past months; in the current month dawn 06:00 to 08:00, day to 18:00, dusk to 21:00, night otherwise.
+- Season from the calendar month: winter Dec to Feb, spring Mar to May, summer Jun to Aug, autumn Sep to Nov.
+- Purse: 0 with no fun plan or nothing left; otherwise 1 to 4 by the share of the plan left (up to 25%, 50%, 75%, more).
+- With amounts hidden, weather is sun, Pip calm and purse 2. Sky and season still follow the clock and calendar.
+
+## 8. Phases and acceptance checks
 ## 8. Phases and acceptance checks
 
 Acceptance values for a specific dataset live in docs/SPEC.local.md and *.local.test.ts. Tracked tests use `config/seed-config.example.json` or inline fixtures.
