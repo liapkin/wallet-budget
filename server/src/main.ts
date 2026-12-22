@@ -14,6 +14,8 @@ import { athensDay, athensLocalToUtc, athensMonth } from '../../shared/src/month
 import { capsFor, cashLines, monthStatus, suggestSplit } from '../../shared/src/budget.ts';
 import { monthClose, pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
 import { toCents } from '../../shared/src/money.ts';
+import { isSpend } from '../../shared/src/analysis.ts';
+import { recurring, recurringTotal, type RecurringRow } from '../../shared/src/recurring.ts';
 import { holdingsHistory, holdingsSummary, type CryptoQuotes } from '../../shared/src/crypto.ts';
 import type { Config } from '../../shared/src/types.ts';
 import { currentRuntime, runtimeEnv } from './runtime.ts';
@@ -561,6 +563,20 @@ app.get('/api/year/:y', (req, res) => {
   const cell = (s: string) => (/[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
   const lines = ['group,amount,prev,delta', ...review.groups.map((g) => [cell(g.group), eur(g.cents), eur(g.prevCents), eur(g.deltaCents)].join(','))];
   res.type('text/csv').attachment(`year-${year}.csv`).send(lines.join('\n') + '\n');
+});
+
+app.get('/api/recurring', (req, res) => {
+  const today = athensDay();
+  res.json(memo(`recurring:${today}`, () => {
+    const s = scope();
+    const [y, m] = today.split('-').map(Number) as [number, number];
+    const since = new Date(Date.UTC(y, m - 13, 1)).toISOString().slice(0, 7); // 13 months including the current one
+    const cfg = getConfig();
+    const rows = (db.prepare(`SELECT note, type, grp, amount_cents AS amountCents, date_utc AS dateUtc FROM records WHERE is_dup=0 AND month>=? AND ${s.sql}`)
+      .all(since, ...s.args) as (RecurringRow & { type: string })[]).filter((r) => isSpend({ ...r, isDup: false }, cfg));
+    const items = recurring(rows, today);
+    return { items, totalCents: recurringTotal(items) };
+  }));
 });
 
 const dayParam = (v: unknown): string => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : bad('day must be YYYY-MM-DD'));
