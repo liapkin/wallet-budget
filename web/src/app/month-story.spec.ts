@@ -43,7 +43,7 @@ describe('recapStats', () => {
     const st = monthStatus(c, { Kiosk: 12000, Gifts: 700 }, {});
     expect(st.unplanned).toBe(700);
     expect(s.level).toBe('funOver');
-    expect(s.plan).toEqual({ spend: st.core + st.fun + st.unplanned, budget: allocation(c).core + allocation(c).fun });
+    expect(s.plan).toEqual({ spend: st.core + st.fun + st.unplanned, budget: allocation(c).core + allocation(c).fun, extra: 0 });
     expect(stats({ spend: { '2026-11': { Kiosk: cell(10000) } } }).level).toBe('within');
     expect(stats({ spend: { '2026-11': { Gifts: cell(50000) } } }).level).toBe('over');
     expect(stats({ spend: { '2026-11': { Gifts: cell(900000) } } }).level).toBe('deficit');
@@ -93,7 +93,7 @@ describe('recapStats', () => {
   });
 
   it('lists transfers only for the month that just ended', () => {
-    expect(stats({ close }).transfers).toEqual([{ key: 'emergency', label: 'Emergency fund', cents: 2000, done: true }]);
+    expect(stats({ close }).transfers).toEqual([{ key: 'emergency', label: 'Emergency fund', cents: 2000, optional: false, done: true }]);
     expect(stats({ close, today: '2027-01-02' }).transfers).toEqual([]);
   });
 });

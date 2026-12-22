@@ -2,7 +2,7 @@
 // Never selects payee.
 import { db, getConfig } from './db.ts';
 import { memo } from './memo.ts';
-import { activeSource, spendSummary } from './pipeline.ts';
+import { activeSource, incomeByMonth, spendSummary } from './pipeline.ts';
 import { isSpend, projectMonthEnd, trendToDay } from '../../shared/src/analysis.ts';
 import { capsFor, closeLimits, monthStatus, monthVerdict, type CloseLimit, type Linked } from '../../shared/src/budget.ts';
 import { pocket, type CashCount } from '../../shared/src/cash.ts';
@@ -146,7 +146,7 @@ export const monthGroupSpend = (month: string): Record<string, number> =>
   memo(`groupSpend:${month}`, () => Object.fromEntries(Object.entries(spendSummary()[month] ?? {}).map(([g, c]) => [g, c.cents])));
 export const monthTyped = (month: string): Record<string, number> =>
   memo(`typed:${month}`, () => Object.fromEntries((db.prepare('SELECT key, cents FROM core_actuals WHERE month=?').all(month) as { key: string; cents: number }[]).map((r) => [r.key, r.cents])));
-const statusOf = (month: string) => monthStatus(getConfig(), monthGroupSpend(month), monthTyped(month), linkedByMonth()[month]);
+const statusOf = (month: string) => monthStatus(getConfig(), monthGroupSpend(month), monthTyped(month), linkedByMonth()[month], incomeByMonth()[month]);
 const daysIn = (month: string): number => Number(clampedDay(Number(month.slice(0, 4)), Number(month.slice(5)), 31).slice(8));
 
 export const cashCount = (): CashCount | null => {

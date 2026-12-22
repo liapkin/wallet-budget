@@ -91,7 +91,7 @@ describe('month', () => {
     expect(safe.textContent).toContain('€42.00');
     expect(safe.textContent).toContain('until payday, Mon 28 Dec');
     tab(el, 'Plan');
-    expect(titles(el)).toEqual([...head, 'Core lines', 'Takeout', 'Investing remainder so far']);
+    expect(titles(el)).toEqual([...head, 'Core lines', 'Takeout', 'Left over so far']);
     tab(el, 'Money');
     expect(titles(el)).toEqual([...head, 'Money & goals']);
   });
@@ -144,7 +144,7 @@ describe('month', () => {
     const el = await show(full());
     expect(el.querySelector('[role="tablist"]')).toBeNull();
     expect(el.querySelector('a.kpi')).toBeNull();
-    expect(titles(el)).toEqual(['Spend this month', 'Fun left', 'Takeout', 'Investing remainder so far', 'Discretionary spend vs pace', expect.any(String), 'Coming up', 'Money & goals', 'Spend by group', 'Core lines', 'Spend by account', 'Latest records']);
+    expect(titles(el)).toEqual(['Spend this month', 'Fun left', 'Takeout', 'Left over so far', 'Discretionary spend vs pace', expect.any(String), 'Coming up', 'Money & goals', 'Spend by group', 'Core lines', 'Spend by account', 'Latest records']);
   });
 
   it("offers last month's recap from the current month when it has spend", async () => {

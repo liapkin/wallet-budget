@@ -152,7 +152,7 @@ export const spendingMore = signal(false);
     }
     <ng-template #xfer let-key="key">
       @if (showClose() && transfer(key); as t) {
-        <label class="switch xf"><input type="checkbox" [checked]="doneKeys().includes(key)" (change)="toggleDone(key, $any($event.target))" [attr.aria-label]="'Done: ' + t.label" /> move {{ fmt(t.cents) }}@if (t.gap !== undefined) { <span class="muted"> of gap {{ fmt(t.gap) }}</span> }</label>
+        <label class="switch xf"><input type="checkbox" [checked]="doneKeys().includes(key)" (change)="toggleDone(key, $any($event.target))" [attr.aria-label]="'Done: ' + t.label" /> move {{ fmt(t.cents) }}@if (t.gap !== undefined) { <span class="muted"> of gap {{ fmt(t.gap) }}{{ t.optional ? ', optional' : '' }}</span> }</label>
       } @else {
         <span></span>
       }
@@ -163,7 +163,7 @@ export const spendingMore = signal(false);
           <span class="label">{{ current() ? 'Spend this month' : 'Spent in ' + label() }}</span>
           <span class="value"><app-roll [cents]="v.spend" /></span>
           <div class="progress"><i [class.over]="v.spend > v.budget" [style.width.%]="v.spendPct"></i></div>
-          <span class="sub">of {{ fmt(v.budget) }} (core {{ fmt(v.alloc.core) }} + fun {{ fmt(v.alloc.fun) }})</span>
+          <span class="sub">of {{ fmt(v.budget) }} (core {{ fmt(v.alloc.core) }} + fun {{ fmt(v.alloc.fun) }}@if (v.st.extra) { + extra income {{ fmt(v.st.extra) }} })</span>
           <div class="facts">
             @if (v.st.unplanned) { <span class="sub">includes {{ fmt(v.st.unplanned) }} unplanned</span> }
             @if (v.verdict.total > v.spend) { <span class="sub">{{ fmt(v.verdict.total - v.spend) }} core costs still to come</span> }
@@ -199,11 +199,12 @@ export const spendingMore = signal(false);
         </div>
       </ng-template>
       <ng-template #investKpi>
-        <div class="kpi" [class.good]="v.st.investingSoFar >= 0" [class.bad]="v.st.investingSoFar < 0">
-          <span class="label">Investing remainder{{ current() ? ' so far' : '' }}</span>
-          <span class="value"><app-roll [cents]="v.st.investingSoFar" /></span>
-          <div class="progress" [class.over]="v.st.investingSoFar < 0"><i [class.over]="v.st.investingSoFar < 0" [style.width.%]="v.invPct"></i></div>
-          <span class="sub">plan {{ fmt(v.alloc.investing) }}</span>
+        <div class="kpi" [class.good]="v.st.leftOver >= 0" [class.bad]="v.st.leftOver < 0">
+          <span class="label">Left over{{ current() ? ' so far' : '' }}</span>
+          <span class="value"><app-roll [cents]="v.st.leftOver" /></span>
+          <div class="progress" [class.over]="v.st.leftOver < 0"><i [class.over]="v.st.leftOver < 0" [style.width.%]="v.invPct"></i></div>
+          <span class="sub">plan {{ fmt(v.alloc.investing + v.alloc.sinking) }}, to invest or save</span>
+          <span class="sub">{{ v.received >= v.alloc.salary ? 'from ' + fmt(v.received) + ' income' : 'from the salary in Budget, ' + fmt(v.received) + ' arrived' }}</span>
         </div>
       </ng-template>
       <ng-template #paceCard>
@@ -516,7 +517,7 @@ export class Month {
   protected close = resource({ params: () => ({ month: this.month(), t: this.tick() }), loader: ({ params }) => this.api.monthClose(params.month) });
   protected doneKeys = signal<string[]>([]);
   protected allDone = computed(() => {
-    const t = this.close.value()?.transfers ?? [];
+    const t = (this.close.value()?.transfers ?? []).filter((x) => !x.optional);
     return t.length > 0 && t.every((x) => this.doneKeys().includes(x.key));
   });
   protected showClose = computed(() => {
@@ -626,7 +627,7 @@ export class Month {
     if (!cfg || !sum) return null;
     const cells = sum.spend[this.month()] ?? {};
     const groupSpend = Object.fromEntries(Object.entries(cells).map(([g, c]) => [g, c.cents]));
-    const st = monthStatus(cfg, groupSpend, this.actuals.value()?.[this.month()] ?? {}, sum.linked?.[this.month()]);
+    const st = monthStatus(cfg, groupSpend, this.actuals.value()?.[this.month()] ?? {}, sum.linked?.[this.month()], sum.income[this.month()]);
     const skip = new Set([...cfg.wallet.excludedGroups, 'Income']);
     const shown = Object.entries(groupSpend).filter(([g, c]) => !skip.has(g) && c > 0);
     // everything that left, as Pip counts it; unspent reservations are not spend, so they are not in here
@@ -649,11 +650,12 @@ export class Month {
       { key: 'sinking', label: 'Sinking fund', ...sav.sinking, ...g.sinking },
     ].map((x) => ({ ...x, set: x.target > 0 && x.accounts.length > 0, met: x.target > 0 && x.have >= x.target, pct: pct(x.have, x.target), eta: goalEta(x.target - x.have, x.perMonth) }));
     const alloc = allocation(cfg);
-    const budget = alloc.core + alloc.fun;
+    const budget = alloc.core + alloc.fun + st.extra;
     const funLeft = alloc.fun - st.fun;
     const { total, day, isCurrent } = this.elapsed();
     return {
       verdict: monthVerdict(cfg, st, { day, total, current: isCurrent }),
+      received: sum.income[this.month()] ?? 0,
       st, spend, bars, caps, takeout, alloc, goals, sav, budget, funLeft,
       funPerDay: Math.round(funLeft / Math.max(1, this.daysLeft())),
       funProjected: isCurrent && day < total ? projectMonthEnd(st.fun, day, total) : null,
@@ -662,7 +664,7 @@ export class Month {
       // what the last count says, else what Wallet says
       cash: this.cash.hasValue() && this.cash.value().hasAccount ? (this.cash.value().pocketCents ?? this.cash.value().walletCents) : null,
       spendPct: pct(spend, budget),
-      invPct: pct(Math.abs(st.investingSoFar), alloc.investing),
+      invPct: pct(Math.abs(st.leftOver), alloc.investing + alloc.sinking),
       takeoutOver: !!caps && takeout.cents > caps.Takeout,
       takeoutPct: caps ? pct(takeout.cents, caps.Takeout) : 0,
     };
@@ -690,7 +692,7 @@ export class Month {
     if (!current) {
       const spent = `${this.label()}: spent ${fmt(total)} of ${fmt(budget)}.`;
       if (level === 'deficit') return { message: `You spent ${fmt(-keep)} more than you earned.`, sub: spent };
-      if (level === 'over') return { message: `You went ${fmt(-left)} over budget.`, sub: alloc.salary > 0 ? `You still kept ${fmt(keep)} of that month's salary.` : spent };
+      if (level === 'over') return { message: `You went ${fmt(-left)} over budget.`, sub: alloc.salary > 0 ? `You still kept ${fmt(keep)} of that month's income.` : spent };
       if (level === 'funOver') return { message: `Within budget, but fun went ${funOver} over.`, sub: spent };
       return { message: left ? `You stayed within budget, with ${fmt(left)} to spare.` : 'You finished right on budget.', sub: spent };
     }
@@ -699,9 +701,9 @@ export class Month {
     const remaining = days ? `${count} left` : 'Last day of the month';
     switch (level) {
       case 'deficit':
-        return { message: `This month costs ${fmt(-keep)} more than you earn.`, sub: `${remaining}. Your salary in Budget is ${fmt(alloc.salary)}.` };
+        return { message: `This month costs ${fmt(-keep)} more than you earn.`, sub: `${remaining}. Income counted: ${fmt(st.income)}.` };
       case 'over':
-        return { message: `${fmt(-left)} over budget.`, sub: alloc.salary > 0 ? `You still keep ${fmt(keep)} of this month's salary.` : `${remaining}.` };
+        return { message: `${fmt(-left)} over budget.`, sub: alloc.salary > 0 ? `You still keep ${fmt(keep)} of this month's income.` : `${remaining}.` };
       case 'heading':
         return { message: `On track to go ${fmt(projected - budget)} over budget.`, sub: left > 0 ? `${fmt(left)} left for ${count}. Slowing down now fixes it.` : `${remaining}.` };
       case 'funOver':

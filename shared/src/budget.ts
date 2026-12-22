@@ -106,7 +106,8 @@ export function plannedGroups(cfg: Config): Set<string> {
 /** Months until a goal is met at its monthly cap; null when there is no cap. */
 export const goalEta = (gap: number, perMonth: number): number | null => (perMonth <= 0 ? null : gap <= 0 ? 0 : Math.ceil(gap / perMonth));
 
-export function monthStatus(cfg: Config, groupSpend: Cents, typed: Cents, linked: Linked = {}) {
+/** `received`: income that arrived in the month. */
+export function monthStatus(cfg: Config, groupSpend: Cents, typed: Cents, linked: Linked = {}, received = 0) {
   const a = cfg.allocation;
   const lines = coreActuals(cfg, groupSpend, typed, linked);
   const spend = unlinked(cfg, groupSpend, linked);
@@ -115,16 +116,20 @@ export function monthStatus(cfg: Config, groupSpend: Cents, typed: Cents, linked
   const fun = sum(a.funGroups);
   const unplanned = sum(Object.keys(spend).filter((g) => !skip.has(g)));
   const core = lines.reduce((s, l) => s + (l.actual ?? 0), 0);
-  const investingSoFar = cfg.income.netSalaryPerMonth - core - fun - unplanned - a.goals.sinking.perMonth;
-  return { lines, core, fun, unplanned, investingSoFar };
+  // overtime and bonuses raise the month; less than the salary may only mean that part of it lands in another month
+  const salary = cfg.income.netSalaryPerMonth;
+  const extra = salary > 0 ? Math.max(0, received - salary) : 0;
+  const income = salary + extra;
+  return { lines, core, fun, unplanned, extra, income, leftOver: income - core - fun - unplanned };
 }
 
 export type Level = 'within' | 'funOver' | 'heading' | 'over' | 'deficit' | 'none';
 
-/** The whole month judged against the budget, then the salary. */
+/** The whole month judged against the plan plus any extra income, then against the income. */
 export function monthVerdict(cfg: Config, st: ReturnType<typeof monthStatus>, { day, total, current }: { day: number; total: number; current: boolean }) {
-  const { core, fun, salary } = allocation(cfg);
-  const budget = core + fun;
+  const { core, fun } = allocation(cfg);
+  const plan = core + fun;
+  const budget = plan > 0 ? plan + st.extra : 0;
   const planned = new Set(coreLines(cfg).map((l) => l.key));
   // while the month runs, what a record-fed line has not spent yet stays reserved, and is released as the days pass
   const coreExpected = !current
@@ -140,12 +145,12 @@ export function monthVerdict(cfg: Config, st: ReturnType<typeof monthStatus>, { 
   // a projection from a few days is too noisy to call
   const noisy = current && day <= 5;
   const level: Level =
-    salary > 0 && spent > salary ? 'deficit'
+    st.income > 0 && spent > st.income ? 'deficit'
     : budget <= 0 ? 'none'
     : spent > budget ? 'over'
     : projected > budget && !noisy ? 'heading'
     : st.fun > fun ? 'funOver'
     : 'within';
   const early = noisy && budget > 0 && spent <= budget && projected > budget;
-  return { level, early, budget, total: spent, projected, left: budget - spent, keep: salary - spent };
+  return { level, early, budget, total: spent, projected, left: budget - spent, keep: st.income - spent };
 }

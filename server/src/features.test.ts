@@ -71,6 +71,17 @@ test('village: months before completeFrom are not judged', async () => {
   assert.deepEqual((await call('/api/village')).body.months, [monthBack(1)]);
 });
 
+test('village: income above the salary covers spend above the plan', async () => {
+  const month = monthBack(1);
+  spendIn(1, 60_000);
+  assert.deepEqual((await call('/api/village')).body.months, []);
+  // an advance paid the month before, counted in this one, and a bonus
+  add(`${monthBack(2)}-28T10:00:00.000Z`, 80_000, { type: 'Income', grp: 'Income', month });
+  add(`${month}-15T10:00:00.000Z`, 200_000, { type: 'Income', grp: 'Income' });
+  assert.equal((await call('/api/summary')).body.income[month], 280_000);
+  assert.deepEqual((await call('/api/village')).body.months, [month]);
+});
+
 test('cash: count, pocket, gap, and late-entered old records', async () => {
   assert.equal((await call('/api/cash')).body.hasAccount, false);
   assert.equal((await call('/api/cash/count', 'PUT', { cents: 100 })).status, 400);

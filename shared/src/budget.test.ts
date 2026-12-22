@@ -73,7 +73,7 @@ test('month status', () => {
   assert.equal(s.unplanned, 3000);
   // typed rent + wallet groceries + untyped utilities, household, gym and phone at plan
   assert.equal(s.core, 50000 + 21000);
-  assert.equal(s.investingSoFar, 200000 - 71000 - 2000 - 3000 - 20000);
+  assert.equal(s.leftOver, 200000 - 71000 - 2000 - 3000);
 });
 
 test('goalEta: months to close the gap at the monthly cap', () => {
@@ -127,7 +127,7 @@ test('linked: a fun record moves to core and clears the assumed plan', () => {
   assert.deepEqual([line.actual, line.assumed, line.linked], [3000, false, 3000]);
   assert.equal(s.fun, before.fun - 3000);
   assert.equal(s.core, before.core - 5000 + 3000);
-  assert.equal(s.investingSoFar, c.income.netSalaryPerMonth - s.core - s.fun - s.unplanned - c.allocation.goals.sinking.perMonth);
+  assert.equal(s.leftOver, c.income.netSalaryPerMonth - s.core - s.fun - s.unplanned);
 });
 
 test('linked: from a fed line to a typed one, replacing the typed amount', () => {
@@ -205,6 +205,18 @@ test('verdict: levels', () => {
   assert.equal(judge({ Gifts: 120000 }).level, 'over', 'exactly the salary is not a deficit');
   assert.equal(judge({ Gifts: 20000 }, { current: false, typed: { rent: 180000 } }).level, 'over');
   assert.equal(judge({ Fun: 10000 }, { current: false }).projected, 60000, 'no projection for past months');
+});
+
+test('verdict: income above the salary raises the budget, less income does not lower it', () => {
+  const cfg = verdictCfg();
+  const past = (received: number, gifts: number) => monthVerdict(cfg, monthStatus(cfg, { Gifts: gifts }, {}, {}, received), { day: 30, total: 30, current: false });
+  assert.deepEqual([past(0, 60000).level, past(0, 60000).budget], ['over', 100000]);
+  const extra = past(280000, 60000);
+  assert.deepEqual([extra.level, extra.budget, extra.left, extra.keep], ['within', 180000, 70000, 170000]);
+  assert.equal(past(280000, 140000).level, 'over', 'more than the plan and all the extra');
+  assert.equal(past(280000, 240000).level, 'deficit');
+  assert.deepEqual([past(90000, 0).budget, past(90000, 0).keep], [100000, 150000]);
+  assert.equal(monthStatus(cfg, {}, {}, {}, 280000).leftOver, 280000 - 50000);
 });
 
 test('verdict: in days 1 to 5 a projected overshoot is only flagged', () => {

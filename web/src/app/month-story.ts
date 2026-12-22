@@ -14,6 +14,7 @@ type RecapInput = {
   spend: Summary;
   typed: Record<string, number>;
   linked?: Linked;
+  received?: number;
   records: Row[];
   close: MonthClose | null;
   /** Athens day. */
@@ -21,14 +22,14 @@ type RecapInput = {
 };
 
 /** Slide figures for a complete month; a null or empty figure means its slide is skipped. */
-export function recapStats({ cfg, month, spend, typed, linked, records, close, today }: RecapInput) {
+export function recapStats({ cfg, month, spend, typed, linked, received, records, close, today }: RecapInput) {
   const cells = (m: string) => Object.fromEntries(Object.entries(spend[m] ?? {}).map(([g, c]) => [g, c.cents]));
   const cur = cells(month);
-  const st = monthStatus(cfg, cur, typed, linked);
+  const st = monthStatus(cfg, cur, typed, linked, received);
   // a complete month, so nothing is reserved or projected; the same verdict as the Month screen
   const { level, total, budget } = monthVerdict(cfg, st, { day: 0, total: 0, current: false });
   const hasData = !!Object.keys(cur).length || !!Object.keys(typed).length;
-  const plan = hasData && (total || budget) ? { spend: total, budget } : null;
+  const plan = hasData && (total || budget) ? { spend: total, budget, extra: st.extra } : null;
 
   const from = cfg.wallet.completeFrom ?? '';
   const prior = [1, 2, 3].map((i) => addMonths(month, -i)).filter((m) => m >= from && spend[m]).map(cells);
@@ -53,7 +54,7 @@ export function recapStats({ cfg, month, spend, typed, linked, records, close, t
 
   // transfers come from today's balances, so they only describe the month that just ended
   const due = month === addMonths(today.slice(0, 7), -1) ? (close?.transfers ?? []).filter((t) => t.cents > 0) : [];
-  const transfers = due.map((t) => ({ key: t.key, label: t.label, cents: t.cents, done: close!.done.includes(t.key) }));
+  const transfers = due.map((t) => ({ key: t.key, label: t.label, cents: t.cents, optional: !!t.optional, done: close!.done.includes(t.key) }));
 
   return { level, plan, changes, largest, transfers, within: level !== 'over' && level !== 'deficit' };
 }
@@ -82,8 +83,8 @@ type Slide = StorySlide & { id: 'title' | 'plan' | 'changes' | 'largest' | 'tran
             @case ('plan') {
               <h2>You spent</h2>
               <div class="big num">{{ fmt(s.plan!.spend) }}</div>
-              <p>of {{ fmt(s.plan!.budget) }} planned</p>
-              <p>{{ fmt(abs(s.plan!.budget - s.plan!.spend)) }} {{ s.plan!.spend > s.plan!.budget ? 'over' : 'under' }} plan</p>
+              <p>of {{ fmt(s.plan!.budget) }} {{ s.plan!.extra ? 'with your extra income' : 'planned' }}</p>
+              <p>{{ fmt(abs(s.plan!.budget - s.plan!.spend)) }} {{ s.plan!.spend > s.plan!.budget ? 'over' : 'under' }} {{ s.plan!.extra ? 'budget' : 'plan' }}</p>
             }
             @case ('changes') {
               <h2>What changed</h2>
@@ -107,7 +108,7 @@ type Slide = StorySlide & { id: 'title' | 'plan' | 'changes' | 'largest' | 'tran
               <h2>{{ allDone() ? 'All transfers done' : 'Transfers to make' }}</h2>
               <ul>
                 @for (t of s.transfers; track t.key) {
-                  <li><span>{{ t.label }}</span><span>{{ fmt(t.cents) }} {{ t.done ? 'done' : 'to do' }}</span></li>
+                  <li><span>{{ t.label }}</span><span>{{ fmt(t.cents) }} {{ t.done ? 'done' : t.optional ? 'optional' : 'to do' }}</span></li>
                 }
               </ul>
             }
@@ -154,9 +155,9 @@ export class MonthStory {
     if (!this.data.hasValue()) return null;
     const [cfg, summary, actuals, records, close] = this.data.value();
     const month = this.month();
-    return recapStats({ cfg, month, spend: summary.spend, typed: actuals[month] ?? {}, linked: summary.linked?.[month], records, close, today: athensDay() });
+    return recapStats({ cfg, month, spend: summary.spend, typed: actuals[month] ?? {}, linked: summary.linked?.[month], received: summary.income[month], records, close, today: athensDay() });
   });
-  protected allDone = computed(() => !!this.stats()?.transfers.every((t) => t.done));
+  protected allDone = computed(() => !!this.stats()?.transfers.every((t) => t.done || t.optional));
   protected slides = computed<Slide[]>(() => {
     const s = this.stats();
     if (!s) return [];

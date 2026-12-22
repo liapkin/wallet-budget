@@ -64,3 +64,12 @@ function spendSummaryQuery(): Summary {
     .all(activeSource(), ...inc) as { month: string; grp: string; amountCents: number }[];
   return summarize(rows);
 }
+
+/** Income that arrived per month: only income groups, so no transfers, top-ups or paybacks. */
+export const incomeByMonth = (): Record<string, number> => memo('incomeByMonth', () => {
+  const inc = getConfig().wallet.incomeGroups;
+  const rows = db
+    .prepare(`SELECT month, SUM(amount_cents) AS c FROM records WHERE is_dup=0 AND type='Income' AND grp IN (${inc.map(() => '?').join(',')}) AND source IN (?, 'manual') GROUP BY month`)
+    .all(...inc, activeSource()) as { month: string; c: number }[];
+  return Object.fromEntries(rows.map((r) => [r.month, r.c]));
+});

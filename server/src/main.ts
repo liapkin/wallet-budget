@@ -2,7 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { randomUUID } from 'node:crypto';
 import { db, getConfig, setConfig, currencyLocked, tx } from './db.ts';
 import { memo } from './memo.ts';
-import { activeSource, runPipeline, spendSummary, toRec } from './pipeline.ts';
+import { activeSource, runPipeline, incomeByMonth, spendSummary, toRec } from './pipeline.ts';
 import { CATEGORY_ALIAS, SETTLED, UNPAIRED_ATM, cashAccount, createCashSide, insertApiRecord, lastSync, localSyncController } from './sync.ts';
 import { del, post } from './wallet.ts';
 import { startScheduler } from './scheduler.ts';
@@ -104,17 +104,7 @@ app.get('/api/meta', (req, res) => {
 });
 
 app.get('/api/summary', (req, res) => {
-  const s = scope();
-  const inc = getConfig().wallet.incomeGroups;
-  const income = memo(`income:${inc.join('|')}`, () => {
-    const out: Record<string, number> = {};
-    const rows = db
-      .prepare(`SELECT month, SUM(amount_cents) AS c FROM records WHERE is_dup=0 AND type='Income' AND grp IN (${inc.map(() => '?').join(',')}) AND ${s.sql} GROUP BY month`)
-      .all(...inc, ...s.args) as { month: string; c: number }[];
-    for (const r of rows) out[r.month] = r.c;
-    return out;
-  });
-  res.json({ spend: spendSummary(), income, linked: linkedByMonth() });
+  res.json({ spend: spendSummary(), income: incomeByMonth(), linked: linkedByMonth() });
 });
 
 const holdingsPayload = (kind: 'crypto' | 'etf') => {

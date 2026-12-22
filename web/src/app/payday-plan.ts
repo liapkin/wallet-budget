@@ -63,7 +63,7 @@ import { Toast } from './ui/toast';
             <li>
               <label class="row">
                 <span class="mark"><input type="checkbox" [attr.aria-label]="'Done: ' + t.label" (change)="done(t.key, t.label, $event)" /></span>
-                <span class="name"><span class="dot" [style.--dot]="colors.transfers"></span> {{ t.label }}<small>{{ t.from }} to {{ t.to }}</small></span>
+                <span class="name"><span class="dot" [style.--dot]="colors.transfers"></span> {{ t.label }}<small>{{ t.from }} to {{ t.to }}{{ t.optional ? ', optional' : '' }}</small></span>
                 <span class="amt">{{ fmt(t.cents) }}@if (t.cents < t.wantedCents) { <small>of {{ fmt(t.wantedCents) }}</small> }</span>
               </label>
             </li>
