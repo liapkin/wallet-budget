@@ -1,7 +1,7 @@
 /** The whole picture: what is shown, how it moves, and what a tap lands on. */
 import type { HarbourSlot } from '../../../../../shared/src/harbour.ts';
 import type { Mood } from '../../../../../shared/src/mood.ts';
-import { boat, crew, pipAt, type Boat } from './boat';
+import { boat, crew, feet, pipAt, type Boat } from './boat';
 import { clamp, colour, FrameBuffer, lerp } from './buffer';
 import { garlands, hill, quay, beside } from './land';
 import { tallLayout, wideLayout, type Layout } from './layout';
@@ -41,10 +41,15 @@ export class HarbourScene {
   private lots: Lot[] = [];
   /** Top row of the view while it shows the quay. */
   private top = 0;
+  /** Top row of the view now, and where it is gliding to. */
+  private view = 0;
+  private viewTarget = 0;
+  /** The month Pip was last sent to. */
+  private visited = -1;
   private picture: Picture | null = null;
   private t = 3;
   private flashing = 0;
-  private boat: Boat = { x: 90, y: 0, direction: 1, hop: 0, mood: 'calm', ashore: null };
+  private boat: Boat = { x: 90, y: 0, direction: 1, hop: 0, mood: 'calm', ashore: null, from: { x: 90, y: 0 }, leap: 1 };
   private target = 90;
   /** Set until Pip has been placed, so that it starts beside its house instead of rowing there. */
   private adrift = true;
@@ -61,6 +66,8 @@ export class HarbourScene {
     this.boat.y = layout.sea + 28;
     if (moved) this.adrift = true;
     this.place();
+    // a new size is a new view, not a glide
+    this.buffer.oy = this.view = this.viewTarget;
   }
 
   show(picture: Picture): void {
@@ -83,9 +90,17 @@ export class HarbourScene {
     const lot = this.lots[picture.selected]!;
     const floor = this.layout.sea - 6 - lot.e;
     // houses up the hill are reached on foot; the boat waits at the quay
+    if (this.visited !== picture.selected) {
+      // from quay to quay Pip stays in the boat and rows
+      if (lot.e || this.boat.ashore) {
+        this.boat.from = feet(this.boat);
+        this.boat.leap = 0;
+      }
+      this.visited = picture.selected;
+    }
     this.boat.ashore = lot.e ? { x: this.clearEnd(lot), y: floor } : null;
     // a short view moves up the hill to keep the viewed house in it
-    this.buffer.oy = Math.min(this.top, Math.max(0, floor - lot.h - 26));
+    this.viewTarget = Math.min(this.top, Math.max(0, floor - lot.h - 26));
     this.target = this.home();
     if (this.adrift) this.moor();
     this.adrift = false;
@@ -110,6 +125,8 @@ export class HarbourScene {
     if (!this.picture || !this.lots.length) return;
     this.target = this.boat.x = this.home();
     this.boat.hop = 0;
+    this.boat.leap = 1;
+    this.buffer.oy = this.view = this.viewTarget;
     this.flashing = 0;
     for (const lot of this.lots) lot.pop = 1;
   }
@@ -119,6 +136,9 @@ export class HarbourScene {
     this.t += dt;
     this.flashing = Math.max(0, this.flashing - dt * 0.4);
     this.boat.hop = Math.max(0, this.boat.hop - dt * 1.5);
+    this.boat.leap = Math.min(1, this.boat.leap + dt * 1.8);
+    this.view = lerp(this.view, this.viewTarget, Math.min(1, dt * 7));
+    this.buffer.oy = Math.round(this.view);
     // Pip rows only when another month is opened, so movement always means something
     const gap = this.target - this.boat.x;
     if (gap) {
@@ -158,7 +178,7 @@ export class HarbourScene {
       else if (lot.look === 'empty') emptyPlot(scene, lot);
       else house(scene, lot, i, glows);
       // behind the roofs of the row below, like the terrace Pip stands on
-      if (this.boat.ashore && i === picture.selected) crew(scene, this.boat);
+      if (this.boat.ashore && this.boat.leap === 1 && i === picture.selected) crew(scene, this.boat);
     }
     quay(scene, layout.width);
     garlands(scene, lots, glows);

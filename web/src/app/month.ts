@@ -378,7 +378,7 @@ export const spendingMore = signal(false);
       </section>
       </ng-template>
 
-      <app-harbour data-slide [state]="scene()!" [months]="harbour()" [month]="month()" [message]="words().message" [sub]="words().sub" (pick)="month.set($event)" />
+      <app-harbour [state]="scene()!" [months]="harbour()" [month]="month()" [message]="words().message" [sub]="words().sub" (pick)="month.set($event)" />
       @if (current()) { <app-payday-plan data-slide [auto]="true" /> }
 
       @if (phone()) {
@@ -688,7 +688,7 @@ export class Month {
       if (level === 'deficit') return { message: `You spent ${fmt(-keep)} more than you earned.`, sub: spent };
       if (level === 'over') return { message: `You went ${fmt(-left)} over budget.`, sub: alloc.salary > 0 ? `You still kept ${fmt(keep)} of that month's income.` : spent };
       if (level === 'funOver') return { message: `Within budget, but fun went ${funOver} over.`, sub: spent };
-      return { message: left ? `You stayed within budget, with ${fmt(left)} to spare.` : 'You finished right on budget.', sub: spent };
+      return { message: left ? `Within budget, with ${fmt(left)} to spare.` : 'You finished right on budget.', sub: spent };
     }
     const days = this.daysLeft();
     const count = `${days} ${days === 1 ? 'day' : 'days'}`;

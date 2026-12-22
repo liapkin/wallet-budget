@@ -1,7 +1,7 @@
 /** Pip in a rowing boat or ashore, dressed for the season and the hour. */
 import type { Mood } from '../../../../../shared/src/mood.ts';
 import * as S from '../sprites';
-import { colour, mix, type Colour } from './buffer';
+import { colour, lerp, mix, type Colour } from './buffer';
 import { WHITE, type Frame } from './palette';
 
 const grid = (sprite: string) => sprite.trim().split('\n');
@@ -27,12 +27,22 @@ export type Boat = {
   mood: Mood['pip'];
   /** Where Pip stands when it left the boat for a house up the hill. */
   ashore: { x: number; y: number } | null;
+  /** Where Pip's feet were when it set off, and how far the leap from there has come, 0..1. */
+  from: { x: number; y: number };
+  leap: number;
 };
 
+/** Where Pip's feet are, in world pixels. */
+export function feet({ x, y, hop, ashore, from, leap }: Boat) {
+  const to = ashore ?? { x, y: y + 2 };
+  const up = Math.sin(hop * Math.PI) * 16 + Math.sin(leap * Math.PI) * 18;
+  return { x: lerp(from.x, to.x, leap), y: lerp(from.y, to.y, leap) - up };
+}
+
 /** Where Pip's sprite sits, in world pixels. */
-export function pipAt({ x, y, hop, ashore }: Boat) {
-  const at = ashore ?? { x, y: y + 2 };
-  return { x: Math.round(at.x) - 13, y: at.y - 24 - Math.round(Math.sin(hop * Math.PI) * 16), width: 26, height: 24 };
+export function pipAt(b: Boat) {
+  const at = feet(b);
+  return { x: Math.round(at.x) - 13, y: Math.round(at.y) - 24, width: 26, height: 24 };
 }
 
 export function boat(frame: Frame, b: Boat): void {
@@ -45,7 +55,7 @@ export function boat(frame: Frame, b: Boat): void {
   f.r(x - 21, y + 7, 43, 2, mix(sea, colour('#0b1030'), 0.5));
   if (!b.ashore) f.line(x - b.direction * 7, y - 5, x - b.direction * Math.round(17 + row * 5), y + 9, tint('#d8a970', 0.5));
 
-  if (!b.ashore) crew(frame, b);
+  if (!b.ashore || b.leap < 1) crew(frame, b);
 
   // hull
   const rim = colour('#e8b27a');

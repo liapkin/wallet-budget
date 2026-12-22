@@ -162,10 +162,29 @@ describe('harbour', () => {
     expect([visible(9), visible(11), visible(0)]).toEqual([true, true, false]);
     for (let month = 0; month < 12; month++) {
       look(month);
+      scene.moor();
       const pip = scene.pipBox();
       expect(visible(month)).toBe(months[month]!.look !== 'empty');
       expect(pip.y >= 0 && pip.y + pip.height <= 125 && pip.x >= 0 && pip.x + pip.width <= 190, `Pip at month ${month}`).toBe(true);
     }
+  });
+
+  it('glides to another month in a short view and lets Pip leap there', () => {
+    const scene = new HarbourScene();
+    scene.resize('wide', 396, 115, 40, 11, new Uint32Array(396 * 115));
+    const look = (selected: number) => scene.show({ slots: months, selected, weather: 'sun', pip: 'calm', clock: { season: 1, tod: 1 }, reach: 1 });
+    look(11);
+    const quay = scene.buffer.oy;
+    const start = scene.pipBox();
+    look(5);
+    expect([scene.buffer.oy, scene.pipBox()]).toEqual([quay, start]);
+    scene.step(0.1);
+    const mid = scene.buffer.oy;
+    for (let i = 0; i < 40; i++) scene.step(0.1);
+    expect(mid).toBeLessThan(quay);
+    expect(scene.buffer.oy).toBeLessThan(mid);
+    const pip = scene.pipBox();
+    expect(pip.y >= 0 && pip.y + pip.height <= 115).toBe(true);
   });
 
   it('stands Pip on the terrace of a house up the hill, never past its edge', () => {
@@ -175,6 +194,7 @@ describe('harbour', () => {
       for (const [month, spot] of layout.spots.entries()) {
         if (!spot.e) continue;
         scene.show({ slots: months, selected: month, weather: 'sun', pip: 'calm', clock: { season: 1, tod: 1 }, reach: 1 });
+        scene.moor();
         const pip = scene.pipBox();
         expect([pip.x >= spot.x - 5, pip.x + pip.width <= spot.x + 38 + 1, pip.y + pip.height], `${shape} ${month}`).toEqual([true, true, layout.sea - 6 - spot.e]);
       }
@@ -186,10 +206,10 @@ describe('harbour', () => {
     set(phone, true);
     const { el } = render();
     const button = el.querySelector<HTMLButtonElement>('.extent')!;
-    expect([button.textContent!.trim(), button.getAttribute('aria-expanded')]).toEqual(['Whole town', 'false']);
+    expect([button.textContent!.trim(), button.getAttribute('aria-expanded')]).toEqual(['Bigger', 'false']);
     button.click();
     TestBed.tick();
-    expect([button.textContent!.trim(), button.getAttribute('aria-expanded')]).toEqual(['Less', 'true']);
+    expect([button.textContent!.trim(), button.getAttribute('aria-expanded')]).toEqual(['Smaller', 'true']);
     expect(localStorage.getItem('harbour-expanded')).toBe('1');
     expect(render().el.querySelector('.extent')!.getAttribute('aria-expanded')).toBe('true');
   });

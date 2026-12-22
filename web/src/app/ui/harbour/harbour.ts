@@ -34,7 +34,7 @@ const remembered = () => { try { const v = localStorage.getItem(KEY); return v =
         <p>{{ text().message }}</p>
         @if (text().sub) { <small>{{ text().sub }}</small> }
       </div>
-      <button type="button" class="extent" [attr.aria-expanded]="expanded()" (click)="toggle()">{{ expanded() ? 'Less' : 'Whole town' }}</button>
+      <button type="button" class="extent" [attr.aria-expanded]="expanded()" (click)="toggle()">{{ expanded() ? 'Smaller' : 'Bigger' }}</button>
     </div>`,
   styles: `
     /* one framed piece: the picture, and what Pip says about it */
@@ -43,9 +43,11 @@ const remembered = () => { try { const v = localStorage.getItem(KEY); return v =
     canvas { display: block; image-rendering: pixelated; cursor: pointer; touch-action: manipulation; }
     .pip { position: absolute; left: 0; top: 0; width: 52px; height: 48px; padding: 0; min-height: 0; border: 0; background: none; box-shadow: none; }
     .pip:focus-visible { outline: 3px solid #fffaf0; }
-    .say { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); border-top: 3px solid #2a2320; }
-    .say > div { flex: 1 1 11rem; }
+    /* room for two lines and two more, so the page below stays put from month to month */
+    .say { display: flex; align-items: center; gap: var(--sp-3); box-sizing: border-box; min-height: 7.75rem; padding: var(--sp-3) var(--sp-4); border-top: 3px solid #2a2320; }
+    .say > div { flex: 1; min-width: 0; }
     .extent { flex: none; font-size: var(--fs-sm); }
+    @media (min-width: 641px) { .say { min-height: 0; } }
     p { margin: 0; font-weight: 700; font-size: var(--fs-lg); line-height: 1.35; text-wrap: balance; }
     small { display: block; margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); text-wrap: pretty; }
   `,
