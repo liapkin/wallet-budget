@@ -56,7 +56,7 @@ const FACES: Record<PipMood, { eyes: string; mouth: string; blinks: boolean }> =
     :host { display: block; width: fit-content; }
     .stage { position: relative; width: calc(26 * var(--px)); height: calc(24 * var(--px)); }
     .head, app-px { position: absolute; top: 0; left: 0; }
-    .head { animation: breathe 3.2s steps(1) infinite; }
+    .head { width: 100%; height: 100%; animation: breathe 3.2s steps(1) infinite; }
     :host(.mood-asleep) .head { animation-duration: 5s; }
     .open { animation: eyes-open 4.6s steps(1) infinite; }
     .blink { opacity: 0; animation: eyes-shut 4.6s steps(1) infinite; }

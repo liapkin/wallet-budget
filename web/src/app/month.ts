@@ -5,21 +5,28 @@ import { allocation, capsFor, goalEta, monthStatus, plannedGroups, savings } fro
 import { currencySymbol, fmt } from './format.ts';
 import { breakdown, isSpend, projectMonthEnd, trendToDay } from '../../../shared/src/analysis.ts';
 import { athensDay, athensMonth } from '../../../shared/src/month.ts';
+import { mood } from '../../../shared/src/mood.ts';
 import { Api } from './api';
 import { dayLabel, groupColor, HOLLOW } from './format';
+import { burst } from './ui/burst';
+import { SpendCalendar } from './ui/calendar';
 import { ChartView } from './ui/chart';
 import { Icon } from './ui/icons';
 import { isDark } from './ui/theme';
 import { MonthPicker } from './ui/month-picker';
 import { Pip } from './ui/pip';
 import { Refresh } from './ui/refresh';
+import { Roll } from './ui/roll';
 import { Toast } from './ui/toast';
+import { World } from './ui/world';
 
+const athensHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Athens', hour: '2-digit', hourCycle: 'h23' });
+const dueDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0);
 
 @Component({
   selector: 'app-month',
-  imports: [Icon, MonthPicker, ChartView, RouterLink, NgTemplateOutlet, Pip],
+  imports: [Icon, MonthPicker, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, World],
   styles: `
     .hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); }
     .hero .kpi.big { grid-column: span 2; }
@@ -44,6 +51,9 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
     .latest .amt { display: flex; flex-direction: column; align-items: flex-end; }
     .sk-kpi { height: 6.5rem; border-radius: var(--r-lg); }
     .sk-card { height: 16rem; border-radius: var(--r-lg); margin-bottom: var(--sp-4); }
+    .sk-world { height: 190px; margin-bottom: var(--sp-4); }
+    @media (max-width: 640px) { .sk-world { height: 286px; } }
+    @media (min-width: 1200px) { .pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-4); align-items: start; } }
     .src { display: inline-flex; align-items: center; margin-left: 6px; vertical-align: middle; color: var(--accent); }
     .src.muted { color: var(--muted); }
     .goal { grid-template-columns: 1fr auto minmax(9rem, auto); }
@@ -77,23 +87,25 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
     }
     <ng-template #xfer let-key="key">
       @if (showClose() && transfer(key); as t) {
-        <label class="switch xf"><input type="checkbox" [checked]="doneKeys().includes(key)" (change)="toggleDone(key)" [attr.aria-label]="'Done: ' + t.label" /> move {{ fmt(t.cents) }}@if (t.gap !== undefined) { <span class="muted"> of gap {{ fmt(t.gap) }}</span> }</label>
+        <label class="switch xf"><input type="checkbox" [checked]="doneKeys().includes(key)" (change)="toggleDone(key, $any($event.target))" [attr.aria-label]="'Done: ' + t.label" /> move {{ fmt(t.cents) }}@if (t.gap !== undefined) { <span class="muted"> of gap {{ fmt(t.gap) }}</span> }</label>
       } @else {
         <span></span>
       }
     </ng-template>
     @if (v(); as v) {
-      <div class="hero">
+      <app-world data-slide [state]="scene()!" [message]="words().message" [sub]="words().sub" />
+
+      <div class="hero" data-slide>
         <div class="kpi big">
           <span class="label">{{ current() ? 'Spend this month' : 'Spent in ' + label() }}</span>
-          <span class="value">{{ fmt(v.spend) }}</span>
+          <span class="value"><app-roll [cents]="v.spend" /></span>
           <div class="progress"><i [class.over]="v.spend > v.budget" [style.width.%]="v.spendPct"></i></div>
           <span class="sub">of {{ fmt(v.budget) }} (core {{ fmt(v.alloc.core) }} + fun {{ fmt(v.alloc.fun) }})</span>
           @if (current()) { <span class="sub">{{ daysLeft() }} days left</span> }
         </div>
         <div class="kpi" [class.bad]="v.funLeft < 0" [class.good]="v.funLeft >= 0">
           <span class="label">Fun left</span>
-          <span class="value">{{ fmt(v.funLeft) }}</span>
+          <span class="value"><app-roll [cents]="v.funLeft" /></span>
           <span class="sub">
             @if (daysLeft() > 0 && v.funLeft > 0) { {{ fmt(v.funPerDay) }}/day for {{ daysLeft() }} days left }
             @else if (v.funLeft < 0) { over by {{ fmt(-v.funLeft) }} }
@@ -104,24 +116,25 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
         <div class="kpi" [class.bad]="v.takeoutOver">
           <span class="label">Takeout</span>
           @if (v.caps) {
-            <span class="value">{{ fmt(v.takeout.cents) }}</span>
+            <span class="value"><app-roll [cents]="v.takeout.cents" /></span>
             <div class="progress"><i [class.over]="v.takeoutOver" [style.width.%]="v.takeoutPct"></i></div>
             <span class="sub">of {{ fmt(v.caps.Takeout) }} cap</span>
             <span class="sub">{{ v.takeout.count }} orders</span>
           } @else {
-            <span class="value">{{ fmt(v.takeout.cents) }}</span>
+            <span class="value"><app-roll [cents]="v.takeout.cents" /></span>
             <span class="sub">No cap this month</span>
             <span class="sub">{{ v.takeout.count }} orders</span>
           }
         </div>
         <div class="kpi" [class.good]="v.st.investingSoFar >= 0" [class.bad]="v.st.investingSoFar < 0">
           <span class="label">Investing remainder{{ current() ? ' so far' : '' }}</span>
-          <span class="value">{{ fmt(v.st.investingSoFar) }}</span>
+          <span class="value"><app-roll [cents]="v.st.investingSoFar" /></span>
           <div class="progress" [class.over]="v.st.investingSoFar < 0"><i [class.over]="v.st.investingSoFar < 0" [style.width.%]="v.invPct"></i></div>
           <span class="sub">plan {{ fmt(v.alloc.investing) }}</span>
         </div>
       </div>
 
+      <div class="pair" data-slide>
       <section class="card">
         <div class="card-head">
           <h2>Discretionary spend vs pace</h2>
@@ -139,7 +152,29 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
         }
       </section>
 
-      <section class="card">
+      @if (records.hasValue()) {
+        <app-spend-calendar [month]="month()" [perDay]="perDay()" [rows]="calendarRows()" [day]="day()" [current]="current()" />
+      }
+      </div>
+
+      @if (due().length) {
+        <section class="card due" data-slide>
+          <div class="card-head"><h2>Due next</h2><a routerLink="/recurring">All recurring →</a></div>
+          <ul class="latest">
+            @for (d of due(); track d.merchant) {
+              <li>
+                <div>
+                  <div class="note">{{ d.note }}</div>
+                  <small class="muted">{{ d.date }}</small>
+                </div>
+                <span class="num">{{ fmt(d.cents) }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <section class="card" data-slide>
         <div class="card-head">
           <h2>Money &amp; goals</h2>
           <div class="actions">
@@ -171,7 +206,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
         </div>
       </section>
 
-      <div class="cols">
+      <div class="cols" data-slide>
         <section class="card">
           <div class="card-head"><h2>Spend by group</h2></div>
           @if (!v.caps) {
@@ -229,7 +264,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
         }
       </div>
 
-      <section class="card">
+      <section class="card" data-slide>
         <div class="card-head">
           <h2>Latest records</h2>
           <a routerLink="/records">All records →</a>
@@ -253,6 +288,7 @@ const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, (a / b)
         </ul>
       </section>
     } @else if (!error()) {
+      <div class="skeleton sk-world"></div>
       <div class="hero">
         <div class="skeleton sk-kpi" style="grid-column: span 2"></div>
         @for (i of [1, 2, 3]; track i) {
@@ -281,6 +317,7 @@ export class Month {
   protected cfg = resource({ params: () => this.tick(), loader: () => this.api.config() });
   protected summary = resource({ params: () => this.tick(), loader: () => this.api.summary() });
   private actuals = resource({ params: () => this.tick(), loader: () => this.api.actuals() });
+  private recurring = resource({ params: () => this.tick(), loader: () => this.api.recurring() });
   private accounts = resource({ params: () => this.tick(), loader: () => this.api.accounts() });
   protected records = resource({
     params: () => ({ month: this.month(), t: this.tick() }),
@@ -327,10 +364,12 @@ export class Month {
 
   protected transfer = (key: string) => this.close.value()?.transfers.find((t) => t.key === key);
 
-  protected async toggleDone(key: string) {
+  protected async toggleDone(key: string, origin: Element) {
+    const wasDone = this.allDone();
     const prev = this.doneKeys();
     const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
     this.doneKeys.set(next);
+    if (!wasDone && this.allDone()) burst(origin);
     try {
       await this.api.setMonthClose(this.month(), next);
     } catch (e: any) {
@@ -349,6 +388,7 @@ export class Month {
   });
   protected daysLeft = computed(() => this.elapsed().total - this.elapsed().day);
   protected current = computed(() => this.elapsed().isCurrent);
+  protected day = computed(() => this.elapsed().day);
 
   protected v = computed(() => {
     const cfg = this.cfg.value();
@@ -395,6 +435,39 @@ export class Month {
     };
   });
 
+  protected scene = computed(() => {
+    const v = this.v();
+    if (!v) return null;
+    return mood({
+      funCents: v.st.fun, funPlanCents: v.alloc.fun, funProjectedCents: v.funProjected,
+      day: this.day(), current: this.current(), hour: Number(athensHour.format(this.now())), month: this.month(),
+    });
+  });
+
+  /** Pip's line: only what the numbers on this page already say. */
+  protected words = computed(() => {
+    const v = this.v();
+    if (!v) return { message: '', sub: '' };
+    const { funLeft, alloc, st } = v;
+    const used = `${this.label()}: spent ${fmt(st.fun)} of ${fmt(alloc.fun)} for fun.`;
+    if (!this.current()) {
+      if (!this.day()) return { message: 'This month has not started yet.', sub: `Fun money planned: ${fmt(alloc.fun)}.` };
+      return { message: funLeft < 0 ? `You went over fun money by ${fmt(-funLeft)}.` : `You stayed within fun money, with ${fmt(funLeft)} left.`, sub: used };
+    }
+    const days = this.daysLeft();
+    const left = days ? `${days} ${days === 1 ? 'day' : 'days'} left` : 'Last day of the month';
+    if (funLeft < 0) return { message: `Fun money is over by ${fmt(-funLeft)}.`, sub: `${left}. Spending slower now still helps investing.` };
+    if (!funLeft) return { message: 'Your fun money is used up.', sub: `${left}.` };
+    const sub = v.funProjected === null ? `${left}.` : `${left}, on track for ${fmt(v.funProjected)} of ${fmt(alloc.fun)}.`;
+    return { message: days ? `You can spend ${fmt(v.funPerDay)} a day for fun.` : `You have ${fmt(funLeft)} of fun money left.`, sub };
+  });
+
+  protected due = computed(() =>
+    this.current() && this.recurring.hasValue()
+      ? this.recurring.value().items.slice(0, 3).map((i) => ({ ...i, date: dueDate.format(new Date(i.nextDay)) }))
+      : [],
+  );
+
   private spendRows = computed(() => {
     const cfg = this.cfg.value();
     return cfg ? (this.records.value() ?? []).filter((r) => isSpend(r, cfg)) : [];
@@ -429,20 +502,33 @@ export class Month {
       .slice(0, 5),
   );
 
-  protected daily = computed(() => {
-    const { total, day, isCurrent } = this.elapsed();
-    const perDay = new Array<number>(total).fill(0);
+  // fun and unplanned only: core lines such as rent land on one day and make a linear pace meaningless
+  private discretionary = computed(() => {
     const cfg = this.cfg.value();
     const planned = cfg ? plannedGroups(cfg) : new Set<string>();
-    // fun and unplanned only: core lines such as rent land on one day and make a linear pace meaningless
-    for (const r of this.spendRows()) {
-      if (planned.has(r.grp) && !cfg!.allocation.funGroups.includes(r.grp)) continue;
-      const d = Number(athensDay(r.dateUtc).slice(8));
-      if (d >= 1 && d <= total) perDay[d - 1] -= r.amountCents;
+    return (grp: string) => !planned.has(grp) || cfg!.allocation.funGroups.includes(grp);
+  });
+
+  protected calendarRows = computed(() =>
+    this.spendRows().map((r) => ({
+      id: r.id, day: Number(athensDay(r.dateUtc).slice(8)), label: r.note || r.category, group: r.grp,
+      cents: r.amountCents, core: !this.discretionary()(r.grp),
+    })),
+  );
+
+  protected perDay = computed(() => {
+    const perDay = new Array<number>(this.elapsed().total).fill(0);
+    for (const c of this.calendarRows()) {
+      if (!c.core && c.day >= 1 && c.day <= perDay.length) perDay[c.day - 1] -= c.cents;
     }
+    return perDay;
+  });
+
+  protected daily = computed(() => {
+    const { total, day, isCurrent } = this.elapsed();
     const upTo = day > 0 ? day : total;
     let acc = 0;
-    const cum = perDay.slice(0, upTo).map((c) => (acc += c));
+    const cum = this.perDay().slice(0, upTo).map((c) => (acc += c));
     return { total, upTo, cum, today: isCurrent ? day : null, hasData: acc !== 0 };
   });
 
