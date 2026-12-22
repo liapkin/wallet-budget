@@ -21,8 +21,12 @@ export type Goal = { target: number; accounts: string[]; depositTo: string; perM
 
 export type Habit = { id: string; name: string; time?: string; note?: string }; // time is Athens-local HH:MM
 
+export type YearlyBill = { label: string; cents: number; month: number; day: number }; // month 1-12
+
 export type Config = {
   habits?: Habit[];
+  yearlyBills?: YearlyBill[];
+  weeklySummary?: boolean; // omitted = on
   currency?: Currency; // omitted in legacy configs = EUR; one denomination per database
   income: {
     netSalaryPerMonth: number;

@@ -1,0 +1,27 @@
+import { athensDay, athensLocalToUtc } from './month.ts';
+
+/** Next Sunday 18:00 Athens strictly after now, UTC ms. */
+export function nextWeeklyAt(nowIso: string): number {
+  const [y, m, d] = athensDay(nowIso).split('-').map(Number) as [number, number, number];
+  const sunday = d + ((7 - new Date(Date.UTC(y, m - 1, d)).getUTCDay()) % 7);
+  const at = (day: number) => Date.parse(athensLocalToUtc(y, m, day, 18, 0, 0));
+  const t = at(sunday);
+  return t > Date.parse(nowIso) ? t : at(sunday + 7);
+}
+
+/** A summary time passed since the last check and is at most 12 hours old. */
+export function weeklyDue(sinceIso: string, nowIso: string): boolean {
+  const now = Date.parse(nowIso);
+  // -1: exactly 12 hours old still counts
+  const from = Math.max(Date.parse(sinceIso), now - 12 * 3_600_000 - 1);
+  return nextWeeklyAt(new Date(from).toISOString()) <= now;
+}
+
+const FUN = { ok: 'Fun money is on track.', tight: 'Fun money is running fast.', over: 'Fun money is used up.', none: '' };
+
+// shown on a lock screen: no amounts, merchants or group names
+export function weeklyText({ fun, billsDue, notices }: { fun: keyof typeof FUN; billsDue: number; notices: number }): { title: string; body: string } {
+  const bills = billsDue ? `${billsDue} ${billsDue === 1 ? 'bill' : 'bills'} due this week.` : 'No bills due this week.';
+  const pip = notices > 0 ? `Pip has ${notices} ${notices === 1 ? 'thing' : 'things'} to show you.` : '';
+  return { title: 'Your week', body: [FUN[fun], bills, pip].filter(Boolean).join(' ') };
+}
