@@ -48,6 +48,13 @@ describe('Budget tuning', () => {
     return { fixture, el, component: fixture.componentInstance as any, card: () => el.querySelector('app-tuning section') };
   }
 
+  it('never suggests a lower core plan: cash may have no record', async () => {
+    const { fixture, component, card } = await mount();
+    component.edit((c: Config) => (c.coreExpenses.find((l) => l.label === 'Food shop')!.plan = 50000));
+    fixture.detectChanges();
+    expect(card()).toBeNull();
+  });
+
   it('suggests only lines with real actuals and writes into the draft without saving', async () => {
     const { fixture, el, component, card } = await mount();
     // rent is typed by hand and nothing was typed, so its months are assumed

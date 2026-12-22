@@ -66,7 +66,7 @@ export class Tuning {
         'core:' + l.key, l.label, l.plan,
         months.flatMap((m) => m.core.filter((a) => a.key === l.key && !a.assumed && a.actual !== null).map((a) => a.actual!)),
         (c, v) => (c.coreExpenses.find((x) => x.key === l.key)!.plan = v),
-      )),
+      ).filter((r) => r.next > r.plan)), // costs paid in cash may have no record, so records never prove a plan too high
       ...row('fun', 'Fun', cfg.allocation.funPerMonth, months.map((m) => m.fun - m.big), (c, v) => (c.allocation.funPerMonth = v))
         .map((r) => ({ ...r, without: months.reduce((s, m) => s + m.big, 0) })),
       ...row('takeout', 'Takeout cap', cfg.caps.takeoutPerMonth, months.map((m) => m.groups['Takeout'] ?? 0), (c, v) => (c.caps.takeoutPerMonth = v)),
