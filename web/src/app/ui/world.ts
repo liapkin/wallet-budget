@@ -158,8 +158,8 @@ const CLOUDS: [number, number, boolean][] = [
     @keyframes flash { 0%, 6%, 100% { opacity: 0; } 2% { opacity: .2; } }
     @media (prefers-reduced-motion: reduce) {
       .star, .clouds app-px, .fall, .drop, .flash { animation: none; }
-      .fall, .drop, .flash { display: none; }
-      :host(.rain) .drop, :host(.storm) .drop { display: block; top: 40%; }
+      .fall, .flash { display: none; }
+      .drop { top: 40%; }
       .drop:nth-of-type(3n) { top: 16%; }
       .drop:nth-of-type(3n + 1) { top: 62%; }
     }
