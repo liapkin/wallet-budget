@@ -2,7 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { randomUUID } from 'node:crypto';
 import { db, getConfig, setConfig, currencyLocked, tx } from './db.ts';
 import { memo } from './memo.ts';
-import { activeSource, runPipeline, incomeByMonth, spendSummary, toRec } from './pipeline.ts';
+import { activeSource, runPipeline, bigBuys, incomeByMonth, spendSummary, toRec } from './pipeline.ts';
 import { CATEGORY_ALIAS, SETTLED, UNPAIRED_ATM, cashAccount, createCashSide, insertApiRecord, lastSync, localSyncController } from './sync.ts';
 import { del, post } from './wallet.ts';
 import { startScheduler } from './scheduler.ts';
@@ -104,7 +104,7 @@ app.get('/api/meta', (req, res) => {
 });
 
 app.get('/api/summary', (req, res) => {
-  res.json({ spend: spendSummary(), income: incomeByMonth(), linked: linkedByMonth() });
+  res.json({ spend: spendSummary(), income: incomeByMonth(), big: bigBuys(), linked: linkedByMonth() });
 });
 
 const holdingsPayload = (kind: 'crypto' | 'etf') => {

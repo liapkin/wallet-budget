@@ -73,3 +73,14 @@ export const incomeByMonth = (): Record<string, number> => memo('incomeByMonth',
     .all(...inc, activeSource()) as { month: string; c: number }[];
   return Object.fromEntries(rows.map((r) => [r.month, r.c]));
 });
+
+/** Single purchases of at least 100, by month and group: a new TV says nothing about a usual month. Linked core costs are not in here. */
+export const bigBuys = (): Record<string, Record<string, number>> => memo('bigBuys', () => {
+  const rows = db
+    .prepare(`SELECT month, grp, -SUM(amount_cents) AS c FROM records WHERE is_dup=0 AND type='Expenses' AND amount_cents<=-10000
+      AND source IN (?, 'manual') AND id NOT IN (SELECT record_id FROM core_links) GROUP BY month, grp`)
+    .all(activeSource()) as { month: string; grp: string; c: number }[];
+  const out: Record<string, Record<string, number>> = {};
+  for (const r of rows) (out[r.month] ??= {})[r.grp] = r.c;
+  return out;
+});

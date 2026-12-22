@@ -232,7 +232,7 @@ A record can be linked to one core line (table `core_links`, one row per record)
 
 ### Plan suggestions
 
-`shared/src/tuning.ts`, card in `web/src/app/tuning.ts` on Budget. For each in-plan core line, Fun, Takeout cap and Kiosk cap: with at least 3 complete months of actuals (from `wallet.completeFrom`, last 6, assumed values left out), when the median is more than 10% of the plan and more than 500 cents away, the suggestion is the median rounded up to 500 cents. The card shows the investing a month that would remain if all suggestions were applied.
+`shared/src/tuning.ts`, card in `web/src/app/tuning.ts` on Budget. For each in-plan core line, Fun, Takeout cap and Kiosk cap: with at least 3 complete months of actuals (from `wallet.completeFrom`, last 3, assumed values left out; for Fun, single purchases of at least 10000 cents that are not linked to a core line are left out, `big` in `/api/summary`), when the median is more than 10% of the plan and more than 500 cents away, the suggestion is the median rounded up to 500 cents. The card shows the investing a month that would remain if all suggestions were applied.
 
 ## 5. Diet and groceries
 

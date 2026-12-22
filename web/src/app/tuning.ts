@@ -7,7 +7,7 @@ import type { Config } from '../../../shared/src/types.ts';
 import { Api } from './api';
 import { fmt } from './format';
 
-type Suggestion = { key: string; name: string; plan: number; usual: number; next: number; set: (c: Config) => void };
+type Suggestion = { key: string; name: string; plan: number; usual: number; next: number; set: (c: Config) => void; without?: number };
 
 /** `<app-tuning [draft]="c" (apply)="edit($event)" />`: plans that recent months disagree with. */
 @Component({
@@ -27,7 +27,7 @@ type Suggestion = { key: string; name: string; plan: number; usual: number; next
         <ul>
           @for (r of rows(); track r.key) {
             <li>
-              <div class="what"><strong>{{ r.name }}</strong><span class="muted">Plan {{ fmt(r.plan) }}, you usually spend {{ fmt(r.usual) }}</span></div>
+              <div class="what"><strong>{{ r.name }}</strong><span class="muted">Plan {{ fmt(r.plan) }}, you usually spend {{ fmt(r.usual) }}@if (r.without) { , leaving out {{ fmt(r.without) }} of single buys of {{ fmt(10000) }} or more in 3 months }</span></div>
               <button type="button" [attr.aria-label]="'Use ' + fmt(r.next) + ' for ' + r.name" (click)="apply.emit(r.set)">Use {{ fmt(r.next) }}</button>
             </li>
           }
@@ -47,15 +47,15 @@ export class Tuning {
 
   protected rows = computed<Suggestion[]>(() => {
     if (!this.data.hasValue()) return [];
-    const [{ spend, linked }, typed] = this.data.value()!;
+    const [{ spend, linked, big }, typed] = this.data.value()!;
     const cfg = this.draft();
     const now = athensDay().slice(0, 7);
-    const months = Object.keys(spend).filter((m) => m < now && m >= (cfg.wallet.completeFrom ?? '')).sort().slice(-6)
+    const months = Object.keys(spend).filter((m) => m < now && m >= (cfg.wallet.completeFrom ?? '')).sort().slice(-3) // older months lag behind changed habits
       .map((m) => {
         const groups = Object.fromEntries(Object.entries(spend[m]!).map(([g, c]) => [g, c.cents]));
         const own = typed[m] ?? {};
         const links = linked?.[m];
-        return { groups, core: coreActuals(cfg, groups, own, links), fun: monthStatus(cfg, groups, own, links).fun };
+        return { groups, core: coreActuals(cfg, groups, own, links), fun: monthStatus(cfg, groups, own, links).fun, big: cfg.allocation.funGroups.reduce((s, g) => s + (big?.[m]?.[g] ?? 0), 0) };
       });
     const row = (key: string, name: string, plan: number, actuals: number[], set: (c: Config, cents: number) => void): Suggestion[] => {
       const next = suggestPlan(plan, actuals);
@@ -67,7 +67,8 @@ export class Tuning {
         months.flatMap((m) => m.core.filter((a) => a.key === l.key && !a.assumed && a.actual !== null).map((a) => a.actual!)),
         (c, v) => (c.coreExpenses.find((x) => x.key === l.key)!.plan = v),
       )),
-      ...row('fun', 'Fun', cfg.allocation.funPerMonth, months.map((m) => m.fun), (c, v) => (c.allocation.funPerMonth = v)),
+      ...row('fun', 'Fun', cfg.allocation.funPerMonth, months.map((m) => m.fun - m.big), (c, v) => (c.allocation.funPerMonth = v))
+        .map((r) => ({ ...r, without: months.reduce((s, m) => s + m.big, 0) })),
       ...row('takeout', 'Takeout cap', cfg.caps.takeoutPerMonth, months.map((m) => m.groups['Takeout'] ?? 0), (c, v) => (c.caps.takeoutPerMonth = v)),
       ...row('kiosk', 'Kiosk cap', cfg.caps.kioskPerMonth, months.map((m) => m.groups['Kiosk'] ?? 0), (c, v) => (c.caps.kioskPerMonth = v)),
     ];

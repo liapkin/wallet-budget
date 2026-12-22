@@ -82,7 +82,7 @@ export class Api {
     return firstValueFrom(req.pipe(finalize(() => this.cache.clear())));
   }
 
-  summary = () => firstValueFrom(this.http.get<{ spend: Summary; income: Record<string, number>; linked?: Record<string, Linked> }>('/api/summary'));
+  summary = () => firstValueFrom(this.http.get<{ spend: Summary; income: Record<string, number>; big?: Record<string, Record<string, number>>; linked?: Record<string, Linked> }>('/api/summary'));
   recurring = () => firstValueFrom(this.http.get<RecurringData>('/api/recurring'));
   forecast = () => firstValueFrom(this.http.get<{ account: string | null; forecast: Forecast | null }>('/api/forecast'));
   notices = () => firstValueFrom(this.http.get<Notice[]>('/api/notices'));

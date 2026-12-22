@@ -71,6 +71,16 @@ test('village: months before completeFrom are not judged', async () => {
   assert.deepEqual((await call('/api/village')).body.months, [monthBack(1)]);
 });
 
+test('summary: single buys of 100 or more, without duplicates and linked core costs', async () => {
+  spendIn(1, 9_999);
+  spendIn(1, 10_000);
+  spendIn(1, 25_000);
+  const linked = Number(add(`${monthBack(1)}-11T10:00:00.000Z`, -30_000).lastInsertRowid);
+  db.prepare("INSERT INTO core_links (record_id, key) VALUES (?, 'rent')").run(linked);
+  assert.deepEqual((await call('/api/summary')).body.big, { [monthBack(1)]: { Fun: 35_000 } });
+  db.exec('DELETE FROM core_links');
+});
+
 test('village: income above the salary covers spend above the plan', async () => {
   const month = monthBack(1);
   spendIn(1, 60_000);
