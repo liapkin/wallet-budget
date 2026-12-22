@@ -1,4 +1,4 @@
-import { Component, computed, effect, ElementRef, HostListener, inject, resource, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -12,7 +12,7 @@ import { Palette } from './ui/palette';
 import { Pip } from './ui/pip';
 import { hidden, togglePrivacy } from './ui/privacy';
 import { cycleTheme, theme, themeLabel } from './ui/theme';
-import { Refresh } from './ui/refresh';
+import { live, Refresh } from './ui/refresh';
 import { Toasts } from './ui/toast';
 import { Access } from './access';
 import { NAV } from './nav';
@@ -45,8 +45,7 @@ export class App {
   private http = inject(HttpClient);
   /** Badge is decorative: a failed count shows nothing rather than an error. */
   private count = (url: string) => firstValueFrom(this.http.get<unknown[] | { items: unknown[] }>(url)).then((l) => (Array.isArray(l) ? l : l.items).length, () => 0);
-  protected inbox = resource({
-    params: () => this.refresh.tick(),
+  protected inbox = live({
     loader: async () => (await Promise.all([this.count('/api/possible-duplicates'), this.count('/api/unclassified'), this.count('/api/cash-topups'), this.count('/api/cash-splits')])).reduce((n, c) => n + c, 0),
   });
   protected narrow = narrow;
@@ -78,13 +77,13 @@ export class App {
   protected themeIcon = { light: 'sun', dark: 'moon' } as const;
   protected themeLabel = themeLabel;
   protected dayLabel = dayLabel;
-  protected accounts = resource({ params: () => this.refresh.tick(), loader: () => this.api.accounts() });
+  protected accounts = live({ loader: () => this.api.accounts() });
   protected shown = computed(() => (this.accounts.value() ?? []).filter((a) => !a.id.startsWith('local:') && a.balanceCents !== null));
   protected total = computed(() => this.shown().filter((a) => a.currency === currency()).reduce((s, a) => s + a.balanceCents!, 0));
   protected fmt = fmt;
   protected currency = currency;
   protected foreign = (cents: number, cur: string) => (hidden() ? '••••' : new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur }).format(cents / 100));
-  protected meta = resource({ params: () => this.refresh.tick(), loader: () => this.api.meta() });
+  protected meta = live({ loader: () => this.api.meta() });
 
   constructor() {
     const router = inject(Router);
