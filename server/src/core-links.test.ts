@@ -151,7 +151,7 @@ test('sync deleting a record removes its link', async (t) => {
     if (url.hostname === '127.0.0.1') return real(input);
     if (url.pathname.endsWith('/accounts')) return Response.json({ accounts: [] });
     if (url.pathname.endsWith('/categories')) return Response.json({ categories: [] });
-    const deletion = !url.searchParams.has('convertTo') && !url.searchParams.has('updatedAt');
+    const deletion = !url.searchParams.has('updatedAt') && url.searchParams.getAll('recordDate').length === 1;
     return Response.json({ records: deletion ? [{ id: 'ext-1' }] : [] });
   });
   const { sync } = await import('./sync.ts');

@@ -70,6 +70,9 @@ export function initializeSchema(database: Database, initialConfig?: Config): vo
   if (!(database.prepare('PRAGMA table_info(crypto_snapshots)').all() as { name: string }[]).some((c) => c.name === 'kind')) {
     database.exec("ALTER TABLE crypto_snapshots ADD COLUMN kind TEXT DEFAULT 'crypto'");
   }
+  // the ATM lookup needs every transfer's other side; without this it reads the whole table
+  database.exec(`CREATE INDEX IF NOT EXISTS records_mirror ON records(json_extract(raw_json, '$.transfer.mirrorRecord.id'))
+    WHERE json_extract(raw_json, '$.transfer') IS NOT NULL`);
   if (initialConfig && !database.prepare('SELECT 1 FROM config').get()) {
     database.prepare('INSERT INTO config (id, json) VALUES (1, ?)').run(JSON.stringify(normalizeConfig(initialConfig)));
   }
@@ -115,7 +118,7 @@ const openLocal = (): Database => {
 };
 
 // no cached value reads these tables, so writing them keeps the cache
-const UNCACHED_WRITE = /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:sync_state|push_subscriptions|habit_log)\b/i;
+const UNCACHED_WRITE = /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:sync_state|push_subscriptions|habit_log|crypto_snapshots|balance_snapshots)\b/i;
 
 const activeDatabase = (): Database => currentRuntime()?.db ?? openLocal();
 

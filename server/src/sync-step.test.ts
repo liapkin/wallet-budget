@@ -26,10 +26,10 @@ test('sync checkpoints pages, respects request budget, and deletes only after co
     const url = new URL(String(input));
     if (url.pathname.endsWith('/accounts')) return Response.json({ accounts: [] });
     if (url.pathname.endsWith('/categories')) return Response.json({ categories: [] });
-    const deletion = !url.searchParams.has('convertTo') && !url.searchParams.has('updatedAt') && url.searchParams.getAll('recordDate').length === 1;
+    const deletion = !url.searchParams.has('updatedAt') && url.searchParams.getAll('recordDate').length === 1;
     if (!deletion) return Response.json({ records: [] });
     deletionPages++;
-    return deletionPages === 1
+    return url.searchParams.get('offset') === '0'
       ? Response.json({ records: [{ id: 'kept' }], nextOffset: 200 })
       : Response.json({ records: [] });
   });

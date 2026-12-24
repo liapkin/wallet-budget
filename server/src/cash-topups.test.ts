@@ -184,6 +184,7 @@ test('after a sync, recent ATM withdrawals get their Cash side once, without con
   const finishSync = async () => {
     put.run('sync_cursor', JSON.stringify({ stage: 'pipeline', inserted: 0, updated: 0, deleted: 0 }));
     put.run('sync_job', JSON.stringify({ status: 'running' }));
+    put.run('pipeline_dirty', '1');
     return runSyncStep();
   };
 

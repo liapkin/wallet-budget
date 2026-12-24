@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { db, getConfig, requireWalletCurrency, tx } from './db.ts';
-import { get, post, RetryAfterError, secret } from './wallet.ts';
+import { getWithRev, post, RetryAfterError, secret, TransientError } from './wallet.ts';
 import { runPipeline } from './pipeline.ts';
 import { fetchCryptoQuotes, fetchEtfMarket, rateToEur, saveHoldingQuotes, UPSERT_ACCOUNT, UPSERT_SNAPSHOT, type Quotes } from './holdings.ts';
 import { toDelete } from './reconcile.ts';
 import { toCents } from '../../shared/src/money.ts';
 import { athensDay } from '../../shared/src/month.ts';
+import { merchantOf } from '../../shared/src/insights.ts';
 import type { SyncJob } from '../../shared/src/sync-job.ts';
 import { perDatabase, runtimeEnv, type SyncController } from './runtime.ts';
 
@@ -18,8 +19,15 @@ type Cursor = {
   end: string;
   offset?: number;
   windowFrom: string;
-  remoteIds?: string[];
+  /** Wallet's change revision when this sync began; unset when it cannot be trusted. */
+  rev?: string;
+  retries?: number;
+  skipped?: string[];
   deleteFrom?: string;
+  /** Ids listed by the current deletion pass. */
+  seen?: string[];
+  /** Local ids the first pass did not list: only a second pass may delete them. */
+  missing?: string[];
   quotes?: Quotes;
   quoteIndex?: number;
   pendingEtf?: { symbol: string; price: number; prevClose: number; currency: string };
@@ -79,25 +87,110 @@ export const CATEGORY_ALIAS: Record<string, string> = {
   'Books, audio, subscription': 'Books, audio, subscriptions', 'Fin. investments': 'Financial investments',
 };
 
+/** Column values of one Wallet record; throws when it has no usable id, euro amount or date. */
+function toRow(r: any): (string | number)[] {
+  const c = r.convertedAmount;
+  const eur = c?.currencyCode === 'EUR' && c.value != null ? c.value : r.amount?.currencyCode === 'EUR' ? r.amount.value : null;
+  if (!Number.isFinite(eur)) throw new Error('no EUR amount for record');
+  if (!r.id || !r.recordDate) throw new Error('record without id or date');
+  const group = r.category?.group?.name;
+  // only what queries read through json_extract, so that fields Wallet adds do not count as changes
+  const slim = {
+    recordState: r.recordState,
+    transfer: r.transfer ? { type: r.transfer.type, mirrorRecord: r.transfer.mirrorRecord && { id: r.transfer.mirrorRecord.id } } : undefined,
+    category: group === undefined ? undefined : { group: { name: group } },
+  };
+  return [
+    r.id, r.accountName, CATEGORY_ALIAS[r.category?.name] ?? r.category?.name ?? '', toCents(eur), r.recordType === 'income' ? 'Income' : 'Expenses',
+    paymentType(r), r.note ?? '', r.counterParty ?? '', new Date(r.recordDate).toISOString(), JSON.stringify(slim),
+  ];
+}
+
+// compared as values, not as JSON text: rows saved with the whole record stay as they are
+const compared = (from: string): string => `(${['account', 'category', 'amount_cents', 'type', 'payment_type', 'note', 'payee', 'date_utc'].map((c) => `${from}.${c}`).join(', ')},
+  ${from}.raw_json ->> '$.recordState', ${from}.raw_json -> '$.transfer' IS NULL, ${from}.raw_json ->> '$.transfer.type',
+  ${from}.raw_json ->> '$.transfer.mirrorRecord.id', ${from}.raw_json ->> '$.category.group.name')`;
+const UPSERT_RECORD = `INSERT INTO records (source, ext_id, account, category, amount_cents, type, payment_type, note, payee, date_utc, raw_json)
+  VALUES ('api', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(ext_id) DO UPDATE SET account=excluded.account, category=excluded.category, amount_cents=excluded.amount_cents,
+    type=excluded.type, payment_type=excluded.payment_type, note=excluded.note, payee=excluded.payee, date_utc=excluded.date_utc,
+    raw_json=excluded.raw_json
+  WHERE source='api' AND ${compared('records')} IS NOT ${compared('excluded')}`;
+
+const isStored = (extId: string): boolean => !!db.prepare('SELECT 1 FROM records WHERE ext_id=?').get(extId);
+
+function writeRow(row: (string | number)[]): 'inserted' | 'updated' | 'same' {
+  const had = isStored(row[0] as string);
+  const changes = db.prepare(UPSERT_RECORD).run(...row).changes;
+  return !changes ? 'same' : had ? 'updated' : 'inserted';
+}
+
 /** Stores one Wallet record. Statements resolve against current runtime DB on every call. */
 export function insertApiRecord(r: any): 'inserted' | 'updated' | 'same' {
   requireWalletCurrency();
-  const c = r.convertedAmount;
-  const eur = c?.currencyCode === 'EUR' && c.value != null ? c.value : r.amount.currencyCode === 'EUR' ? r.amount.value : null;
-  if (eur == null) throw new Error(`no EUR amount for record in ${r.amount.currencyCode}`);
-  const had = !!db.prepare('SELECT 1 FROM records WHERE ext_id=?').get(r.id);
-  const changes = db.prepare(
-    `INSERT INTO records (source, ext_id, account, category, amount_cents, type, payment_type, note, payee, date_utc, raw_json)
-     VALUES ('api', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(ext_id) DO UPDATE SET account=excluded.account, category=excluded.category, amount_cents=excluded.amount_cents,
-       type=excluded.type, payment_type=excluded.payment_type, note=excluded.note, payee=excluded.payee, date_utc=excluded.date_utc,
-       raw_json=excluded.raw_json
-     WHERE source='api' AND raw_json IS NOT excluded.raw_json`,
-  ).run(
-    r.id, r.accountName, CATEGORY_ALIAS[r.category?.name] ?? r.category?.name ?? '', toCents(eur), r.recordType === 'income' ? 'Income' : 'Expenses',
-    paymentType(r), r.note ?? '', r.counterParty ?? '', new Date(r.recordDate).toISOString(), JSON.stringify(r),
-  ).changes;
-  return !changes ? 'same' : had ? 'updated' : 'inserted';
+  return writeRow(toRow(r));
+}
+
+// One unusable record is skipped and counted; a database error still fails the sync.
+function storePage(cursor: Cursor, records: any[]): void {
+  requireWalletCurrency();
+  for (const record of records) {
+    let row;
+    try {
+      row = toRow(record);
+    } catch {
+      const id: string = record?.id ?? '';
+      if (!(cursor.skipped ??= []).includes(id)) cursor.skipped.push(id);
+      continue;
+    }
+    const outcome = writeRow(row);
+    if (outcome === 'same') continue;
+    cursor[outcome]++;
+    putState('pipeline_dirty', '1');
+  }
+}
+
+type Choice = { id: number; account: string; amount_cents: number; type: string; note: string; date_utc: string; group_override: string | null; key: string | null; state: string | null };
+const CHOICE = `SELECT id, account, amount_cents, type, note, date_utc, group_override, json_extract(raw_json, '$.recordState') AS state,
+  (SELECT key FROM core_links WHERE record_id=records.id) AS key FROM records`;
+
+// Wallet replaces a pending record with a settled one under a new id: the user's choices move to it.
+function carryChoices(extId: string): void {
+  const old = db.prepare(`${CHOICE} WHERE source='api' AND ext_id=?`).get(extId) as Choice | undefined;
+  if (old?.state !== 'uncleared' || (old.group_override === null && old.key === null)) return;
+  const at = Date.parse(old.date_utc);
+  const merchant = merchantOf(old.note);
+  const other = (r: Choice) => Number(merchantOf(r.note) !== merchant);
+  const distance = (r: Choice) => Math.abs(Date.parse(r.date_utc) - at);
+  const next = (db.prepare(`${CHOICE} WHERE source='api' AND id>? AND account=? AND amount_cents=? AND type=? AND ${SETTLED}
+      AND date_utc>=? AND date_utc<=? AND group_override IS NULL AND id NOT IN (SELECT record_id FROM core_links)`)
+    .all(old.id, old.account, old.amount_cents, old.type, new Date(at - 864e5).toISOString(), new Date(at + 8 * 864e5).toISOString()) as Choice[])
+    .sort((a, b) => other(a) - other(b) || distance(a) - distance(b))[0];
+  if (!next) return;
+  if (old.group_override !== null) db.prepare('UPDATE records SET group_override=? WHERE id=?').run(old.group_override, next.id);
+  if (old.key !== null) db.prepare('INSERT INTO core_links (record_id, key) VALUES (?, ?)').run(next.id, old.key);
+}
+
+function removeRecords(cursor: Cursor, extIds: string[]): void {
+  const delDecision = db.prepare("DELETE FROM dup_decisions WHERE a IN (SELECT id FROM records WHERE ext_id=?) OR b IN (SELECT id FROM records WHERE ext_id=?)");
+  const delLink = db.prepare('DELETE FROM core_links WHERE record_id IN (SELECT id FROM records WHERE ext_id=?)');
+  const del = db.prepare("DELETE FROM records WHERE source='api' AND ext_id=?");
+  for (const id of extIds) {
+    carryChoices(id);
+    delDecision.run(id, id);
+    delLink.run(id);
+    cursor.deleted += Number(del.run(id).changes);
+    putState('pipeline_dirty', '1');
+  }
+}
+
+// Wallet's revision is remembered only here, once everything it covers has been stored and compared.
+function finishDeletions(cursor: Cursor, trusted = true): void {
+  if (trusted && cursor.rev !== undefined) putState('wallet_rev', cursor.rev);
+  else deleteState('wallet_rev');
+  if (trusted && cursor.full) putState('last_full', cursor.startedAt);
+  cursor.stage = 'crypto';
+  delete cursor.offset; delete cursor.seen; delete cursor.missing;
 }
 
 // ATM withdrawals not yet paired as a Wallet transfer to Cash, from either side of the pair.
@@ -163,6 +256,8 @@ export const beginSync = (full = false): SyncJob => {
   const current = readJob();
   if (current.status === 'running' && readCursor()) return current;
   const startedAt = new Date().toISOString();
+  const lastFull = state('last_full');
+  full ||= !lastFull || Date.parse(startedAt) - Date.parse(lastFull) > 7 * 864e5;
   const lastDate = state('last_date');
   const start = lastDate ? day(new Date(Date.parse(lastDate) - 8 * 864e5)) : '2017-01-01';
   const cursor: Cursor = {
@@ -174,9 +269,9 @@ export const beginSync = (full = false): SyncJob => {
   return job;
 };
 
-const page = async (path: string, key: string, params: Record<string, string | number | string[]>, offset?: number): Promise<{ rows: any[]; next?: number }> => {
-  const result: any = await get(path, { ...params, limit: 200, offset: offset ?? 0 });
-  return { rows: result[key] ?? [], next: typeof result.nextOffset === 'number' ? result.nextOffset : undefined };
+const page = async (path: string, key: string, params: Record<string, string | number | string[]>, offset?: number) => {
+  const { data, rev, syncing } = await getWithRev(path, { ...params, limit: 200, offset: offset ?? 0 });
+  return { rows: (data[key] ?? []) as any[], next: typeof data.nextOffset === 'number' ? data.nextOffset as number : undefined, rev: syncing ? undefined : rev };
 };
 
 /** Performs at most `maxRequests` outbound calls and persists after every page/price. */
@@ -200,8 +295,14 @@ export async function runSyncStep({ maxRequests = 20 }: { maxRequests?: number }
             up.run(a.id, a.name, balance == null ? null : toCents(balance), a.currencyCode, cursor!.startedAt);
             if (balance != null) snap.run(athensDay(), a.name, toCents(balance));
           }
+          if (cursor!.offset === undefined) cursor!.rev = result.rev;
           cursor!.offset = result.next;
-          if (result.next === undefined) { cursor!.stage = 'categories'; delete cursor!.offset; }
+          if (result.next === undefined) {
+            // nothing changed in Wallet since the last complete sync: only the balances needed reading
+            const quiet = !cursor!.full && cursor!.rev !== undefined && cursor!.rev === state('wallet_rev');
+            cursor!.stage = quiet ? 'crypto' : 'categories';
+            delete cursor!.offset;
+          }
           checkpoint(cursor!);
         });
         continue;
@@ -227,11 +328,7 @@ export async function runSyncStep({ maxRequests = 20 }: { maxRequests?: number }
           recordDate: [`gte.${cursor.windowFrom}`, `lt.${to}`], convertTo: 'EUR', sortBy: '+recordDate',
         }, cursor.offset); requests++;
         tx(() => {
-          for (const record of result.rows) {
-            const outcome = insertApiRecord(record);
-            if (outcome === 'inserted') cursor!.inserted++;
-            else if (outcome === 'updated') cursor!.updated++;
-          }
+          storePage(cursor!, result.rows);
           cursor!.offset = result.next;
           if (result.next === undefined) {
             putState('last_date', day(new Date(Math.min(Date.parse(to), Date.now()))));
@@ -248,14 +345,11 @@ export async function runSyncStep({ maxRequests = 20 }: { maxRequests?: number }
           putState('last_updated_at', cursor.startedAt); cursor.stage = 'deletions'; tx(() => checkpoint(cursor!)); continue;
         }
         const result = await page('/v1/api/records', 'records', {
-          updatedAt: `gte.${since}`, recordDate: 'gte.2017-01-01', convertTo: 'EUR',
+          // ten minutes early: Wallet's clock and ours need not agree
+          updatedAt: `gte.${new Date(Date.parse(since) - 600_000).toISOString()}`, recordDate: 'gte.2017-01-01', convertTo: 'EUR',
         }, cursor.offset); requests++;
         tx(() => {
-          for (const record of result.rows) {
-            const outcome = insertApiRecord(record);
-            if (outcome === 'inserted') cursor!.inserted++;
-            else if (outcome === 'updated') cursor!.updated++;
-          }
+          storePage(cursor!, result.rows);
           cursor!.offset = result.next;
           if (result.next === undefined) {
             putState('last_updated_at', cursor!.startedAt);
@@ -266,32 +360,38 @@ export async function runSyncStep({ maxRequests = 20 }: { maxRequests?: number }
         continue;
       }
       if (cursor.stage === 'deletions') {
-        if (cursor.deleteFrom === undefined) {
+        // also restarts a stage saved by earlier code, which listed in another order
+        if (cursor.seen === undefined) {
           cursor.deleteFrom = cursor.full
             ? (db.prepare("SELECT MIN(date_utc) AS d FROM records WHERE source='api'").get() as { d: string | null }).d?.slice(0, 10) ?? ''
             : day(new Date(Date.now() - 90 * 864e5));
-          cursor.remoteIds = [];
+          cursor.seen = [];
+          delete cursor.offset;
           tx(() => checkpoint(cursor!));
         }
-        if (!cursor.deleteFrom) { cursor.stage = 'crypto'; tx(() => checkpoint(cursor!)); continue; }
-        const result = await page('/v1/api/records', 'records', { recordDate: `gte.${cursor.deleteFrom}` }, cursor.offset); requests++;
+        if (!cursor.deleteFrom) { tx(() => { finishDeletions(cursor!); checkpoint(cursor!); }); continue; }
+        // oldest first: records added while paging go to the end and shift nothing
+        const result = await page('/v1/api/records', 'records', {
+          recordDate: `gte.${cursor.deleteFrom}`, convertTo: 'EUR', sortBy: '+recordDate',
+        }, cursor.offset); requests++;
         tx(() => {
-          cursor!.remoteIds!.push(...result.rows.map((record) => record.id));
+          // records the other stages missed arrive here
+          storePage(cursor!, result.rows.filter((record) => !isStored(record.id)));
+          cursor!.seen!.push(...result.rows.map((record) => record.id));
           cursor!.offset = result.next;
           if (result.next === undefined) {
-            const remote = new Set(cursor!.remoteIds);
-            const local = (db.prepare("SELECT ext_id FROM records WHERE source='api' AND date_utc >= ?").all(cursor!.deleteFrom) as { ext_id: string }[]).map((r) => r.ext_id);
-            if (!local.length || remote.size) {
-              const delDecision = db.prepare("DELETE FROM dup_decisions WHERE a IN (SELECT id FROM records WHERE ext_id=?) OR b IN (SELECT id FROM records WHERE ext_id=?)");
-              const delLink = db.prepare('DELETE FROM core_links WHERE record_id IN (SELECT id FROM records WHERE ext_id=?)');
-              const del = db.prepare("DELETE FROM records WHERE source='api' AND ext_id=?");
-              for (const id of toDelete(local, remote)) {
-                delDecision.run(id, id);
-                delLink.run(id);
-                cursor!.deleted += Number(del.run(id).changes);
-              }
+            const candidates = cursor!.missing
+              ?? (db.prepare("SELECT ext_id FROM records WHERE source='api' AND date_utc >= ?").all(cursor!.deleteFrom) as { ext_id: string }[]).map((r) => r.ext_id);
+            const gone = toDelete(candidates, new Set(cursor!.seen));
+            if (gone.length && !cursor!.missing) {
+              // a record deleted in Wallet mid-list shifts another past a page edge: list once more before deleting
+              cursor!.missing = gone;
+              cursor!.seen = [];
+              delete cursor!.offset;
+            } else {
+              removeRecords(cursor!, gone);
+              finishDeletions(cursor!, !candidates.length || !!cursor!.seen!.length);
             }
-            cursor!.stage = 'crypto'; delete cursor!.offset; delete cursor!.remoteIds;
           }
           checkpoint(cursor!);
         });
@@ -338,27 +438,33 @@ export async function runSyncStep({ maxRequests = 20 }: { maxRequests?: number }
           tx(() => checkpoint(cursor!)); continue;
         }
       }
-      const sig = pipelineSig();
-      if (cursor.inserted || cursor.updated || cursor.deleted || state('pipeline_sig') !== sig) {
+      // the counters cover a cursor saved before the dirty flag existed
+      const sig = configSig();
+      if (state('pipeline_dirty') || state('pipeline_sig') !== sig || cursor.inserted || cursor.updated || cursor.deleted) {
         runPipeline();
-        putState('pipeline_sig', sig);
+        try {
+          if (await autoCashTopups()) throw new Error('Wallet did not confirm');
+        } catch (error) {
+          // never fails the sync; no error detail, which could echo record data
+          const message = 'adding ATM cash to Cash failed, check the Inbox';
+          console.error(message);
+          (cursor.warnings ??= []).push(message);
+        }
+        tx(() => { putState('pipeline_sig', sig); deleteState('pipeline_dirty'); });
       }
-      try {
-        if (await autoCashTopups()) throw new Error('Wallet did not confirm');
-      } catch (error) {
-        // never fails the sync; no error detail, which could echo record data
-        const message = 'adding ATM cash to Cash failed, check the Inbox';
-        console.error(message);
-        (cursor.warnings ??= []).push(message);
-      }
+      const skipped = cursor.skipped?.length;
+      if (skipped) (cursor.warnings ??= []).push(`${skipped} payment${skipped === 1 ? '' : 's'} skipped: no usable euro amount or date`);
       const done: SyncJob = { status: 'succeeded', inserted: cursor.inserted, updated: cursor.updated, deleted: cursor.deleted, ...(cursor.warnings && { warnings: cursor.warnings }) };
       tx(() => { putState('last_sync', new Date().toISOString()); deleteState('sync_cursor'); writeJob(done); });
       return done;
     }
     return readJob();
   } catch (error) {
-    if (error instanceof RetryAfterError) {
-      const job = runningJob(cursor, { nextRetryAt: error.retryAt });
+    const retryAt = error instanceof RetryAfterError ? error.retryAt
+      : error instanceof TransientError && (cursor.retries = (cursor.retries ?? 0) + 1) <= 3 ? new Date(Date.now() + 60_000).toISOString()
+      : undefined;
+    if (retryAt) {
+      const job = runningJob(cursor, { nextRetryAt: retryAt });
       tx(() => checkpoint(cursor!, job));
       return job;
     }
@@ -368,13 +474,9 @@ export async function runSyncStep({ maxRequests = 20 }: { maxRequests?: number }
   }
 }
 
-// Cheap fingerprint of everything classification depends on besides the records the sync itself touched.
-const pipelineSig = (): string => {
-  const r = db.prepare('SELECT COUNT(*) AS n, MAX(id) AS m FROM records').get() as { n: number; m: number | null };
-  const d = (db.prepare('SELECT COUNT(*) AS n FROM dup_decisions').get() as { n: number }).n;
-  const cfg = (db.prepare('SELECT json FROM config WHERE id=1').get() as { json: string }).json;
-  return createHash('sha256').update(`${r.n}|${r.m}|${d}|${cfg}`).digest('hex');
-};
+// Classification also depends on the config; records the sync changes set pipeline_dirty.
+const configSig = (): string =>
+  createHash('sha256').update((db.prepare('SELECT json FROM config WHERE id=1').get() as { json: string }).json).digest('hex');
 
 export async function sync({ full = false } = {}): Promise<{ inserted: number; updated: number; deleted: number }> {
   beginSync(full);
