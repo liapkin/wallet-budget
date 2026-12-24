@@ -1,8 +1,8 @@
 import type { SyncJob } from '../../shared/src/sync-job.ts';
-import { athensDay } from '../../shared/src/month.ts';
+import { athensDay, athensLocalToUtc } from '../../shared/src/month.ts';
 import { dueReminders } from '../../shared/src/habits.ts';
-import { nextWeeklyAt, weeklyDue, weeklyText } from '../../shared/src/weekly.ts';
-import type { limitFacts, WeeklyFacts } from '../../server/src/outlook.ts';
+import { billsText, nextWeeklyAt, weeklyDue, weeklyText } from '../../shared/src/weekly.ts';
+import type { dailyFacts, limitFacts, WeeklyFacts } from '../../server/src/outlook.ts';
 import type { Habit } from '../../shared/src/types.ts';
 import type { Database } from '../../server/src/runtime.ts';
 import { sendPush, type PushSubscription, type VapidKeys } from './push.ts';
@@ -48,8 +48,9 @@ export async function sendReminders(
   const done = (db.prepare('SELECT habit FROM habit_log WHERE day=?').all(athensDay(nowIso)) as { habit: string }[]).map((r) => r.habit);
   const due = dueReminders(habits, state.value, nowIso, done);
   const subs = subscriptions(db);
+  const day = athensDay(nowIso);
   for (const habit of due) {
-    await sendToAll(db, subs, JSON.stringify({ title: habit.name, body: habit.note ?? '', tag: habit.id, url: '/habits' }), keys, send);
+    await sendToAll(db, subs, JSON.stringify({ title: habit.name, body: habit.note ?? '', tag: habit.id, url: '/habits', habit: { id: habit.id, day } }), keys, send);
   }
 }
 
@@ -88,4 +89,35 @@ export async function sendLimits(
   if (!state || !enabled || !keys) return;
   const body = fresh.every((l) => l.over) ? 'A spending limit is used up.' : 'A spending limit is close.';
   await sendToAll(db, subscriptions(db), JSON.stringify({ title: 'Your budget', body, tag: 'limit', url: '/month' }), keys, send);
+}
+
+/** Once a day, between 09:00 and 21:00 Athens: bills coming up, pay arriving, syncing stopped. */
+export async function sendDaily(
+  db: Database, facts: () => ReturnType<typeof dailyFacts>, enabled: { bills: boolean; payday: boolean }, keys: VapidKeys | undefined,
+  now: number, send: typeof sendPush = sendPush,
+): Promise<void> {
+  const day = athensDay(new Date(now).toISOString());
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  const at = (hour: number) => Date.parse(athensLocalToUtc(y, m, d, hour, 0, 0));
+  if (now < at(9) || now >= at(21)) return;
+  const row = db.prepare("SELECT value FROM sync_state WHERE key='daily_alerts'").get() as { value: string } | undefined;
+  const state = row ? (JSON.parse(row.value) as { day: string; paidOn: string | null; stale: boolean }) : null;
+  if (state?.day === day) return;
+  const f = facts();
+  const stale = !!f.lastSync && now - Date.parse(f.lastSync) > 12 * 3_600_000; // checked once a day, so a day here could mean two
+  // written before sending, so a retry never sends twice; the last pay is kept so the same one is never told again
+  db.prepare("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('daily_alerts', ?)")
+    .run(JSON.stringify({ day, paidOn: f.paidOn ?? state?.paidOn ?? null, stale }));
+  if (!keys) return;
+  const messages: { title: string; body: string; tag: string; url: string }[] = [];
+  const bills = billsText(f);
+  if (enabled.bills && bills) messages.push({ title: 'Your bills', body: bills, tag: 'bills', url: '/recurring' });
+  if (enabled.payday && state && f.paidOn && f.paidOn !== state.paidOn) {
+    messages.push({ title: 'Your pay has arrived', body: 'Pip has a plan for it.', tag: 'payday', url: '/month' });
+  }
+  if (stale && !state?.stale) {
+    messages.push({ title: 'Your budget', body: 'Syncing has stopped. Open the app to check it.', tag: 'sync', url: '/month' });
+  }
+  const subs = subscriptions(db);
+  for (const message of messages) await sendToAll(db, subs, JSON.stringify(message), keys, send);
 }

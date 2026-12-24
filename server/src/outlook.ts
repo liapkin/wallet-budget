@@ -202,9 +202,11 @@ export const limitFacts = (): { month: string; limits: CloseLimit[] } =>
     return { month, limits: closeLimits(capsFor(month, getConfig()), monthGroupSpend(month)) };
   });
 
-export const noticesOutlook = (): Notice[] =>
-  daily('notices', (today) => {
-    const cfg = getConfig();
+export const noticesOutlook = (): Notice[] => {
+  const cfg = getConfig();
+  const count = cfg.allocation.hiddenAccounts.includes('Cash') ? null : cashCount();
+  // a count writes sync_state, which keeps the cache, so its time is part of the key
+  return daily(`notices:${count?.at}`, (today) => {
     const { completeFrom } = cfg.wallet;
     const rows = spendRows(7);
     const ofMonth = (back: number) => {
@@ -221,9 +223,25 @@ export const noticesOutlook = (): Notice[] =>
       hot: trendToDay(ofMonth(0), [1, 2, 3].map(ofMonth).filter((m) => m.length), Number(today.slice(8))),
       limits: limitFacts().limits,
       hasLastMonth: ofMonth(1).length > 0,
+      cashCountedOn: count && athensDay(count.at),
       dismissed: new Set((db.prepare('SELECT key FROM notice_dismissed').all() as { key: string }[]).map((r) => r.key)),
     });
   });
+};
+
+/** What the daily alerts look at. */
+export function dailyFacts(): { billsTomorrow: number; yearlyInWeek: number; paidOn: string | null; lastSync: string | null } {
+  const today = athensDay();
+  const yearly = nextYearly(getConfig().yearlyBills ?? [], today);
+  // read outside any cache: a sync that changed nothing writes only sync_state
+  const sync = db.prepare("SELECT value FROM sync_state WHERE key='last_sync'").get() as { value: string } | undefined;
+  return {
+    billsTomorrow: [...monthly().items, ...yearly].filter((b) => daysBetween(today, b.nextDay) === 1).length,
+    yearlyInWeek: yearly.filter((b) => daysBetween(today, b.nextDay) === 7).length,
+    paidOn: paydayOutlook().plan?.paidOn ?? null,
+    lastSync: sync?.value ?? null,
+  };
+}
 
 export const dismissNotice = (key: string): void => {
   db.prepare('INSERT OR REPLACE INTO notice_dismissed (key, day) VALUES (?, ?)').run(key, athensDay());

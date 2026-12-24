@@ -66,10 +66,22 @@ app.get('/api/config', (req, res) => {
   res.json(getConfig());
 });
 
+const OPTIONAL_CONFIG = new Set(['currency', 'habits', 'yearlyBills', 'weeklySummary', 'limitAlerts', 'billReminders', 'paydayAlert', 'cashButtons']);
+
 export function updateConfig(req: Request, res: Response) {
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) bad('config must be an object');
-  for (const k of Object.keys(getConfig())) if (k !== 'currency' && k !== 'habits' && k !== 'yearlyBills' && k !== 'weeklySummary' && k !== 'limitAlerts' && !(k in body)) bad(`missing config key: ${k}`);
+  for (const k of Object.keys(getConfig())) if (!OPTIONAL_CONFIG.has(k) && !(k in body)) bad(`missing config key: ${k}`);
+  for (const k of ['billReminders', 'paydayAlert']) if (body[k] !== undefined && typeof body[k] !== 'boolean') bad(`${k} must be true or false`);
+  const { cashButtons } = body;
+  if (cashButtons !== undefined) {
+    if (!Array.isArray(cashButtons) || cashButtons.length > 12) bad('cashButtons must be an array of at most 12');
+    for (const b of cashButtons) {
+      const label = typeof b?.label === 'string' ? b.label.trim() : '';
+      if (!label || label.length > 60) bad('cash button label must be 1 to 60 characters');
+      if (!Number.isSafeInteger(b.cents) || b.cents <= 0) bad('cash button cents must be a positive integer');
+    }
+  }
   const dietError = dietConfigError(body.diet);
   if (dietError) bad(dietError);
   const habitsError = habitsConfigError(body.habits);

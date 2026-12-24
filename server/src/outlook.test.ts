@@ -6,7 +6,7 @@ process.env.BUDGET_DB = ':memory:';
 process.env.DEMO = '1'; // seeds from the example config, never the personal one
 const { db, getConfig, setConfig } = await import('./db.ts');
 const { app } = await import('./main.ts');
-const { weeklyFacts } = await import('./outlook.ts');
+const { dailyFacts, noticesOutlook, weeklyFacts } = await import('./outlook.ts');
 
 const server = app.listen(0, '127.0.0.1');
 await new Promise((r) => server.once('listening', r));
@@ -140,4 +140,36 @@ test('config: yearly bills and weekly summary are validated and optional', async
     { yearlyBills: [{ ...ok, month: 13 }] }, { yearlyBills: [{ ...ok, day: 30 }] }, { yearlyBills: [{ ...ok, month: 4, day: 31 }] }, { weeklySummary: 'yes' },
   ];
   for (const patch of bad) assert.equal(await put(patch), 400, JSON.stringify(patch).slice(0, 80));
+});
+
+test('daily facts: bills tomorrow, yearly bills in a week, the last sync', () => {
+  setConfig({ ...base, yearlyBills: [yearlyBill(1, 'A'), yearlyBill(7, 'B'), yearlyBill(8, 'C')] });
+  db.prepare("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('last_sync', '2026-01-01T00:00:00.000Z')").run();
+  assert.deepEqual(dailyFacts(), { billsTomorrow: 1, yearlyInWeek: 1, paidOn: null, lastSync: '2026-01-01T00:00:00.000Z' });
+});
+
+test('the count notice goes with a new count, and needs a shown Cash account', () => {
+  const count = (daysAgo: number) => db.prepare("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('cash_count', ?)")
+    .run(JSON.stringify({ cents: 100, at: new Date(Date.now() - daysAgo * 86_400_000).toISOString() }));
+  const counts = () => noticesOutlook().filter((n) => n.kind === 'count').length;
+  count(8);
+  assert.equal(counts(), 1);
+  count(0);
+  assert.equal(counts(), 0);
+  count(9);
+  setConfig({ ...base, allocation: { ...base.allocation, hiddenAccounts: ['Cash'] } });
+  assert.equal(counts(), 0);
+  db.prepare("DELETE FROM sync_state WHERE key='cash_count'").run();
+});
+
+test('config: the new alert switches and cash buttons are validated and optional', async () => {
+  const put = async (over: object) => (await call('/api/config', 'PUT', { ...base, ...over })).status;
+  assert.equal(await put({ billReminders: false, paydayAlert: true, cashButtons: [{ label: 'Haircut', cents: 1500 }] }), 200);
+  assert.equal(await put({}), 200);
+  for (const bad of [
+    { billReminders: 'yes' }, { paydayAlert: 1 }, { cashButtons: {} }, { cashButtons: [null] },
+    { cashButtons: [{ label: ' ', cents: 1 }] }, { cashButtons: [{ label: 'x'.repeat(61), cents: 1 }] },
+    { cashButtons: [{ label: 'x', cents: 0 }] }, { cashButtons: [{ label: 'x', cents: 1.5 }] },
+    { cashButtons: Array(13).fill({ label: 'x', cents: 1 }) },
+  ]) assert.equal(await put(bad), 400, JSON.stringify(bad));
 });

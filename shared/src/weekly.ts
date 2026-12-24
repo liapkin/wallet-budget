@@ -28,6 +28,14 @@ const BUDGET: Record<Level, string> = {
 };
 
 // shown on a lock screen: no amounts, merchants or group names
+export function billsText({ billsTomorrow, yearlyInWeek }: { billsTomorrow: number; yearlyInWeek: number }): string {
+  return [
+    billsTomorrow ? `${billsTomorrow} ${billsTomorrow === 1 ? 'bill is' : 'bills are'} due tomorrow.` : '',
+    yearlyInWeek ? `${yearlyInWeek} yearly ${yearlyInWeek === 1 ? 'bill is' : 'bills are'} due in a week.` : '',
+  ].filter(Boolean).join(' ');
+}
+
+// same rule: it is shown on a lock screen
 export function weeklyText({ budget, billsDue, notices }: { budget: Level; billsDue: number; notices: number }): { title: string; body: string } {
   const bills = billsDue ? `${billsDue} ${billsDue === 1 ? 'bill' : 'bills'} due this week.` : 'No bills due this week.';
   const pip = notices > 0 ? `Pip has ${notices} ${notices === 1 ? 'thing' : 'things'} to show you.` : '';

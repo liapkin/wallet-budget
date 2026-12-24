@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { isPocket } from '../../../shared/src/cash.ts';
 import { athensDay } from '../../../shared/src/month.ts';
+import type { Config } from '../../../shared/src/types.ts';
 import { Api, type Row } from './api';
 import { currencySymbol, fmt, groupDot, isoDay, parseMoney } from './format';
 import { MoneyInput } from './ui/money-input';
@@ -15,6 +16,7 @@ import { Toast } from './ui/toast';
 
 /** 'YYYY-MM-DDTHH:mm' in Athens, the form's date value. */
 const athensMinute = (ms: number) => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Europe/Athens' }).slice(0, 16).replace(' ', 'T');
+type CashButton = NonNullable<Config['cashButtons']>[number];
 const withdrawal = (r: Row) => r.type === 'Income' && r.grp === 'Cash withdrawal';
 
 @Component({
@@ -42,6 +44,12 @@ const withdrawal = (r: Row) => r.type === 'Income' && r.grp === 'Cash withdrawal
     li small { display: flex; align-items: center; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-xs); }
     li .dot { width: 8px; height: 8px; }
     li > span { font-weight: 700; white-space: nowrap; }
+    .picks { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+    .picks > div { display: flex; gap: var(--sp-1); max-width: 100%; }
+    .pick { display: flex; gap: var(--sp-2); align-items: center; min-width: 0; overflow-wrap: anywhere; }
+    .add { flex-wrap: wrap; }
+    .add label { min-width: 8rem; }
+    .add input { width: 100%; min-height: 44px; }
   `,
   template: `
     <div class="lead">
@@ -96,6 +104,36 @@ const withdrawal = (r: Row) => r.type === 'Income' && r.grp === 'Cash withdrawal
         </div>
       </section>
 
+      @if (buttons(); as list) {
+        <section class="card quick">
+          <div class="card-head">
+            <h2>Quick cash</h2>
+            @if (list.length) { <button type="button" [attr.aria-pressed]="editing()" (click)="editing.set(!editing())">{{ editing() ? 'Done' : 'Edit' }}</button> }
+          </div>
+          @if (list.length) {
+            <div class="picks">
+              @for (b of list; track $index) {
+                <div>
+                  <button type="button" class="pick" (click)="use(b)">{{ b.label }} <strong>{{ fmt(b.cents) }}</strong></button>
+                  @if (editing()) { <button type="button" [attr.aria-label]="'Remove ' + b.label" [disabled]="saving()" (click)="removeButton($index)">Remove</button> }
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="muted">Save what you often pay in cash, such as a haircut, and add it with one tap.</p>
+          }
+          @if ((editing() || !list.length) && list.length < 12) {
+            <form class="add" (submit)="addButton($event)">
+              <label class="field">Label <input name="label" type="text" maxlength="60" required /></label>
+              <label class="field">Amount
+                <span class="affix" [attr.data-pre]="currencySymbol()"><input name="amount" appMoney type="text" required /></span>
+              </label>
+              <button [disabled]="saving()">Add</button>
+            </form>
+          }
+        </section>
+      }
+
       <div class="stats">
         <div class="kpi"><div class="label">Taken out this month</div><div class="value">{{ fmt(sums().out) }}</div></div>
         <div class="kpi"><div class="label">Spent this month</div><div class="value">{{ fmt(sums().spent) }}</div></div>
@@ -140,6 +178,10 @@ export class Cash {
   protected currencySymbol = currencySymbol;
   protected data = live({ loader: () => this.api.cash() });
   private meta = live({ loader: () => this.api.meta() });
+  private config = live({ loader: () => this.api.config() });
+  protected buttons = computed(() => (this.config.hasValue() ? (this.config.value()!.cashButtons ?? []) : null));
+  protected editing = signal(false);
+  protected saving = signal(false);
   protected busy = signal(false);
   /** The result of the last count on this visit; null before a first count has anything to compare with. */
   protected gap = signal<{ cents: number } | null>(null);
@@ -194,6 +236,39 @@ export class Cash {
       this.toast.show(err?.error?.error ?? 'Save failed', 'err');
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  protected use({ label, cents }: CashButton) {
+    this.add({ cents, note: label, day: athensDay() });
+  }
+
+  protected async addButton(e: Event) {
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    const label = (form.elements.namedItem('label') as HTMLInputElement).value.trim();
+    const cents = parseMoney((form.elements.namedItem('amount') as HTMLInputElement).value);
+    if (!label || cents === null || cents <= 0) return void this.toast.show('Enter a label and an amount', 'err');
+    if (await this.saveButtons((list) => [...list, { label, cents }], 'Button saved')) form.reset();
+  }
+
+  protected removeButton(index: number) {
+    void this.saveButtons((list) => list.filter((_, i) => i !== index), 'Button removed');
+  }
+
+  private async saveButtons(change: (list: CashButton[]) => CashButton[], done: string): Promise<boolean> {
+    if (this.saving()) return false;
+    this.saving.set(true);
+    try {
+      const config = await this.api.config();
+      this.config.set(await this.api.saveConfig({ ...config, cashButtons: change(config.cashButtons ?? []) }));
+      this.toast.show(done);
+      return true;
+    } catch (err: any) {
+      this.toast.show(err?.error?.error ?? 'Save failed', 'err');
+      return false;
+    } finally {
+      this.saving.set(false);
     }
   }
 

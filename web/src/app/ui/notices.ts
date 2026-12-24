@@ -31,6 +31,7 @@ export function sentence(n: Notice): string {
     case 'hot': return `${n.group} is at ${amount}. By this day it is usually about ${ref}.`;
     case 'yearly': return `${n.label}, ${amount}, is due ${day(n.day)}.`;
     case 'recap': return `Your ${monthName.format(new Date(`${n.month}-01`))} recap is ready.`;
+    case 'count': return `You last counted your cash on ${day(n.day)}.`;
   }
 }
 
@@ -45,12 +46,13 @@ function linkOf(n: Notice): Link {
     case 'limit':
     case 'hot': return { text: `See ${n.group}`, path: ['/analysis', n.group!], query: { month: n.month } };
     case 'recap': return { text: 'Play recap', path: ['/month'], query: { recap: 1, month: n.month } };
+    case 'count': return { text: 'Count cash', path: ['/cash'] };
     default: return recurring;
   }
 }
 
 const TONE: Record<Notice['kind'], string> = {
-  short: 'bad', twice: 'bad', limit: 'warn', missing: 'warn', rise: 'warn', large: 'warn', hot: 'warn', new: 'accent', yearly: 'accent', recap: 'accent',
+  short: 'bad', twice: 'bad', limit: 'warn', missing: 'warn', rise: 'warn', large: 'warn', hot: 'warn', new: 'accent', yearly: 'accent', recap: 'accent', count: 'accent',
 };
 
 /** `<app-notices />`: what Pip noticed. Secondary info, so loading, empty and failure all show nothing. */

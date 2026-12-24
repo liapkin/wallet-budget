@@ -18,8 +18,8 @@ import { nextReminderAt } from '../../shared/src/habits.ts';
 import { nextWeeklyAt } from '../../shared/src/weekly.ts';
 import type { Config } from '../../shared/src/types.ts';
 import { athensDay } from '../../shared/src/month.ts';
-import { limitFacts, weeklyFacts } from '../../server/src/outlook.ts';
-import { canRunSync, nextAlarmAt, sendLimits, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from './schedule.ts';
+import { dailyFacts, limitFacts, weeklyFacts } from '../../server/src/outlook.ts';
+import { canRunSync, nextAlarmAt, sendDaily, sendLimits, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from './schedule.ts';
 
 const BLOCKED_RETRY_MS = 300_000;
 
@@ -249,6 +249,12 @@ export class BudgetObject extends DurableObject<Env> {
         await withRuntime(this.runtime, () => sendLimits(this.db, limitFacts, this.config().limitAlerts !== false, keys));
       } catch (e) {
         console.error('limit alert failed:', (e as Error).name); // the message could carry record data
+      }
+      try {
+        const { billReminders, paydayAlert } = this.config();
+        await withRuntime(this.runtime, () => sendDaily(this.db, dailyFacts, { bills: billReminders !== false, payday: paydayAlert !== false }, keys, now));
+      } catch (e) {
+        console.error('daily alerts failed:', (e as Error).name);
       }
     });
     if (now < this.syncDue()) return this.arm(this.syncDue());

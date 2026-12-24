@@ -15,7 +15,7 @@ export const toRec = (r: Record<string, any>): Rec => ({
 export const activeSource = (): 'api' | 'import' => memo('activeSource', () => (db.prepare("SELECT 1 FROM records WHERE source='api' LIMIT 1").get() ? 'api' : 'import'));
 
 export type BaseRow = {
-  id: number; account: string; category: string; note: string; type: string; grp: string; amountCents: number; paymentType: string; dateUtc: string; month: string; isDup: number;
+  id: number; account: string; category: string; note: string; type: string; grp: string; amountCents: number; paymentType: string; dateUtc: string; month: string; isDup: number; createdInApp?: number;
 };
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -23,7 +23,7 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 /** Records of the active source and manual ones, light columns only: one read that most aggregates derive from. */
 // NOT INDEXED: a scan through an index counts two rows per record. Sorted here, as ORDER BY is metered too; the order is the one that index gave.
 export const baseRows = (): BaseRow[] => memo('baseRows', () => (db.prepare(`SELECT id, source, account, category, note, type, grp,
-  amount_cents AS amountCents, payment_type AS paymentType, date_utc AS dateUtc, month, is_dup AS isDup FROM records NOT INDEXED
+  amount_cents AS amountCents, payment_type AS paymentType, date_utc AS dateUtc, month, is_dup AS isDup, created_in_app AS createdInApp FROM records NOT INDEXED
   WHERE source IN (?, 'manual')`).all(activeSource()) as (BaseRow & { source: string })[])
   .sort((a, b) => compare(a.source, b.source) || compare(a.dateUtc, b.dateUtc)));
 

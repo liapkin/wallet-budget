@@ -154,6 +154,7 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 | `hot` | From day 10 of the month: a group whose month to date is above 1.5 times its usual spend by that day (average of up to 3 prior months), by more than 1% of net salary; not when the group already has a `large` notice. |
 | `yearly` | A yearly bill due in 0 to 30 days. |
 | `recap` | Days 1 to 7 of the month, when the previous month has spend. Key `recap:YYYY-MM`. |
+| `count` | The last cash count is 7 or more days old and `Cash` is not hidden. Key `count:<day of count>:<whole weeks since>`, so a dismissal lasts until the next week. Lowest priority. |
 
 ### Quick entry
 
@@ -169,6 +170,16 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 - Off when `config.weeklySummary` is false; omitted means on.
 - Sent only to subscribed push devices.
 - Text: the month verdict level (nothing for none), bills due in the next 6 days, and the number of notices. Never amounts, merchants or group names.
+
+### Daily alerts
+
+`sendDaily` in `cloud/src/schedule.ts`, `dailyFacts` in `server/src/outlook.ts`. Hosted only.
+
+- Checked once per Athens day, at the first alarm from 09:00 to 20:59. State in `sync_state` key `daily_alerts`, stored before sending.
+- Bills (`config.billReminders`, omitted means on): the number of recurring and yearly bills due tomorrow and of yearly bills due in exactly 7 days.
+- Payday (`config.paydayAlert`, omitted means on): once for each new payday of the payday plan. The first check only records it.
+- Sync (always on): the last successful sync is over 12 hours old. Told once, then again only after a check has seen a newer sync.
+- Never amounts, merchants or group names.
 
 ### Pip's harbour
 
@@ -198,12 +209,13 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 
 `shared/src/cash.ts`, `GET /api/cash`, `PUT /api/cash/count`. Nothing is written to Wallet.
 
-- Pocket = the last counted amount + the `Cash` records dated after the count, without duplicates and `MOBILE_PAYMENT` records. Unknown before the first count.
+- Pocket = the last counted amount + the `Cash` records dated after the count, without duplicates and `MOBILE_PAYMENT` records. A `Cash` record this app created counts whatever its payment type. Unknown before the first count.
 - A record dated before the count does not change the pocket, even when it arrives later.
 - A count returns the gap: pocket before minus counted. It is stored in `sync_state` key `cash_count`.
 - No `Cash` account, or `Cash` in `allocation.hiddenAccounts`: no pocket.
 - Once counted, the pocket is the `Cash` balance everywhere: Month, Net worth, the balance total and goals. In the balance history it applies from the day of the last count; earlier days keep Wallet's. `/cash` also shows Wallet's own figure when it differs.
 - The list covers the last 60 days.
+- Quick cash: up to 12 saved buttons in `config.cashButtons` (label of 1 to 60 characters, positive cents). A button opens the add form filled in; it never writes by itself.
 
 ### Group limits
 
@@ -280,6 +292,7 @@ A record can be linked to one core line (table `core_links`, one row per record)
 - Streak: consecutive done days ending today, or ending yesterday when today is not yet done.
 - Reminders fire once per habit per day, at its time, while the habit is not done. Delivery is Web Push to every subscribed device. Hosted only; local mode sends none.
 - Reminder text holds only the habit name and note.
+- A reminder has a Done button that marks the habit for the day of the reminder. If that fails, Habits opens.
 - Push subscriptions are device-bound and are not migrated or backed up.
 
 ## 7. Screens
@@ -294,7 +307,7 @@ A record can be linked to one core line (table `core_links`, one row per record)
 8. **Analysis** (`/analysis/:group?month=`): group total against its 6-month average, 12-month bars, split by Wallet category, top merchants by note, by account, record list without payee, link to Records.
 9. **Recurring** (`/recurring`): the recurring payments of the Recurring payments rule, with next due dates and price rises; and the yearly bills (Yearly bills rule): add, delete, set-aside per month and "looks yearly" suggestions.
 10. **Forecast** (`/forecast`): balance path for 90 days, safe to spend until payday, events list, and "Can I afford it?" for a typed price.
-11. **Cash** (`/cash`): the pocket, or Wallet's balance before the first count; count my cash with the gap; taken out and spent this month; 60 days of records by day. A gap can be added as a `Cash` expense dated one minute before the count, through the normal add form.
+11. **Cash** (`/cash`): the pocket, or Wallet's balance before the first count; count my cash with the gap; taken out and spent this month; quick cash buttons; 60 days of records by day. A gap can be added as a `Cash` expense dated one minute before the count, through the normal add form.
 
 Month additions:
 - Balance chip in the topbar: sum of Wallet accounts in the database currency, excluding hidden and `local:*` accounts. Click lists each account; accounts in another currency are shown separately, not summed.
@@ -317,7 +330,7 @@ Other additions:
 - Pip noticed (Month, current month only): the Notices rule, at most 5, each dismissible; a recap notice links to the recap.
 - Monthly recap (Month): "Play recap" for a complete past month with spend, or `?recap=1` on Month. Title, plan and end slides follow the month verdict; spent includes unplanned. Slides: total spent, plan, what changed, biggest single spend, transfers to make or all done.
 - Command palette: Ctrl/Cmd+K opens a search over screens, spending groups and actions.
-- Settings: "Weekly summary" switch, hosted only; saves `weeklySummary`.
+- Settings: "Weekly summary", "Bill reminders" and "Payday alert" switches, hosted only; save `weeklySummary`, `billReminders` and `paydayAlert`.
 - Year story: a year review in slides. The running month is excluded from lowest and highest month and from the year on year comparison, which uses the same months of the prior year.
 - Goals: each goal is a coin jar filled to its percentage; one coin once started, the sixth only when the goal is met.
 - Habits: each habit is a plant whose stage follows its streak: 0 at streak 0, 1 at 1, 2 at 3, 3 at 7, 4 at 21. A streak counts back over up to 365 days of log.
@@ -361,6 +374,6 @@ Acceptance values for a specific dataset live in docs/SPEC.local.md and *.local.
 3. **Budget, caps, core actuals, Month screen.** With the seed values the allocation sums to the salary.
 4. **Meal plan and grocery list.** Day totals, week average, protein target and grocery cost follow the formulas in section 5.
 5. **Investing projection.** Contribution, balance and first-year-covering-house-cash follow section 4.
-6. **Habits.** A streak with done days two and one days ago and today not done is 2; marking today done makes it 3. A habit at 14:00 not yet done sends one push per subscribed device at 14:00 Athens time; a second run that day sends nothing; a habit done before its time sends nothing. Local mode sends no push. Reminder payloads contain only the habit name and note. Reminder times stay at the same Athens-local hour across the DST change.
+6. **Habits.** A streak with done days two and one days ago and today not done is 2; marking today done makes it 3. A habit at 14:00 not yet done sends one push per subscribed device at 14:00 Athens time; a second run that day sends nothing; a habit done before its time sends nothing. Local mode sends no push. Reminder payloads show only the habit name and note; beside them they carry the habit id and day. Reminder times stay at the same Athens-local hour across the DST change.
 
 Later, optional: weekly supermarket offers suggesting offer prices; export to xlsx.

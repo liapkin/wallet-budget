@@ -1,6 +1,6 @@
 import { Component, computed, inject, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { Currency } from '../../../shared/src/types.ts';
+import type { Config, Currency } from '../../../shared/src/types.ts';
 import { Api } from './api';
 import { currency } from './format';
 import { demoMode, enterDemo, exitDemo } from './ui/demo';
@@ -10,11 +10,20 @@ import { setTheme, theme } from './ui/theme';
 import { Toast } from './ui/toast';
 import { alwaysAnimate, setAlwaysAnimate } from './ui/viewport';
 
+const ALERTS = [
+  { key: 'weeklySummary', css: 'weekly', name: 'Weekly summary', help: 'Sunday at 18:00.' },
+  { key: 'billReminders', css: 'bills', name: 'Bill reminders', help: 'The morning before a bill is due, and a week before a yearly one.' },
+  { key: 'paydayAlert', css: 'payday', name: 'Payday alert', help: 'One notification when your pay arrives.' },
+  { key: 'limitAlerts', css: 'limits', name: 'Spending limit alerts', help: 'One notification when a limit is close.' },
+] as const;
+type Alert = (typeof ALERTS)[number];
+const switches = (config: Partial<Config>) => Object.fromEntries(ALERTS.map((a) => [a.key, config[a.key] !== false])) as Record<Alert['key'], boolean>;
+
 @Component({
   selector: 'app-settings',
   imports: [RouterLink],
   styles: `
-    .weekly, .limits, .habits, .demo { min-height: 44px; }
+    .alert, .habits, .demo { min-height: 44px; }
     .habits { display: inline-flex; align-items: center; }
     @media (max-width: 640px) { select { width: 100%; } }
     @media (hover: none) { .shortcut { display: none; } }
@@ -54,10 +63,11 @@ import { alwaysAnimate, setAlwaysAnimate } from './ui/viewport';
     </section>
     <section class="card">
       <h2>Notifications</h2>
-      <label class="switch weekly"><input type="checkbox" [checked]="weekly()" [disabled]="weeklyBlocked()" (change)="setAlert('weeklySummary', $event)" /> Weekly summary</label>
-      <p class="muted">Sunday at 18:00, on devices with reminders turned on. No amounts, shops or group names.</p>
-      <label class="switch limits"><input type="checkbox" [checked]="limits()" [disabled]="weeklyBlocked()" (change)="setAlert('limitAlerts', $event)" /> Spending limit alerts</label>
-      <p class="muted">One notification when a limit is close. No amounts, shops or group names.</p>
+      @for (a of alerts; track a.key) {
+        <label [class]="'switch alert ' + a.css"><input type="checkbox" [checked]="on()[a.key]" [disabled]="alertsBlocked()" (change)="setAlert(a, $event)" /> {{ a.name }}</label>
+        <p class="muted">{{ a.help }}</p>
+      }
+      <p class="muted">Sent to devices with reminders turned on. No amounts, shops or group names. The app also tells you when syncing has stopped.</p>
       @if (localOnly()) { <p class="muted">{{ demoMode() ? 'Not available in demo mode.' : 'Available in the hosted app only.' }}</p> }
       <a class="habits" routerLink="/habits">Turn reminders on in Habits</a>
     </section>
@@ -85,18 +95,18 @@ export class Settings {
   protected loading = signal(true);
   protected saving = signal(false);
   protected error = signal('');
-  protected weekly = signal(true);
-  protected limits = signal(true);
+  protected alerts = ALERTS;
+  protected on = signal(switches({}));
   private savingAlert = signal(false);
   private push = resource({ loader: () => this.api.pushKey() });
   /** No push key means no server that can send. */
   protected localOnly = computed(() => this.push.hasValue() && this.push.value()!.key === null);
-  protected weeklyBlocked = computed(() => this.loading() || this.saving() || this.savingAlert() || this.localOnly());
+  protected alertsBlocked = computed(() => this.loading() || this.saving() || this.savingAlert() || this.localOnly());
   protected blocked = computed(() => this.loading() || this.saving() || this.savingAlert() || this.refresh.currencyLocked() || this.refresh.demo() !== false);
 
   constructor() {
     this.api.config().then(
-      (config) => { this.selected.set(config.currency ?? 'EUR'); this.weekly.set(config.weeklySummary !== false); this.limits.set(config.limitAlerts !== false); this.loading.set(false); },
+      (config) => { this.selected.set(config.currency ?? 'EUR'); this.on.set(switches(config)); this.loading.set(false); },
       () => this.error.set('Failed to load currency settings. Reload to retry.'),
     );
   }
@@ -116,15 +126,14 @@ export class Settings {
     if (value === 'light' || value === 'dark') setTheme(value);
   }
 
-  protected async setAlert(key: 'weeklySummary' | 'limitAlerts', event: Event) {
+  protected async setAlert({ key, name }: Alert, event: Event) {
     const box = event.target as HTMLInputElement;
     const on = box.checked;
-    if (this.weeklyBlocked()) return;
-    const [state, name] = key === 'weeklySummary' ? [this.weekly, 'Weekly summary'] as const : [this.limits, 'Spending limit alerts'] as const;
+    if (this.alertsBlocked()) return;
     this.savingAlert.set(true);
     try {
       const saved = await this.api.saveConfig({ ...(await this.api.config()), [key]: on });
-      state.set(saved[key] !== false);
+      this.on.update((all) => ({ ...all, [key]: saved[key] !== false }));
       this.toast.show(`${name} ${on ? 'on' : 'off'}`);
     } catch (e: any) {
       box.checked = !on;

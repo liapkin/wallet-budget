@@ -22,3 +22,11 @@ test('other accounts, duplicates and phone payments are not pocket money', () =>
   assert.equal(pocket({ count, records }), 5000);
   assert.deepEqual(records.map(isPocket), [false, false, false]);
 });
+
+test('what the app wrote to Cash counts, whatever payment type Wallet gives it', () => {
+  const r = { account: 'Cash', isDup: false, paymentType: 'MOBILE_PAYMENT' };
+  assert.equal(isPocket({ ...r, createdInApp: true }), true);
+  assert.equal(isPocket({ ...r, createdInApp: 0 }), false);
+  assert.equal(isPocket({ ...r, createdInApp: true, isDup: true }), false);
+  assert.equal(isPocket({ ...r, createdInApp: true, account: 'Bank' }), false);
+});

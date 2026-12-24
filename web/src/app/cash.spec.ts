@@ -18,8 +18,11 @@ const records = [
 const cash = (over = {}) => ({ hasAccount: true, walletCents: 7000, count: null, pocketCents: null, records, ...over });
 const counted = { cents: 10000, at: '2026-03-10T12:30:40.000Z' };
 
-async function show(data = cash(), gapCents: number | null = null) {
+async function show(data = cash(), gapCents: number | null = null, config: Record<string, unknown> = {}) {
+  let stored = config;
   const api = {
+    config: vi.fn(async () => structuredClone(stored)),
+    saveConfig: vi.fn(async (next: Record<string, unknown>) => structuredClone((stored = next))),
     cash: async () => data,
     meta: async () => ({ ...meta, excludedGroups: ['Transfer', 'Cash withdrawal'] }),
     countCash: vi.fn(async (cents: number) => ({ ...data, count: { cents, at: counted.at }, pocketCents: cents, gapCents })),
@@ -36,10 +39,40 @@ async function show(data = cash(), gapCents: number | null = null) {
     await settle();
   };
   const button = (label: string) => [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === label)!;
-  return { el, api, text, count, button };
+  return { el, api, text, count, button, settle };
 }
 
 describe('cash', () => {
+  it('opens the entry form filled in from a saved button, writing nothing', async () => {
+    const { el, api } = await show(cash(), null, { cashButtons: [{ label: 'Haircut', cents: 1500 }] });
+    expect(el.querySelector('.quick form')).toBeNull();
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    el.querySelector<HTMLButtonElement>('.pick')!.click();
+    expect(nav).toHaveBeenCalledWith(['/records'], {
+      queryParams: { add: 1 },
+      state: { account: 'Cash', entry: { cents: 1500, note: 'Haircut', day: athensDay() } },
+    });
+    expect(api.saveConfig).not.toHaveBeenCalled();
+  });
+
+  it('saves and removes a button, keeping the rest of the config', async () => {
+    const { el, api, text, button, settle } = await show(cash(), null, { other: 1 });
+    expect(text()).toContain('Save what you often pay in cash, such as a haircut, and add it with one tap.');
+    const [label, amount] = el.querySelectorAll<HTMLInputElement>('.quick input');
+    label!.value = ' Haircut ';
+    amount!.value = '15';
+    el.querySelector('.quick form')!.dispatchEvent(new Event('submit'));
+    await settle();
+    expect(api.saveConfig).toHaveBeenLastCalledWith({ other: 1, cashButtons: [{ label: 'Haircut', cents: 1500 }] });
+    expect(el.querySelector('.pick')!.textContent).toContain(fmt(1500));
+    button('Edit').click();
+    await settle();
+    el.querySelector<HTMLButtonElement>('[aria-label="Remove Haircut"]')!.click();
+    await settle();
+    expect(api.saveConfig).toHaveBeenLastCalledWith({ other: 1, cashButtons: [] });
+    expect(el.querySelector('.pick')).toBeNull();
+  });
+
   it("shows Wallet's balance until the first count", async () => {
     const { el, text } = await show();
     expect(el.querySelector('.big')!.textContent).toContain(fmt(7000));

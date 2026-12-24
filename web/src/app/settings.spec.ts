@@ -259,6 +259,20 @@ describe('Settings', () => {
     expect(box.checked).toBe(false);
   });
 
+  it('has bill reminders and the payday alert on by default and saves them off', async () => {
+    const { fixture } = await mount();
+    for (const [css, key] of [['.bills', 'billReminders'], ['.payday', 'paydayAlert']] as const) {
+      const box = fixture.nativeElement.querySelector(`${css} input`) as HTMLInputElement;
+      expect(box.checked).toBe(true);
+      box.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(stored[key]).toBe(false);
+      expect(box.checked).toBe(false);
+    }
+    expect(stored.weeklySummary).toBeUndefined();
+  });
+
   it('disables the weekly summary where nothing can send it', async () => {
     api.pushKey.mockResolvedValue({ key: null });
     const { fixture } = await mount();

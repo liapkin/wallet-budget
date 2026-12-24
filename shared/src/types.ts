@@ -28,6 +28,9 @@ export type Config = {
   yearlyBills?: YearlyBill[];
   weeklySummary?: boolean; // omitted = on
   limitAlerts?: boolean; // omitted = on
+  billReminders?: boolean; // omitted = on
+  paydayAlert?: boolean; // omitted = on
+  cashButtons?: { label: string; cents: number }[];
   currency?: Currency; // omitted in legacy configs = EUR; one denomination per database
   income: {
     netSalaryPerMonth: number;

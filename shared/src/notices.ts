@@ -4,7 +4,7 @@ import { athensDay } from './month.ts';
 import { daysBetween, median, type RecurringItem } from './recurring.ts';
 
 export type Notice = {
-  key: string; kind: 'short' | 'twice' | 'limit' | 'missing' | 'rise' | 'large' | 'new' | 'hot' | 'yearly' | 'recap';
+  key: string; kind: 'short' | 'twice' | 'limit' | 'missing' | 'rise' | 'large' | 'new' | 'hot' | 'yearly' | 'recap' | 'count';
   label: string; cents: number | null; refCents: number | null; day: string | null; group: string | null; month: string;
 };
 
@@ -20,6 +20,7 @@ type Input = {
   hot: Record<string, { cents: number; avgCents: number }>; // trendToDay of the current month
   limits: CloseLimit[]; // closeLimits of the current month
   hasLastMonth: boolean;
+  cashCountedOn: string | null; // Athens day of the last cash count
   dismissed: Set<string>;
 };
 
@@ -108,6 +109,13 @@ export function notices(input: Input): Notice[] {
   if (Number(today.slice(8)) <= 7 && input.hasLastMonth) {
     const month = shiftMonths(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
     add('recap', `recap:${month}`, { month });
+  }
+
+  if (input.cashCountedOn) {
+    const day = input.cashCountedOn;
+    const age = daysBetween(day, today);
+    // a new key each week, so a dismissal lasts until the next one
+    if (age >= 7) add('count', `count:${day}:${Math.floor(age / 7)}`, { day });
   }
 
   return out.filter((n) => !input.dismissed.has(n.key)).slice(0, 5);

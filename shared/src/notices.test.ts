@@ -14,7 +14,7 @@ const item = (over: Partial<RecurringItem> = {}): RecurringItem => ({
   merchant: 'netflix', note: 'Netflix', group: 'Subs', cents: 1000, lastDay: '2026-12-01', nextDay: '2027-01-01', count: 4, rise: null, ...over,
 });
 const run = (over: Partial<Input> = {}) => notices({
-  today: TODAY, salaryCents: 200_000, belowZeroDay: null, recurring: [], yearly: [], rows: [], hot: {}, limits: [], hasLastMonth: false, dismissed: new Set(), ...over,
+  today: TODAY, salaryCents: 200_000, belowZeroDay: null, recurring: [], yearly: [], rows: [], hot: {}, limits: [], hasLastMonth: false, cashCountedOn: null, dismissed: new Set(), ...over,
 });
 const keys = (over: Partial<Input>) => run(over).map((n) => n.key);
 
@@ -166,4 +166,14 @@ test('limit: one per group and month, after short and twice, before the rest', (
   assert.deepEqual(n.map((x) => x.kind), ['short', 'limit', 'missing']);
   assert.deepEqual(n[1], { key: 'limit:Fun:2026-12', kind: 'limit', label: 'Fun', cents: 900, refCents: 1000, day: null, group: 'Fun', month: '2026-12' });
   assert.deepEqual(keys({ limits, dismissed: new Set(['limit:Fun:2026-12']) }), []);
+});
+
+test('count: a week after the last count, a new key each week, last in line', () => {
+  assert.deepEqual(keys({ cashCountedOn: '2026-12-14' }), []);
+  assert.deepEqual(run({ cashCountedOn: '2026-12-13' }), [
+    { key: 'count:2026-12-13:1', kind: 'count', label: '', cents: null, refCents: null, day: '2026-12-13', group: null, month: '2026-12' },
+  ]);
+  assert.deepEqual(keys({ cashCountedOn: '2026-12-06' }), ['count:2026-12-06:2']);
+  assert.deepEqual(keys({ cashCountedOn: '2026-12-06', dismissed: new Set(['count:2026-12-06:2']) }), []);
+  assert.deepEqual(keys({ cashCountedOn: '2026-12-13', belowZeroDay: '2026-12-28' }), ['short:2026-12', 'count:2026-12-13:1']);
 });

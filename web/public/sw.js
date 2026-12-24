@@ -1,19 +1,24 @@
 self.addEventListener('push', (e) => {
-  const { title, body, tag, url } = e.data?.json() ?? {};
-  e.waitUntil(self.registration.showNotification(title ?? 'Reminder', { body, tag, data: { url: url ?? '/habits' } }));
+  const { title, body, tag, url, habit } = e.data?.json() ?? {};
+  e.waitUntil(self.registration.showNotification(title ?? 'Reminder', {
+    body, tag, data: { url: url ?? '/habits', habit }, ...(habit && { actions: [{ action: 'done', title: 'Done' }] }),
+  }));
 });
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = e.notification.data?.url ?? '/habits';
-  e.waitUntil(
+  const { url = '/habits', habit } = e.notification.data ?? {};
+  const show = () =>
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       const open = list.find((c) => 'focus' in c);
       if (!open) return self.clients.openWindow(url);
       // navigate rejects for clients this worker does not control; focusing is still better than nothing
       return open.navigate(url).then((c) => (c ?? open).focus(), () => open.focus());
-    }),
-  );
+    });
+  if (e.action !== 'done' || !habit) return e.waitUntil(show());
+  // x-demo: the demo cookie must not send this to the demo data; an expired login answers with a redirect
+  const done = fetch(`/api/habits/${habit.day}/${encodeURIComponent(habit.id)}`, { method: 'PUT', redirect: 'manual', headers: { 'x-demo': '0' } });
+  e.waitUntil(done.then((r) => r.ok || show(), show));
 });
 
 self.addEventListener('install', () => self.skipWaiting());

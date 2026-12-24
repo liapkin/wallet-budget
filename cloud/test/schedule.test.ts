@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { canRunSync, nextAlarmAt, sendLimits, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from '../src/schedule.ts';
+import { canRunSync, nextAlarmAt, sendDaily, sendLimits, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from '../src/schedule.ts';
 import type { Database } from '../../server/src/runtime.ts';
 import type { PushSubscription } from '../src/push.ts';
 
@@ -53,7 +53,7 @@ test('reminders: one push per due habit and subscription, skips done habits, dro
     return s.endpoint.includes('gone') ? 410 : 201;
   });
   assert.deepEqual(sent.map((x) => x.endpoint), ['https://ok.test/1', 'https://gone.test/2']);
-  assert.deepEqual(sent[0].payload, { title: 'Stretch', body: 'Hold', tag: 'a', url: '/habits' });
+  assert.deepEqual(sent[0].payload, { title: 'Stretch', body: 'Hold', tag: 'a', url: '/habits', habit: { id: 'a', day: '2026-07-10' } });
   assert.deepEqual(sqlite.prepare('SELECT endpoint FROM push_subscriptions').all().map((r) => ({ ...r })), [{ endpoint: 'https://ok.test/1' }]);
   assert.deepEqual({ ...sqlite.prepare("SELECT value FROM sync_state WHERE key='reminder_check_at'").get() }, { value: '2026-07-10T05:00:00.000Z' });
 });
@@ -144,4 +144,73 @@ test('limits: disabled or without keys records and does not replay later', async
     await sendLimits(db, limitsOf('2026-07', close('Fun')), enabled, k, never);
     await sendLimits(db, limitsOf('2026-07', close('Fun')), true, keys, never);
   }
+});
+
+// Athens is UTC+3 in July
+const quiet = { billsTomorrow: 0, yearlyInWeek: 0, paidOn: null as string | null, lastSync: null as string | null };
+const both = { bills: true, payday: true };
+const daily = () => {
+  const { sqlite, db } = setup();
+  sqlite.prepare("DELETE FROM push_subscriptions WHERE endpoint LIKE '%gone%'").run();
+  const sent: any[] = [];
+  const run = (iso: string, facts: Partial<typeof quiet> = {}, enabled = both) =>
+    sendDaily(db, () => ({ ...quiet, ...facts }), enabled, keys, t(iso), async (_, payload) => (sent.push(JSON.parse(payload)), 201));
+  const state = () => {
+    const row = sqlite.prepare("SELECT value FROM sync_state WHERE key='daily_alerts'").get() as { value: string } | undefined;
+    return row && JSON.parse(row.value);
+  };
+  return { db, sent, run, state };
+};
+
+test('daily: only between 09:00 and 21:00 Athens, once a day, no facts otherwise', async () => {
+  const { db, run, state } = daily();
+  for (const iso of ['2026-07-10T05:59:59Z', '2026-07-10T18:00:00Z']) await sendDaily(db, noFacts, both, keys, t(iso));
+  assert.equal(state(), undefined);
+  await run('2026-07-10T06:00:00Z');
+  assert.deepEqual(state(), { day: '2026-07-10', paidOn: null, stale: false });
+  await sendDaily(db, noFacts, both, keys, t('2026-07-10T17:59:59Z'));
+});
+
+test('daily: bills tomorrow and in a week in one notification, unless switched off', async () => {
+  const { sent, run } = daily();
+  await run('2026-07-10T07:00:00Z', { billsTomorrow: 1, yearlyInWeek: 2 });
+  await run('2026-07-11T07:00:00Z', { billsTomorrow: 2 }, { bills: false, payday: true });
+  await run('2026-07-12T07:00:00Z', { yearlyInWeek: 1 });
+  assert.deepEqual(sent, [
+    { title: 'Your bills', body: '1 bill is due tomorrow. 2 yearly bills are due in a week.', tag: 'bills', url: '/recurring' },
+    { title: 'Your bills', body: '1 yearly bill is due in a week.', tag: 'bills', url: '/recurring' },
+  ]);
+});
+
+test('daily: each pay is told once, and not on the first run', async () => {
+  const { sent, run, state } = daily();
+  await run('2026-07-10T07:00:00Z', { paidOn: '2026-07-09' });
+  assert.deepEqual(sent, []);
+  await run('2026-07-11T07:00:00Z');
+  await run('2026-07-12T07:00:00Z', { paidOn: '2026-07-09' });
+  assert.deepEqual(sent, []);
+  await run('2026-08-10T07:00:00Z', { paidOn: '2026-08-10' });
+  assert.deepEqual(sent, [{ title: 'Your pay has arrived', body: 'Pip has a plan for it.', tag: 'payday', url: '/month' }]);
+  await run('2026-09-10T07:00:00Z', { paidOn: '2026-09-10' }, { bills: true, payday: false });
+  assert.equal(sent.length, 1);
+  assert.equal(state().paidOn, '2026-09-10');
+});
+
+test('daily: a stopped sync is told once, then again only after a success', async () => {
+  const { sent, run } = daily();
+  const old = '2026-07-09T06:00:00Z';
+  await run('2026-07-10T07:00:00Z', { lastSync: old });
+  await run('2026-07-11T07:00:00Z', { lastSync: old });
+  assert.deepEqual(sent, [{ title: 'Your budget', body: 'Syncing has stopped. Open the app to check it.', tag: 'sync', url: '/month' }]);
+  await run('2026-07-12T07:00:00Z', { lastSync: '2026-07-12T06:00:00Z' });
+  await run('2026-07-13T07:00:00Z', { lastSync: '2026-07-12T06:00:00Z' });
+  assert.equal(sent.length, 2);
+});
+
+test('daily: written before sending, so a failed send is not repeated', async () => {
+  const { db, state } = daily();
+  await sendDaily(db, () => ({ ...quiet, billsTomorrow: 1 }), both, keys, t('2026-07-10T07:00:00Z'), async () => {
+    assert.equal(state().day, '2026-07-10');
+    return 201;
+  });
 });
