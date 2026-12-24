@@ -220,6 +220,7 @@ test('runtime on workerd', { timeout: 300_000 }, async (t) => {
     assert.deepEqual((await load('0')).bodies, owner.bodies);
 
     await restart('v2');
-    assert.ok((await load('1')).read > cold.read / 2, 'a new version computes again');
+    const fresh = await load('1');
+    assert.ok(fresh.read > kept.read * 10, `a new version computes again: ${fresh.read} against ${kept.read} kept`);
   });
 });

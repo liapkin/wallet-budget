@@ -18,7 +18,8 @@ import { capsFor, cashLines, suggestSplit, type Linked } from '../../shared/src/
 import { pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
 import { toCents } from '../../shared/src/money.ts';
 import { isPocket } from '../../shared/src/cash.ts';
-import { holdingsHistory, holdingsSummary, type CryptoQuotes } from '../../shared/src/crypto.ts';
+import { doubtful } from '../../shared/src/dedupe.ts';
+import { holdingsSummary, type CryptoQuotes } from '../../shared/src/crypto.ts';
 import type { Config } from '../../shared/src/types.ts';
 import { currentRuntime, perDatabase, runtimeEnv } from './runtime.ts';
 
@@ -108,16 +109,15 @@ app.get('/api/summary', (req, res) => {
 
 const holdingsPayload = (kind: 'crypto' | 'etf') => {
   const latest: CryptoQuotes = {};
-  const last = db.prepare(`SELECT symbol, price_cents, pct24h FROM crypto_snapshots s
-    WHERE kind = ? AND ts = (SELECT MAX(ts) FROM crypto_snapshots WHERE symbol = s.symbol AND kind = s.kind)`).all(kind) as { symbol: string; price_cents: number; pct24h: number }[];
-  for (const r of last) latest[r.symbol] = { priceCents: r.price_cents, pct24h: r.pct24h };
-  const rows = db.prepare('SELECT ts, symbol, amount, price_cents FROM crypto_snapshots WHERE kind = ? ORDER BY ts').all(kind) as
-    { ts: string; symbol: string; amount: number; price_cents: number }[];
+  // a refresh writes all quotes of a kind under one timestamp, so the newest one holds every current price
+  const rows = db.prepare(`SELECT ts, symbol, price_cents, pct24h FROM crypto_snapshots
+    WHERE kind = ? AND ts = (SELECT MAX(ts) FROM crypto_snapshots WHERE kind = ?)`).all(kind, kind) as
+    { ts: string; symbol: string; price_cents: number; pct24h: number }[];
+  for (const r of rows) latest[r.symbol] = { priceCents: r.price_cents, pct24h: r.pct24h };
   const cfg = getConfig().investing;
   return {
     summary: holdingsSummary(kind === 'crypto' ? cfg.crypto : cfg.etfs, latest),
-    history: holdingsHistory(rows.map((r) => ({ ts: r.ts, symbol: r.symbol, amount: r.amount, priceCents: r.price_cents }))),
-    updatedAt: rows.length ? rows[rows.length - 1].ts : null,
+    updatedAt: rows[0]?.ts ?? null,
   };
 };
 
@@ -541,7 +541,14 @@ app.get('/api/possible-duplicates', (req, res) => {
     const rows = liveRows(since);
     const byId = new Map(rows.map((r) => [r.id, r]));
     const decided = memo('dupDecisions', () => new Set((db.prepare('SELECT a, b FROM dup_decisions').all() as { a: number; b: number }[]).map((d) => pairKey(d.a, d.b))));
-    return possibleDuplicates(rows.map(toRec), decided).map((p) => ({ a: byId.get(p.a.id), b: byId.get(p.b.id) }));
+    // hidden on amount and date alone: the user confirms or undoes it
+    const hidden = (db.prepare(`${SELECT} WHERE is_dup=1 AND type='Expenses' AND source IN (?, 'manual') AND date_utc>=?`).all(activeSource(), since) as any[])
+      .map(present)
+      .flatMap((a) => {
+        const b = byId.get(a.dupOf);
+        return b && !decided.has(pairKey(a.id, b.id)) && doubtful(a.note, b.note) ? [{ a, b, hidden: true }] : [];
+      });
+    return [...possibleDuplicates(rows.map(toRec), decided).map((p) => ({ a: byId.get(p.a.id), b: byId.get(p.b.id) })), ...hidden];
   }));
 });
 
@@ -608,8 +615,8 @@ const cashState = () => {
   if (!account) return { hasAccount: false, walletCents: null, count: null, pocketCents: null, records: [] };
   const since = Date.now() - 60 * 86_400_000;
   const inWindow = (r: { dateUtc: string }) => Date.parse(r.dateUtc) >= since;
-  const kept = stored('cashRecords', () => db.prepare(`${SELECT} NOT INDEXED WHERE account='Cash' AND source IN (?, 'manual') ORDER BY date_utc DESC, id DESC`)
-    .all(activeSource()).map(present).filter((r) => isPocket(r) && inWindow(r)));
+  const kept = stored('cashRecords', () => db.prepare(`${SELECT} WHERE account='Cash' AND source IN (?, 'manual') AND date_utc>=? ORDER BY date_utc DESC, id DESC`)
+    .all(activeSource(), new Date(since).toISOString()).map(present).filter((r) => isPocket(r) && inWindow(r)));
   // the window only moves forward, so filtering a kept list again is exact
   return { hasAccount: true, walletCents: account.cents, count: cashCount(), pocketCents: pocketCents(), records: kept.filter(inWindow) };
 };

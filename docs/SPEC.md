@@ -14,6 +14,15 @@ Read cache: results are cached until a write changes data they read. Hosted, the
 
 ## 2. Data source: Wallet (BudgetBakers)
 
+### Sync
+
+- One request tells whether anything changed (`x-last-data-change-rev`); if nothing did, only balances and prices are refreshed.
+- Once a week all records are compared.
+- A record is removed only when two complete lists in the same sync lack it.
+- When a pending record is replaced by a settled one with a new id, its chosen group and core link move over.
+- A record without a usable euro amount or date is skipped with a warning.
+- A dropped connection is retried up to 3 times, a minute apart.
+
 ### API
 
 - Base URL `https://rest.budgetbakers.com/wallet`. OpenAPI: `https://rest.budgetbakers.com/wallet/openapi/ui`. Read the OpenAPI document for exact paths and record fields before writing the client.
@@ -46,6 +55,10 @@ Wallet exports `.xls` with a `Records` sheet and these columns, in order:
 ### Duplicates
 
 A record is a duplicate when its `payment_type` is `MOBILE_PAYMENT` and a `TRANSFER` record with the same amount exists dated from 1 day before to 7 days after it. Keep the `TRANSFER` record. Each `TRANSFER` absorbs at most one `MOBILE_PAYMENT`. Duplicates are flagged, never deleted, and excluded from every total.
+
+Matching runs in two rounds: first pairs whose names look alike, then the rest. Each round takes `MOBILE_PAYMENT` records by date and gives each the nearest free `TRANSFER` in time (ties: the earlier). Names look alike when a word of 3 or more letters or digits in one note equals or starts a word in the other (case, accents and card noise ignored).
+
+A pair is doubtful when both notes have words and none match. It is still hidden; the Inbox asks about doubtful expense pairs of the last 13 months. "Same payment" keeps it hidden and stops asking. "Different" counts both again and the two are never matched with each other. A record used by a confirmed pair is not matched a second time.
 
 ### Cash
 
@@ -231,7 +244,7 @@ Fixed amounts in the database currency, not percentages.
 - Month verdict (`monthVerdict`, used by the Month scene, recap and weekly summary): budget = core plan + fun + extra. Total = expected core + fun + unplanned. In the current month an in-plan record-fed line under plan is expected at actual + plan × days left / days in month, capped at the plan, or at the plan when nothing is spent; every other line, and every line of another month, at its actual. Projected = total with fun carried to month end (current month only). Level, first match: deficit (income set and total above it), none (no core plan or fun), over (total above budget), heading (projected above budget, not in days 1 to 5 of the current month), funOver (fun above its plan), within.
 - Caps: takeout and kiosk have monthly caps from the `applyFrom` date. Both sit inside fun. An optional buffer month (nullable) has no target.
 - Optional config: investment accounts (their balances sum to "invested so far") and a payroll account, both chosen from the synced accounts.
-- Crypto holdings (`investing.crypto`: symbol, coin amount, total paid in cents, optional tag) are entered by hand. Each sync fetches EUR prices from CoinMarketCap (`COINMARKETCAP_API_KEY` in `.env`; skipped when unset or no holdings) stores each coin's price and 24h change in `crypto_snapshots` (history for `GET /api/holdings/crypto`), and stores the total as the local account `Crypto` (id `local:crypto`) plus a daily `balance_snapshots` row, which can be ticked as an investment account. A price failure is logged and does not fail the sync. Local accounts are never written to Wallet.
+- Crypto holdings (`investing.crypto`: symbol, coin amount, total paid in cents, optional tag) are entered by hand. Each sync fetches EUR prices from CoinMarketCap (`COINMARKETCAP_API_KEY` in `.env`; skipped when unset or no holdings) stores each coin's price and 24h change in `crypto_snapshots` (the newest set is what `GET /api/holdings/crypto` shows), and stores the total as the local account `Crypto` (id `local:crypto`) plus a daily `balance_snapshots` row, which can be ticked as an investment account. A price failure is logged and does not fail the sync. Local accounts are never written to Wallet.
 - ETF holdings (`investing.etfs`, same shape; symbol is a Yahoo Finance ticker, e.g. `VWCE.DE`) are entered by hand. Each sync fetches prices per symbol from the unofficial Yahoo chart endpoint (no key; may break), converts non-EUR prices at the current Frankfurter rate (GBp is pence), and stores them in `crypto_snapshots` with `kind='etf'` (`GET /api/holdings/etf`) and the total as the local account `ETFs` (id `local:etf`) plus a daily `balance_snapshots` row. The crypto key being unset skips only crypto.
 - `allocation.hiddenAccounts` lists account names omitted from `GET /api/accounts`, balance snapshots and month-close balances (e.g. a Wallet account replaced by a local one). Sync still mirrors them.
 - `POST /api/crypto/import` (`overview`, `transactions` CSV text from a CoinMarketCap portfolio export, optional `tag`, default `Main`) replaces the holdings with that tag and keeps the others. Overview rows (names only) are matched to transaction tokens by net amount (buys minus sells, 8 decimals); an unknown transaction type or an unmatched row is an error. Paid = overview amount × average buy price (USD), converted to EUR per buy date (Frankfurter/ECB rate, weighted by buy size); the transactions' price and total columns are ignored. A rate failure aborts with nothing written.

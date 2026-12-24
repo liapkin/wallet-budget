@@ -58,7 +58,7 @@ export type RecurringData = {
   yearly: { bills: (YearlyBill & { nextDay: string })[]; suggestions: YearlyBill[]; yearCents: number; monthCents: number };
 };
 
-export type CryptoData = { summary: CryptoSummary; history: { ts: string; cents: number }[]; updatedAt: string | null };
+export type CryptoData = { summary: CryptoSummary; updatedAt: string | null };
 
 @Injectable({ providedIn: 'root' })
 export class Api {
@@ -98,7 +98,7 @@ export class Api {
   addRecord = (r: NewRecord) => this.write(this.http.post<Row>('/api/records', r));
   deleteRecord = (id: number, wallet = false) =>
     this.write(this.http.delete<void>(`/api/records/${id}`, wallet ? { params: { wallet: 1 } } : {}));
-  possibleDuplicates = () => firstValueFrom(this.http.get<{ a: Row; b: Row }[]>('/api/possible-duplicates'));
+  possibleDuplicates = () => firstValueFrom(this.http.get<{ a: Row; b: Row; hidden?: true }[]>('/api/possible-duplicates'));
   decideDuplicate = (a: number, b: number, decision: 'dup' | 'not') =>
     this.write(this.http.post<void>('/api/possible-duplicates', { a, b, decision }));
   cashTopups = () => firstValueFrom(this.http.get<{ cashAccountId: string | null; items: Row[] }>('/api/cash-topups'));

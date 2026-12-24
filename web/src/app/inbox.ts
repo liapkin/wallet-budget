@@ -35,7 +35,7 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
         @for (p of dups.value()!; track p.a.id + '-' + p.b.id) {
           <section class="card">
             <div class="card-head">
-              <span class="muted">Differ by {{ fmt(diff(p.a, p.b)) }}, {{ daysApart(p.a, p.b) }} {{ daysApart(p.a, p.b) === 1 ? 'day' : 'days' }} apart</span>
+              <span class="muted">{{ p.hidden ? 'Hidden as a duplicate, but the names differ' : 'Differ by ' + fmt(diff(p.a, p.b)) }}, {{ daysApart(p.a, p.b) }} {{ daysApart(p.a, p.b) === 1 ? 'day' : 'days' }} apart</span>
               <div class="actions">
                 <button class="primary" (click)="decide(p.a, p.b, 'dup')">Same payment</button>
                 <button (click)="decide(p.a, p.b, 'not')">Different</button>

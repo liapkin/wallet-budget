@@ -11,7 +11,7 @@ export const config = () => structuredClone(seedToConfig(seed));
 export const month = currentMonth();
 const emptyHoldings = {
   summary: { coins: [], totals: { valueCents: 0, paidCents: 0, profitCents: 0, profitPct: null, pct24h: null }, best: null, worst: null, tags: [] },
-  history: [], updatedAt: null,
+  updatedAt: null,
 };
 const group = config().wallet.groups[0];
 

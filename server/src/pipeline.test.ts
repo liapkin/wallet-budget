@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { StatementSync } from 'node:sqlite';
 
 process.env.BUDGET_DB = ':memory:';
 const { db } = await import('./db.ts');
@@ -36,4 +37,40 @@ test('pipeline updates only rows whose derived values changed', () => {
   runPipeline();
 
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM pipeline_updates').get() as { n: number }).n, 0);
+});
+
+const add = db.prepare(
+  "INSERT INTO records (id, source, ext_id, account, category, amount_cents, type, payment_type, note, date_utc) VALUES (?, 'api', ?, 'A', 'x', ?, 'Expenses', ?, ?, ?)",
+);
+const only = (...ids: number[]) => state().filter(([id]) => ids.includes(id as number));
+
+test('a pair marked "not" is no longer matched', () => {
+  add.run(10, 'e10', -2000, 'MOBILE_PAYMENT', 'bakery', '2026-04-01T10:00:00Z');
+  add.run(11, 'e11', -2000, 'TRANSFER', 'pharmacy', '2026-04-02T10:00:00Z');
+  runPipeline();
+  assert.deepEqual(only(10, 11), [[10, 1, 11], [11, 0, null]]);
+  db.prepare("INSERT INTO dup_decisions VALUES (10, 11, 'not')").run();
+  runPipeline();
+  assert.deepEqual(only(10, 11), [[10, 0, null], [11, 0, null]]);
+});
+
+test('a transfer confirmed for one record absorbs no other', () => {
+  add.run(20, 'e20', -3000, 'MOBILE_PAYMENT', 'bakery', '2026-05-01T10:00:00Z');
+  add.run(21, 'e21', -3000, 'TRANSFER', 'BAKERY', '2026-05-02T10:00:00Z');
+  add.run(22, 'e22', -3000, 'MOBILE_PAYMENT', 'kiosk', '2026-05-01T12:00:00Z');
+  db.prepare("INSERT INTO dup_decisions VALUES (21, 22, 'dup')").run();
+  runPipeline();
+  assert.deepEqual(only(20, 21, 22), [[20, 0, null], [21, 0, null], [22, 1, 21]]);
+});
+
+test('unchanged rows cost no statement', (t) => {
+  runPipeline();
+  const run = StatementSync.prototype.run;
+  let updates = 0;
+  t.mock.method(StatementSync.prototype, 'run', function (this: StatementSync, ...args: any[]) {
+    if (this.sourceSQL.startsWith('UPDATE records')) updates++;
+    return Reflect.apply(run, this, args);
+  });
+  runPipeline();
+  assert.equal(updates, 0);
 });

@@ -1,3 +1,4 @@
+import { foldWord, NOISE, pairKey } from './dedupe.ts';
 import type { Summary } from './summary.ts';
 import type { Config, Rec } from './types.ts';
 
@@ -6,16 +7,12 @@ const DAY = 86_400_000;
 // ---- merchant matching
 
 // lowercase words only: drops card/terminal numbers, #refs and generic payment noise
-const NOISE = new Set(['card', 'pos', 'terminal', 'tid', 'visa', 'mastercard', 'payment']);
 const words = (note: string): string[] => note.toLowerCase().split(/[^a-zͰ-Ͽ]+/).filter((w) => w.length > 2 && !NOISE.has(w));
-// banks mix Greek capitals that look Latin (Μ, Ν, Υ, Χ...) into Latin words; lowercased they render as odd glyphs, so fold them back
-const LOOKALIKE: Record<string, string> = { α: 'a', β: 'b', ε: 'e', ζ: 'z', η: 'h', ι: 'i', κ: 'k', μ: 'm', ν: 'n', ο: 'o', ρ: 'p', τ: 't', υ: 'y', χ: 'x' };
-const foldWord = (w: string): string => (/[a-z]/.test(w) ? w.replace(/[α-ω]/g, (c) => LOOKALIKE[c] ?? c) : w);
 export const merchantOf = (note: string): string => words(note).map(foldWord).join(' ');
 
 // ---- possible duplicates
 
-export const pairKey = (a: number, b: number): string => `${Math.min(a, b)}-${Math.max(a, b)}`;
+export { pairKey };
 
 // decided: pairKey set of pairs already linked or ruled out; pass non-dup records
 export function possibleDuplicates(recs: Rec[], decided = new Set<string>()): { a: Rec; b: Rec }[] {

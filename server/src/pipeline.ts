@@ -1,6 +1,6 @@
 import { db, getConfig, tx } from './db.ts';
 import { memo, stored } from './memo.ts';
-import { dedupe } from '../../shared/src/dedupe.ts';
+import { dedupe, pairKey } from '../../shared/src/dedupe.ts';
 import { classify } from '../../shared/src/classify.ts';
 import { recordMonth } from '../../shared/src/month.ts';
 import { summarize, type Summary } from '../../shared/src/summary.ts';
@@ -40,30 +40,42 @@ export function runPipeline(): void {
         `SELECT id, source, account, category, amount_cents AS amountCents, type, payment_type AS paymentType, note, date_utc AS dateUtc,
            group_override AS groupOverride, json_extract(raw_json, '$.category.group.name') AS parentCategory,
            json_extract(raw_json, '$.transfer.type') = 'paired' AS pairedTransfer,
-           ext_id AS extId, created_in_app AS createdInApp, json_extract(raw_json, '$.transfer.mirrorRecord.id') AS mirrorId FROM records`,
+           ext_id AS extId, created_in_app AS createdInApp, json_extract(raw_json, '$.transfer.mirrorRecord.id') AS mirrorId,
+           is_dup AS isDup, dup_of AS dupOf, grp, month FROM records`,
       )
       .all() as Record<string, any>[];
   const recs = rows.map(toRec);
   // the receiving side of a transfer this app created is never income, whatever Wallet categorizes it as
   const sent = new Set(rows.filter((r) => r.createdInApp && r.groupOverride === 'Transfer').map((r) => r.extId));
   const mirrors = new Set(rows.filter((r) => sent.has(r.mirrorId)).map((r) => r.id));
-  // the inactive source must not pair with the active one
-  const dups = dedupe(recs.filter((r) => r.source !== inactive));
-  // confirmed duplicate pairs: keep the bank-synced record, else the later one
   const byId = new Map(recs.map((r) => [r.id, r]));
-  for (const { a, b } of db.prepare("SELECT a, b FROM dup_decisions WHERE decision='dup'").all() as { a: number; b: number }[]) {
+  const decisions = db.prepare('SELECT a, b, decision FROM dup_decisions').all() as { a: number; b: number; decision: 'dup' | 'not' }[];
+  // confirmed duplicate pairs: keep the bank-synced record, else the later one
+  const confirmed = new Map<number, number>();
+  // records a confirmed pair uses up: the automatic matching must not pair them a second time
+  const taken = new Set<number>();
+  for (const { a, b, decision } of decisions) {
     const [x, y] = [byId.get(a), byId.get(b)];
-    if (!x || !y || x.source === inactive || y.source === inactive || dups.has(a) || dups.has(b)) continue;
+    // the inactive source must not pair with the active one
+    if (decision !== 'dup' || !x || !y || x.source === inactive || y.source === inactive || confirmed.has(a) || confirmed.has(b)) continue;
     const keepY = x.paymentType === y.paymentType ? y.dateUtc >= x.dateUtc : y.paymentType === 'TRANSFER';
-    dups.set(keepY ? a : b, keepY ? b : a);
+    const [hidden, kept] = keepY ? [x, y] : [y, x];
+    confirmed.set(hidden.id, kept.id);
+    taken.add(hidden.id);
+    // a bank record confirmed against a non-phone record can still absorb its phone record
+    if (kept.paymentType !== 'TRANSFER' || hidden.paymentType === 'MOBILE_PAYMENT') taken.add(kept.id);
   }
-  const upd = db.prepare(`UPDATE records SET is_dup=?, dup_of=?, grp=?, month=? WHERE id=?
-    AND (is_dup IS NOT ? OR dup_of IS NOT ? OR grp IS NOT ? OR month IS NOT ?)`);
+  const notSame = new Set(decisions.filter((d) => d.decision === 'not').map((d) => pairKey(d.a, d.b)));
+  const dups = new Map([...dedupe(recs.filter((r) => r.source !== inactive && !taken.has(r.id)), notSame), ...confirmed]);
+  const upd = db.prepare('UPDATE records SET is_dup=?, dup_of=?, grp=?, month=? WHERE id=?');
   tx(() => {
-    for (const r of recs) {
-      const derived = [dups.has(r.id) ? 1 : 0, dups.get(r.id) ?? null, !r.groupOverride && mirrors.has(r.id) ? 'Transfer' : classify(r, cfg), recordMonth(r, cfg)] as const;
-      upd.run(...derived, r.id, ...derived);
-    }
+    recs.forEach((r, i) => {
+      const was = rows[i];
+      const [isDup, dupOf] = [dups.has(r.id) ? 1 : 0, dups.get(r.id) ?? null];
+      const grp = !r.groupOverride && mirrors.has(r.id) ? 'Transfer' : classify(r, cfg);
+      const month = recordMonth(r, cfg);
+      if (was.isDup !== isDup || was.dupOf !== dupOf || was.grp !== grp || was.month !== month) upd.run(isDup, dupOf, grp, month, r.id);
+    });
     // a phone payment turns into a duplicate once the bank record arrives: its core link moves to the record that stays
     db.prepare('INSERT OR IGNORE INTO core_links (record_id, key) SELECT dup_of, key FROM core_links JOIN records ON id=record_id WHERE is_dup=1 AND dup_of IS NOT NULL').run();
     db.prepare('DELETE FROM core_links WHERE record_id IN (SELECT id FROM records WHERE is_dup=1)').run();

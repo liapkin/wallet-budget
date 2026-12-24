@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdingsHistory, holdingsSummary } from './crypto.ts';
+import { holdingsSummary } from './crypto.ts';
 
 const latest = { BTC: { priceCents: 5000000, pct24h: 10 }, ETH: { priceCents: 200000, pct24h: -5 }, SOL: { priceCents: 10000, pct24h: 0 } };
 
@@ -68,14 +68,4 @@ test('empty portfolio', () => {
   assert.equal(s.totals.valueCents, 0);
   assert.equal(s.totals.pct24h, null);
   assert.equal(s.totals.profitPct, null);
-});
-
-test('history sums amount x price per ts, ordered by ts', () => {
-  const rows = [
-    { ts: '2026-01-02', symbol: 'ETH', amount: 2, priceCents: 150 },
-    { ts: '2026-01-01', symbol: 'BTC', amount: 0.5, priceCents: 1001 },
-    { ts: '2026-01-01', symbol: 'ETH', amount: 2, priceCents: 100 },
-    { ts: '2026-01-02', symbol: 'BTC', amount: 0.5, priceCents: 1000 },
-  ];
-  assert.deepEqual(holdingsHistory(rows), [{ ts: '2026-01-01', cents: 701 }, { ts: '2026-01-02', cents: 800 }]);
 });

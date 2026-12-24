@@ -3,7 +3,6 @@ import type { Config } from './types.ts';
 export type CryptoHolding = Config['investing']['crypto'][number];
 /** Latest quote per uppercase symbol; price in integer cents, pct24h as a plain number (4.35 = 4.35%). */
 export type CryptoQuotes = Record<string, { priceCents: number; pct24h: number }>;
-export type CryptoSnapshotRow = { ts: string; symbol: string; amount: number; priceCents: number };
 
 export type CryptoCoin = {
   symbol: string; tag: string; amount: number; paidCents: number;
@@ -58,10 +57,4 @@ export function holdingsSummary(holdings: CryptoHolding[], latest: CryptoQuotes)
     worst: ranked.length ? ranked[ranked.length - 1] : null,
     tags: [...tags.values()],
   };
-}
-
-export function holdingsHistory(rows: CryptoSnapshotRow[]): { ts: string; cents: number }[] {
-  const byTs = new Map<string, number>();
-  for (const r of rows) byTs.set(r.ts, (byTs.get(r.ts) ?? 0) + Math.round(r.amount * r.priceCents));
-  return [...byTs].map(([ts, cents]) => ({ ts, cents })).sort((a, b) => (a.ts < b.ts ? -1 : 1));
 }
