@@ -32,7 +32,9 @@ test('fetch handler passes through api, access, non-GET and cross-origin request
 
 test('fetch handler answers same-origin navigations and hashed assets', () => {
   assert.equal(responds('https://x.test/month', { mode: 'navigate' }), true);
-  assert.equal(responds('https://x.test/main-ABCD1234.js'), true);
+  // the build writes chunk hashes in mixed case, with - and _
+  for (const name of ['main-ABCD1234.js', 'chunk-KApA1884.js', 'chunk-BC_Fu-Ah.js', 'styles-ABCD1234.css', 'media/mono-ABCD1234.woff2']) assert.equal(responds(`https://x.test/${name}`), true, name);
+  assert.equal(responds('https://x.test/icons/icon-192.png'), false);
 });
 
 test('service worker keeps push and notificationclick handlers', () => {

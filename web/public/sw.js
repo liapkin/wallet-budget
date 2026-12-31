@@ -33,7 +33,7 @@ self.addEventListener('notificationclick', (e) => {
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
-const HASHED_ASSET = /-[A-Z0-9]{8}\.(js|css)$/;
+const HASHED_ASSET = /-[\w-]{8}\.(js|css|woff2)$/;
 const PASS_THROUGH = ['/api/', '/cdn-cgi/', '/__cloud/'];
 
 self.addEventListener('fetch', (e) => {
@@ -63,7 +63,7 @@ async function asset(request) {
   const r = await fetch(request);
   // the SPA fallback answers missing chunks with index.html at 200; never cache that
   const type = r.headers.get('content-type') ?? '';
-  if (r.ok && r.type === 'basic' && /javascript|text\/css/.test(type)) {
+  if (r.ok && r.type === 'basic' && /javascript|text\/css|font\/woff2/.test(type)) {
     await cache.put(request, r.clone());
     const keys = await cache.keys();
     // ponytail: crude cap, old deploy chunks age out
