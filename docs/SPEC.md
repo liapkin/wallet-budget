@@ -116,6 +116,16 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 - Price rise: when all earlier payments are within 1% of their median and the latest is more than 2% above it, the item carries the old and new amounts.
 - Response: items sorted by next due day, then merchant, and their total. The payee is never returned.
 
+### Phone answers
+
+`shared/src/ask.ts`, `config.askOnPhone` (omitted means off), hosted only.
+
+- A notification asks what an unclear payment was (the Inbox "To check" list) and offers up to two groups as buttons. A tap saves the group as a manual correction; if that fails, the Inbox opens.
+- At most two a day, 09:00 to 20:59 local time, payments of the last 7 days from 5.00 up, each asked once. The first check after turning it on only records what is there. State is `sync_state` key `questions`, written before sending.
+- It is the only notification that shows amounts and shops, so it is off by default and Settings says so. Digits in notes and account names are removed.
+- An answer carries the payment's time; if the record is gone or changed it is refused and the Inbox opens. Nothing is asked while a sync is unfinished.
+- A group picked on a phone record is kept when the bank record replaces it as the counted one.
+
 ### Weekly challenge
 
 `shared/src/challenge.ts`, `config.challenge` (`group`, `since`: a Monday), `GET /api/challenge`. Started and stopped on a fun group's Analysis page, shown on Month while it runs.

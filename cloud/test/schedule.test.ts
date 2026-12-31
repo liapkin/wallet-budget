@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { canRunSync, nextAlarmAt, sendDaily, sendLimits, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from '../src/schedule.ts';
+import { canRunSync, nextAlarmAt, sendDaily, sendLimits, sendQuestions, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from '../src/schedule.ts';
 import type { Database } from '../../server/src/runtime.ts';
 import type { PushSubscription } from '../src/push.ts';
 
@@ -211,6 +211,62 @@ test('daily: written before sending, so a failed send is not repeated', async ()
   const { db, state } = daily();
   await sendDaily(db, () => ({ ...quiet, billsTomorrow: 1 }), both, keys, t('2026-07-10T07:00:00Z'), async () => {
     assert.equal(state().day, '2026-07-10');
+    return 201;
+  });
+});
+
+const ask = (id: number, groups = ['Fun', 'Pets']) => ({ id, at: '2026-07-10T06:00:00Z', text: `€5.00, Shop ${id}, Fri 10 Jul`, groups });
+const asking = () => {
+  const { sqlite, db } = setup();
+  sqlite.prepare("DELETE FROM push_subscriptions WHERE endpoint LIKE '%gone%'").run();
+  const sent: any[] = [];
+  const run = (iso: string, list: ReturnType<typeof ask>[], enabled = true) =>
+    sendQuestions(db, () => list, enabled, keys, t(iso), async (_, payload) => (sent.push(JSON.parse(payload)), 201));
+  return { sqlite, db, sent, run };
+};
+
+test('questions: the first run only records, then each payment is asked once, two a day', async () => {
+  const { sent, run } = asking();
+  await run('2026-07-10T07:00:00Z', [ask(1)]);
+  assert.equal(sent.length, 0);
+  await run('2026-07-10T08:00:00Z', [ask(4), ask(3), ask(2), ask(1)]);
+  assert.deepEqual(sent.map((s) => s.ask.id), [4, 3]);
+  assert.deepEqual(sent[0], { title: 'What was this?', body: '€5.00, Shop 4, Fri 10 Jul', tag: 'ask-4', url: '/inbox', ask: { id: 4, at: '2026-07-10T06:00:00Z', groups: ['Fun', 'Pets'] } });
+  await run('2026-07-10T09:00:00Z', [ask(2)]);
+  assert.equal(sent.length, 2);
+  await run('2026-07-11T07:00:00Z', [ask(4), ask(2), ask(1), ask(5, [])]);
+  assert.deepEqual(sent.map((s) => s.ask.id), [4, 3, 2]);
+});
+
+test('questions: quiet at night, and turning it off forgets, so turning it on never sends a backlog', async () => {
+  const { sent, run, sqlite } = asking();
+  await run('2026-07-10T07:00:00Z', []);
+  await run('2026-07-10T05:59:00Z', [ask(1)]); // 08:59 local
+  await run('2026-07-10T18:00:00Z', [ask(1)]); // 21:00 local
+  await run('2026-07-10T08:00:00Z', [ask(1)], false);
+  assert.equal(sqlite.prepare("SELECT 1 FROM sync_state WHERE key='questions'").get(), undefined);
+  await run('2026-07-10T09:00:00Z', [ask(1)]);
+  await run('2026-07-10T10:00:00Z', [ask(1)]);
+  assert.deepEqual(sent, []);
+});
+
+test('questions: wait while a sync has records that are not classified yet', async () => {
+  const { sent, run, sqlite } = asking();
+  await run('2026-07-10T07:00:00Z', []);
+  sqlite.prepare("INSERT INTO sync_state VALUES ('pipeline_dirty', '1')").run();
+  await run('2026-07-10T08:00:00Z', [ask(1)]);
+  assert.equal(sent.length, 0);
+  sqlite.prepare("DELETE FROM sync_state WHERE key='pipeline_dirty'").run();
+  await run('2026-07-10T09:00:00Z', [ask(1)]);
+  assert.equal(sent.length, 1);
+});
+
+test('questions: off never reads payments; written before sending, so a failed send is not repeated', async () => {
+  const { db, run, sqlite } = asking();
+  await sendQuestions(db, () => assert.fail('must not read'), false, keys, t('2026-07-10T07:00:00Z'));
+  await run('2026-07-10T07:00:00Z', []);
+  await sendQuestions(db, () => [ask(1)], true, keys, t('2026-07-10T08:00:00Z'), async () => {
+    assert.deepEqual(JSON.parse(String(sqlite.prepare("SELECT value FROM sync_state WHERE key='questions'").get()!.value)).ids, [1]);
     return 201;
   });
 });

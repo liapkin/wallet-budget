@@ -15,9 +15,11 @@ const ALERTS = [
   { key: 'billReminders', css: 'bills', name: 'Bill reminders', help: 'The morning before a bill is due, and a week before a yearly one.' },
   { key: 'paydayAlert', css: 'payday', name: 'Payday alert', help: 'One notification when your pay arrives.' },
   { key: 'limitAlerts', css: 'limits', name: 'Spending limit alerts', help: 'One notification when a limit is close.' },
-] as const;
+  { key: 'askOnPhone', css: 'ask', name: 'Ask what a payment was', help: 'Up to two questions a day about unclear payments, answered from the notification. These show the amount and the shop on your lock screen.', optIn: true },
+] as const satisfies { key: keyof Config; css: string; name: string; help: string; optIn?: true }[];
 type Alert = (typeof ALERTS)[number];
-const switches = (config: Partial<Config>) => Object.fromEntries(ALERTS.map((a) => [a.key, config[a.key] !== false])) as Record<Alert['key'], boolean>;
+const isOn = (a: Alert, config: Partial<Config>): boolean => ('optIn' in a ? config[a.key] === true : config[a.key] !== false);
+const switches = (config: Partial<Config>) => Object.fromEntries(ALERTS.map((a) => [a.key, isOn(a, config)])) as Record<Alert['key'], boolean>;
 
 @Component({
   selector: 'app-settings',
@@ -67,7 +69,7 @@ const switches = (config: Partial<Config>) => Object.fromEntries(ALERTS.map((a) 
         <label [class]="'switch alert ' + a.css"><input type="checkbox" [checked]="on()[a.key]" [disabled]="alertsBlocked()" (change)="setAlert(a, $event)" /> {{ a.name }}</label>
         <p class="muted">{{ a.help }}</p>
       }
-      <p class="muted">Sent to devices with reminders turned on. No amounts, shops or group names. The app also tells you when syncing has stopped.</p>
+      <p class="muted">Sent to devices with reminders turned on. No amounts, shops or group names, except in the questions about payments. The app also tells you when syncing has stopped.</p>
       @if (localOnly()) { <p class="muted">{{ demoMode() ? 'Not available in demo mode.' : 'Available in the hosted app only.' }}</p> }
       <a class="habits" routerLink="/habits">Turn reminders on in Habits</a>
     </section>
@@ -126,14 +128,15 @@ export class Settings {
     if (value === 'light' || value === 'dark') setTheme(value);
   }
 
-  protected async setAlert({ key, name }: Alert, event: Event) {
+  protected async setAlert(alert: Alert, event: Event) {
+    const { key, name } = alert;
     const box = event.target as HTMLInputElement;
     const on = box.checked;
     if (this.alertsBlocked()) return;
     this.savingAlert.set(true);
     try {
       const saved = await this.api.saveConfig({ ...(await this.api.config()), [key]: on });
-      this.on.update((all) => ({ ...all, [key]: saved[key] !== false }));
+      this.on.update((all) => ({ ...all, [key]: isOn(alert, saved) }));
       this.toast.show(`${name} ${on ? 'on' : 'off'}`);
     } catch (e: any) {
       box.checked = !on;

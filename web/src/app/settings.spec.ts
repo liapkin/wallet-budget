@@ -273,6 +273,19 @@ describe('Settings', () => {
     expect(stored.weeklySummary).toBeUndefined();
   });
 
+  it('asks about payments only after it is turned on', async () => {
+    const { fixture } = await mount();
+    const box = fixture.nativeElement.querySelector('.ask input') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    for (const on of [true, false]) {
+      box.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(stored.askOnPhone).toBe(on);
+      expect(box.checked).toBe(on);
+    }
+  });
+
   it('disables the weekly summary where nothing can send it', async () => {
     api.pushKey.mockResolvedValue({ key: null });
     const { fixture } = await mount();

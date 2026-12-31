@@ -4,7 +4,7 @@ import { handleAsNodeRequest } from 'cloudflare:node';
 import seed from '../../config/seed-config.example.json' with { type: 'json' };
 import { seedToConfig } from '../../shared/src/seed.ts';
 import { initializeSchema } from '../../server/src/db.ts';
-import { app } from '../../server/src/main.ts';
+import { app, questionFacts } from '../../server/src/main.ts';
 import { seedDemo } from '../../server/src/demo-data.ts';
 import { beginSync, localSyncController, runSyncStep } from '../../server/src/sync.ts';
 import { withRuntime, type Runtime, type SyncController } from '../../server/src/runtime.ts';
@@ -19,7 +19,7 @@ import { nextWeeklyAt } from '../../shared/src/weekly.ts';
 import type { Config } from '../../shared/src/types.ts';
 import { athensDay } from '../../shared/src/month.ts';
 import { dailyFacts, limitFacts, weeklyFacts } from '../../server/src/outlook.ts';
-import { canRunSync, nextAlarmAt, sendDaily, sendLimits, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from './schedule.ts';
+import { canRunSync, nextAlarmAt, sendDaily, sendLimits, sendQuestions, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from './schedule.ts';
 
 const BLOCKED_RETRY_MS = 300_000;
 
@@ -255,6 +255,11 @@ export class BudgetObject extends DurableObject<Env> {
         await withRuntime(this.runtime, () => sendDaily(this.db, dailyFacts, { bills: billReminders !== false, payday: paydayAlert !== false }, keys, now));
       } catch (e) {
         console.error('daily alerts failed:', (e as Error).name);
+      }
+      try {
+        await withRuntime(this.runtime, () => sendQuestions(this.db, questionFacts, this.config().askOnPhone === true, keys, now));
+      } catch (e) {
+        console.error('questions failed:', (e as Error).name); // the message could carry record data
       }
     });
     if (now < this.syncDue()) return this.arm(this.syncDue());

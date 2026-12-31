@@ -10,6 +10,7 @@ import { importCrypto, refreshHoldings } from './holdings.ts';
 import { walletPayload } from './wallet-payload.ts';
 import { dietConfigError } from './diet-config.ts';
 import { habitsConfigError } from './habits-config.ts';
+import { questions, type AskRow, type Question } from '../../shared/src/ask.ts';
 import { yearlyConfigError } from './yearly-config.ts';
 import { owedConfigError } from './owed-config.ts';
 import { autoplanConfigError } from './autoplan-config.ts';
@@ -69,13 +70,13 @@ app.get('/api/config', (req, res) => {
   res.json(getConfig());
 });
 
-const OPTIONAL_CONFIG = new Set(['autoplan', 'owed', 'challenge', 'currency', 'habits', 'yearlyBills', 'weeklySummary', 'limitAlerts', 'billReminders', 'paydayAlert', 'cashButtons']);
+const OPTIONAL_CONFIG = new Set(['autoplan', 'owed', 'challenge', 'currency', 'habits', 'yearlyBills', 'weeklySummary', 'limitAlerts', 'billReminders', 'paydayAlert', 'askOnPhone', 'cashButtons']);
 
 export function updateConfig(req: Request, res: Response) {
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) bad('config must be an object');
   for (const k of Object.keys(getConfig())) if (!OPTIONAL_CONFIG.has(k) && !(k in body)) bad(`missing config key: ${k}`);
-  for (const k of ['billReminders', 'paydayAlert']) if (body[k] !== undefined && typeof body[k] !== 'boolean') bad(`${k} must be true or false`);
+  for (const k of ['billReminders', 'paydayAlert', 'askOnPhone']) if (body[k] !== undefined && typeof body[k] !== 'boolean') bad(`${k} must be true or false`);
   const { cashButtons } = body;
   if (cashButtons !== undefined) {
     if (!Array.isArray(cashButtons) || cashButtons.length > 12) bad('cashButtons must be an array of at most 12');
@@ -586,23 +587,35 @@ app.post('/api/possible-duplicates', (req, res) => {
   res.status(204).end();
 });
 
-app.get('/api/unclassified', (req, res) => {
+const unclassified = (): (AskRow & Record<string, unknown>)[] => {
   const since = monthsAgo(24);
-  res.json(stored(`unclassified:${athensDay()}:${since.slice(0, 10)}`, () => {
+  return stored(`unclassified:${athensDay()}:${since.slice(0, 10)}`, () => {
     const rows = liveRows(since);
     const classified = rows.filter((r) => r.grp !== 'Other').map((r) => ({ note: r.note, group: r.grp }));
+    // answered on the phone record that this bank record replaced
+    const answered = new Set(db.prepare('SELECT dup_of AS id FROM records WHERE is_dup=1 AND group_override IS NOT NULL').all().map((r: any) => r.id));
     const mixed = new Set(unsure(rows.map((r) => ({ ...toRec(r), grp: r.grp })), getConfig(), monthsAgo(2)));
     return rows.flatMap((r) =>
       r.grp === 'Other' ? [{ ...r, suggestion: suggestGroup(toRec(r), classified) }]
       // accepting the current group stores it as the answer
-      : mixed.has(r.id) && !r.coreKey ? [{ ...r, suggestion: { group: r.grp, confidence: 0 } }] : []);
-  }));
+      : mixed.has(r.id) && !r.coreKey && !answered.has(r.id) ? [{ ...r, suggestion: { group: r.grp, confidence: 0 } }] : []);
+  });
+};
+
+app.get('/api/unclassified', (req, res) => {
+  res.json(unclassified());
 });
 
+/** What the phone may ask about. */
+export const questionFacts = (): Question[] =>
+  stored(`questions:${athensDay()}`, () => questions(unclassified(), liveRows(monthsAgo(6)), athensDay(), getConfig().currency ?? 'EUR'));
+
 app.post('/api/records/bulk-group', (req, res) => {
-  const { ids, group } = req.body ?? {};
+  const { ids, group, at } = req.body ?? {};
   if (!Array.isArray(ids) || !ids.length || !ids.every(Number.isInteger)) bad('ids must be a non-empty array of record ids');
   if (!getConfig().wallet.groups.includes(group)) bad('unknown group');
+  // from a notification: the record may be gone since, and its id taken by another payment
+  if (at !== undefined && !ids.every((id: number) => getRecord(id)?.dateUtc === at)) return void res.status(404).json({ error: 'this payment has changed' });
   const upd = db.prepare('UPDATE records SET group_override=? WHERE id=?');
   tx(() => {
     for (const id of ids) upd.run(group, id);

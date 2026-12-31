@@ -3,6 +3,7 @@ import { athensDay, athensLocalToUtc } from '../../shared/src/month.ts';
 import { dueReminders } from '../../shared/src/habits.ts';
 import { billsText, nextWeeklyAt, weeklyDue, weeklyText } from '../../shared/src/weekly.ts';
 import type { dailyFacts, limitFacts, WeeklyFacts } from '../../server/src/outlook.ts';
+import type { Question } from '../../shared/src/ask.ts';
 import type { Habit } from '../../shared/src/types.ts';
 import type { Database } from '../../server/src/runtime.ts';
 import { sendPush, type PushSubscription, type VapidKeys } from './push.ts';
@@ -91,15 +92,51 @@ export async function sendLimits(
   await sendToAll(db, subscriptions(db), JSON.stringify({ title: 'Your budget', body, tag: 'limit', url: '/month' }), keys, send);
 }
 
+const localHour = (now: number, hour: number): number => {
+  const [y, m, d] = athensDay(new Date(now).toISOString()).split('-').map(Number) as [number, number, number];
+  return Date.parse(athensLocalToUtc(y, m, d, hour, 0, 0));
+};
+const MAX_QUESTIONS = 2;
+
+/**
+ * Asks what a payment was, at most two a day between 09:00 and 21:00, each payment once.
+ * The first run after turning it on only records what is there. Off by default: unlike other alerts it shows amounts and shops.
+ */
+export async function sendQuestions(
+  db: Database, facts: () => Question[], enabled: boolean, keys: VapidKeys | undefined, now: number, send: typeof sendPush = sendPush,
+): Promise<void> {
+  const row = db.prepare("SELECT value FROM sync_state WHERE key='questions'").get() as { value: string } | undefined;
+  if (!enabled) {
+    // forgotten, so turning it on again starts fresh
+    if (row) db.prepare("DELETE FROM sync_state WHERE key='questions'").run();
+    return;
+  }
+  if (!keys || now < localHour(now, 9) || now >= localHour(now, 21)) return;
+  // a sync is halfway: new records have no group and duplicates are not marked yet
+  if (db.prepare("SELECT 1 FROM sync_state WHERE key='pipeline_dirty'").get()) return;
+  const day = athensDay(new Date(now).toISOString());
+  const state = row ? (JSON.parse(row.value) as { day: string; sent: number; ids: number[] }) : null;
+  const sent = state?.day === day ? state.sent : 0;
+  if (sent >= MAX_QUESTIONS) return;
+  const all = facts();
+  const fresh = state ? all.filter((q) => q.groups.length && !state.ids.includes(q.id)).slice(0, MAX_QUESTIONS - sent) : [];
+  if (state && !fresh.length) return;
+  const ids = [...(state?.ids ?? []), ...(state ? fresh : all).map((q) => q.id)].slice(-200);
+  // written before sending, so a retry never asks twice
+  db.prepare("INSERT OR REPLACE INTO sync_state (key, value) VALUES ('questions', ?)").run(JSON.stringify({ day, sent: sent + fresh.length, ids }));
+  const subs = subscriptions(db);
+  for (const q of fresh) {
+    await sendToAll(db, subs, JSON.stringify({ title: 'What was this?', body: q.text, tag: `ask-${q.id}`, url: '/inbox', ask: { id: q.id, at: q.at, groups: q.groups } }), keys, send);
+  }
+}
+
 /** Once a day, between 09:00 and 21:00 Athens: bills coming up, pay arriving, syncing stopped. */
 export async function sendDaily(
   db: Database, facts: () => ReturnType<typeof dailyFacts>, enabled: { bills: boolean; payday: boolean }, keys: VapidKeys | undefined,
   now: number, send: typeof sendPush = sendPush,
 ): Promise<void> {
   const day = athensDay(new Date(now).toISOString());
-  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-  const at = (hour: number) => Date.parse(athensLocalToUtc(y, m, d, hour, 0, 0));
-  if (now < at(9) || now >= at(21)) return;
+  if (now < localHour(now, 9) || now >= localHour(now, 21)) return;
   const row = db.prepare("SELECT value FROM sync_state WHERE key='daily_alerts'").get() as { value: string } | undefined;
   const state = row ? (JSON.parse(row.value) as { day: string; paidOn: string | null; stale: boolean }) : null;
   if (state?.day === day) return;

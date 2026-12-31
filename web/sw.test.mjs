@@ -73,3 +73,37 @@ test('asset cache keeps javascript and css only, never the SPA html fallback', a
   assert.deepEqual(await run('text/javascript', 'https://x.test/main-ABCD1234.js'), ['https://x.test/main-ABCD1234.js']);
   assert.deepEqual(await run('text/css', 'https://x.test/styles-ABCD1234.css'), ['https://x.test/styles-ABCD1234.css']);
 });
+
+test('a payment question shows its groups as buttons, and a tap saves that group', async () => {
+  const listeners = {};
+  const shown = [];
+  const calls = [];
+  const opened = [];
+  let ok = true;
+  const client = { navigate: async (url) => { opened.push(url); return client; }, focus: async () => {} };
+  const self = {
+    location: { origin: 'https://x.test' }, addEventListener: (type, fn) => { listeners[type] = fn; }, clients: { matchAll: async () => [client] },
+    registration: { showNotification: async (title, options) => { shown.push({ title, ...options }); } },
+  };
+  const fetch = async (url, init) => { calls.push([url, init]); return { ok }; };
+  new Function('self', 'caches', 'fetch', 'Response', src)(self, {}, fetch, {});
+  let promise;
+  const ask = { id: 7, at: '2026-07-10T06:00:00Z', groups: ['Fun', 'Pets'] };
+  listeners.push({ data: { json: () => ({ title: 'What was this?', body: 'x', tag: 'ask-7', url: '/inbox', ask }) }, waitUntil(p) { promise = p; } });
+  await promise;
+  assert.deepEqual(shown[0].actions, [{ action: 'group-0', title: 'Fun' }, { action: 'group-1', title: 'Pets' }]);
+  const tap = async (action) => {
+    listeners.notificationclick({ action, notification: { close() {}, data: shown[0].data }, waitUntil(p) { promise = p; } });
+    await promise;
+  };
+  await tap('group-1');
+  assert.equal(calls[0][0], '/api/records/bulk-group');
+  assert.deepEqual(JSON.parse(calls[0][1].body), { ids: [7], at: '2026-07-10T06:00:00Z', group: 'Pets' });
+  assert.equal(calls[0][1].headers['x-demo'], '0');
+  assert.deepEqual(opened, []);
+  ok = false; // signed out: the app opens instead of losing the answer silently
+  await tap('group-0');
+  assert.deepEqual(opened, ['/inbox']);
+  await tap('');
+  assert.equal(calls.length, 2);
+});

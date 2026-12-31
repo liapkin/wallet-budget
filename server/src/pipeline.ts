@@ -72,6 +72,8 @@ export function runPipeline(): void {
   const groupOf = (id: number) => classify(byId.get(id)!, cfg);
   const cashSpent = (mobile: number, transfer: number) => groupOf(transfer) === 'Cash withdrawal' && !cfg.wallet.excludedGroups.includes(groupOf(mobile));
   const dups = new Map([...dedupe(recs.filter((r) => r.source !== inactive && !taken.has(r.id)), notSame, cashSpent), ...confirmed]);
+  // a group picked on a phone record stays when the bank's record takes its place
+  for (const [dup, kept] of dups) byId.get(kept)!.groupOverride ??= byId.get(dup)!.groupOverride;
   const learned = learnGroups(recs.filter((r) => r.source !== inactive && !dups.has(r.id)), cfg);
   // paid-back money is neither income nor spending
   const settled = new Set(owedStatus(cfg.owed ?? [], recs.filter((r) => r.source !== inactive && !dups.has(r.id)))

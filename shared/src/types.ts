@@ -39,6 +39,7 @@ export type Config = {
   limitAlerts?: boolean; // omitted = on
   billReminders?: boolean; // omitted = on
   paydayAlert?: boolean; // omitted = on
+  askOnPhone?: boolean; // omitted = off: its notifications show amounts and shops
   cashButtons?: { label: string; cents: number }[];
   currency?: Currency; // omitted in legacy configs = EUR; one denomination per database
   income: {

@@ -19,3 +19,12 @@ test('a cash payment is not a copy of an ATM withdrawal of the same amount, but 
   const dups = db.prepare('SELECT id, dup_of AS dupOf FROM records WHERE is_dup=1 ORDER BY id').all().map((r: any) => [r.id, r.dupOf]);
   assert.deepEqual(dups, [[3, 4], [5, 6]]);
 });
+
+test('a group picked on a phone record stays when the bank record replaces it, unless that one has its own', () => {
+  db.prepare("UPDATE records SET group_override='Rent' WHERE id=5").run();
+  runPipeline();
+  assert.equal(db.prepare('SELECT grp FROM records WHERE id=6').get()!.grp, 'Rent');
+  db.prepare("UPDATE records SET group_override='Groceries' WHERE id=6").run();
+  runPipeline();
+  assert.equal(db.prepare('SELECT grp FROM records WHERE id=6').get()!.grp, 'Groceries');
+});
