@@ -384,7 +384,6 @@ export const spendingMore = signal(false);
       <app-harbour [state]="scene()!" [months]="harbour()" [streak]="streak()" [month]="month()" [message]="words().message" [sub]="words().sub" (pick)="month.set($event)" />
       @if (current()) { <app-payday-plan data-slide [auto]="true" /> }
       @if (current() && planData(); as d) { <app-autopilot data-slide [cfg]="cfg.value()!" [data]="d" /> }
-      @if (current()) { <app-challenge data-slide /> }
 
       @if (phone()) {
         <div class="hero kpis" data-slide>
@@ -400,6 +399,7 @@ export const spendingMore = signal(false);
         </div>
         @if (current()) { <app-notices data-slide [brief]="true" /> }
         <ng-container [ngTemplateOutlet]="dueCard" />
+        @if (current()) { <app-challenge data-slide /> }
         <div class="seg tabs" role="tablist" aria-label="Month details" (keydown)="onTabKey($event)">
           @for (t of tabs; track t.id) {
             <button type="button" role="tab" [id]="'tab-' + t.id" aria-controls="month-panel" [attr.aria-selected]="tab() === t.id" [class.on]="tab() === t.id" [tabindex]="tab() === t.id ? 0 : -1" (click)="tab.set(t.id)">{{ t.label }}</button>
@@ -434,6 +434,7 @@ export const spendingMore = signal(false);
           }
         </div>
       } @else {
+        @if (current()) { <app-challenge data-slide /> }
         <div class="hero kpis" data-slide>
           <ng-container [ngTemplateOutlet]="spendKpi" />
           <ng-container [ngTemplateOutlet]="funKpi" />

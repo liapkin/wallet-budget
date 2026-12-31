@@ -1,4 +1,4 @@
-import { Component, computed, effect, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -13,6 +13,7 @@ import { Pip } from './ui/pip';
 import { hidden, togglePrivacy } from './ui/privacy';
 import { cycleTheme, theme, themeLabel } from './ui/theme';
 import { live, Refresh } from './ui/refresh';
+import { sheetSwipe } from './ui/sheet';
 import { Toasts } from './ui/toast';
 import { Access } from './access';
 import { NAV } from './nav';
@@ -86,6 +87,7 @@ export class App {
   protected meta = live({ loader: () => this.api.meta() });
 
   constructor() {
+    inject(DestroyRef).onDestroy(sheetSwipe());
     const router = inject(Router);
     const labels = new Map(NAV.flatMap((g) => g.items.map((i) => [i.path, i.label] as const)));
     router.events.subscribe((e) => {

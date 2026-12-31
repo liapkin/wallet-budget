@@ -259,7 +259,7 @@ input.cell { width: 6rem; text-align: right; }
 .badge { display: inline-block; padding: 0 0.45rem; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); margin-left: 0.3rem; cursor: help; }
 
 /* Dialog */
-dialog { border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); padding: var(--sp-5); box-shadow: var(--shadow-pop); max-width: min(32rem, calc(100vw - 2rem)); }
+dialog { border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); padding: var(--sp-5); box-shadow: var(--shadow-pop); max-width: min(32rem, calc(100vw - 2rem)); overscroll-behavior: contain; }
 dialog:is(dialog) { width: min(24rem, calc(100vw - 2rem)); }
 dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(2px); }
 dialog .actions { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-4); }

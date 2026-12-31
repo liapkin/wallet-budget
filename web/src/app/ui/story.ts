@@ -39,7 +39,7 @@ export type StorySlide = { id: string; hue: number; mood: PipMood; scale?: numbe
     .wait { margin: auto; }
   `,
   template: `
-    <dialog #dialog [attr.aria-label]="label()" (close)="closed.emit()" (keydown)="key($event)">
+    <dialog #dialog class="full" [attr.aria-label]="label()" (close)="closed.emit()" (keydown)="key($event)">
       <div class="track" #track (scroll)="scrolled()" (pointerdown)="target = null" (touchstart)="target = null" (wheel)="target = null">
         @for (slide of slides(); track slide.id; let i = $index) {
           <section class="slide" [style.--hue]="'var(--c' + slide.hue + ')'" [inert]="i !== index()" [attr.aria-label]="'Slide ' + (i + 1) + ' of ' + slides().length">

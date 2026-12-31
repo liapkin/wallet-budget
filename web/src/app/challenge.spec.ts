@@ -30,11 +30,17 @@ async function sent(): Promise<any> {
 
 describe('challenge', () => {
   it('shows this week, the past weeks and the streak', async () => {
-    const text = (await show(running)).textContent!.replace(/\s+/g, ' ');
+    const text = (await show(running, group)).textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('1 of at most 3 this week');
     expect(text).toContain('✓ 2/3');
     expect(text).toContain('✗ 5/3');
     expect(text).toContain('1 won, 0 in a row');
+  });
+
+  it('leaves the week list to the Analysis page', async () => {
+    const el = await show(running);
+    expect(el.querySelector('.weeks')).toBeNull();
+    expect(el.textContent).toContain('1 won, 0 in a row');
   });
 
   it('is absent without a challenge, and on another group', async () => {

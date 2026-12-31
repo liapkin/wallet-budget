@@ -20,6 +20,11 @@ import { Toast } from './ui/toast';
     .weeks { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: var(--sp-2) 0; padding: 0; list-style: none; }
     .weeks li { min-width: 2.25rem; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border); text-align: center; font-size: var(--fs-sm); }
     .weeks .won { background: var(--accent-soft); border-color: var(--accent); }
+    /* title and link share a line on the phone too */
+    .card-head { flex-wrap: nowrap; margin-bottom: var(--sp-1); }
+    .card-head h2 { flex: 1 1 auto; }
+    .card-head a { flex: none; display: inline-flex; align-items: center; min-height: 44px; }
+    p { margin: 0 0 var(--sp-1); }
     .big { font-size: var(--fs-lg); font-weight: 700; margin: 0; }
     .offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
     button { min-height: 44px; }
@@ -32,11 +37,11 @@ import { Toast } from './ui/toast';
           <p class="big">{{ w.count }} of at most {{ w.target }} this week</p>
           <p [class.err]="w.won === false">{{ w.won === false ? 'Over for this week. A new one starts on Monday.' : w.count === w.target ? 'That was the last one. ' + left() : 'One fewer than usual. ' + left() }}</p>
           @if (past().length) {
-            <ul class="weeks" aria-label="Last weeks">
+            @if (group()) { <ul class="weeks" aria-label="Last weeks">
               @for (p of past(); track p.from) {
                 <li [class.won]="p.won" [attr.aria-label]="'Week of ' + day(p.from) + ': ' + p.count + ' of ' + p.target + (p.won ? ', won' : ', missed')">{{ p.won ? '✓' : '✗' }} {{ p.count }}/{{ p.target }}</li>
               }
-            </ul>
+            </ul> }
             <p class="muted">{{ c.wins }} won, {{ c.streak }} in a row. Won weeks cost {{ fmt(c.savedCents) }} less than usual.</p>
           }
         } @else {
