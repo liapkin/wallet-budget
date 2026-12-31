@@ -15,6 +15,7 @@ const pages: Routes = [
   { path: 'actuals', loadComponent: () => import('./actuals').then((m) => m.Actuals) },
   { path: 'forecast', loadComponent: () => import('./forecast').then((m) => m.Forecast) },
   { path: 'recurring', loadComponent: () => import('./recurring').then((m) => m.Recurring) },
+  { path: 'owed', loadComponent: () => import('./owed').then((m) => m.Owed) },
   { path: 'meals', loadComponent: () => import('./meals').then((m) => m.MealsComponent) },
   { path: 'groceries', loadComponent: () => import('./groceries').then((m) => m.GroceriesComponent) },
   { path: 'habits', loadComponent: () => import('./habits').then((m) => m.HabitsComponent) },

@@ -116,6 +116,15 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 - Price rise: when all earlier payments are within 1% of their median and the latest is more than 2% above it, the item carries the old and new amounts.
 - Response: items sorted by next due day, then merchant, and their total. The payee is never returned.
 
+### Money owed
+
+`shared/src/owed.ts`, `config.owed`, `GET /api/owed`, screen Owed.
+
+- A debt has a name, an amount, a side (`them` owes the user, or `me`: the user owes) and the day it began.
+- A record repays a debt when it is not a duplicate, is dated from that day on, is income for `them` or an expense for `me`, its note holds every word of the name (case, accents and lookalike letters ignored), and it is no larger than what is left. Records are taken by date; each repays one debt, the oldest that fits.
+- Repayments are grouped `Transfer`, so they are neither income nor spending, unless the record has a manual group or the debt has `income: true`.
+- What is still owed is not in the forecast.
+
 ### Yearly bills
 
 `shared/src/yearly.ts`, `server/src/yearly-config.ts`, served with recurring as `yearly` by `GET /api/recurring`.

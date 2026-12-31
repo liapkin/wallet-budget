@@ -37,6 +37,7 @@ export const responses = (): Record<string, unknown> => ({
     items: [{ merchant: 'gym', note: 'Gym membership', group, cents: 3000, lastDay: `${month}-01`, nextDay: `${month}-28`, count: 6, rise: null }],
     totalCents: 3000,
   },
+  '/api/owed': [],
   '/api/forecast': { account: null, forecast: null },
   '/api/notices': [],
   '/api/cash': { hasAccount: false, walletCents: null, count: null, pocketCents: null, records: [] },

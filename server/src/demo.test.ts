@@ -72,7 +72,7 @@ test('demo generator makes 18 months with duplicates and unclassified records', 
   mkdirSync(join(fixture, 'config'), { recursive: true });
   for (const file of ['demo.ts', 'demo-data.ts', 'db.ts', 'pipeline.ts', 'runtime.ts', 'memo.ts'])
     cpSync(join(root, 'server', 'src', file), join(fixture, 'server', 'src', file));
-  for (const file of ['seed.ts', 'money.ts', 'types.ts', 'month.ts', 'dedupe.ts', 'classify.ts', 'insights.ts', 'learn.ts', 'summary.ts'])
+  for (const file of ['seed.ts', 'money.ts', 'types.ts', 'month.ts', 'dedupe.ts', 'classify.ts', 'insights.ts', 'learn.ts', 'owed.ts', 'summary.ts'])
     cpSync(join(root, 'shared', 'src', file), join(fixture, 'shared', 'src', file));
   cpSync(join(root, 'config', 'seed-config.example.json'), join(fixture, 'config', 'seed-config.example.json'));
 

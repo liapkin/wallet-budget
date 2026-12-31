@@ -7,6 +7,7 @@ export const NAV: { label: string; items: { path: string; label: string; icon: I
     items: [
       { path: 'records', label: 'Records', icon: 'list' }, { path: 'cash', label: 'Cash', icon: 'cash' }, { path: 'budget', label: 'Budget', icon: 'sliders' },
       { path: 'actuals', label: 'Core actuals', icon: 'wallet' }, { path: 'forecast', label: 'Forecast', icon: 'chart' }, { path: 'recurring', label: 'Recurring', icon: 'repeat' },
+      { path: 'owed', label: 'Owed', icon: 'arrowRight' },
       { path: 'investing', label: 'Investing', icon: 'trend' },
       { path: 'goals', label: 'Goals', icon: 'goals' }, { path: 'crypto', label: 'Crypto', icon: 'coin' }, { path: 'etfs', label: 'ETFs', icon: 'etf' },
     ],

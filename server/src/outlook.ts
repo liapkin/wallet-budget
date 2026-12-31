@@ -13,6 +13,7 @@ import { athensDay } from '../../shared/src/month.ts';
 import { paydayPlan, type PaydayPlan } from '../../shared/src/payday.ts';
 import { notices, type Notice } from '../../shared/src/notices.ts';
 import { daysBetween, endedKey, recurringBills, recurringTotal, type RecurringItem } from '../../shared/src/recurring.ts';
+import { owedStatus, type OwedRow, type OwedStatus } from '../../shared/src/owed.ts';
 import type { Rec } from '../../shared/src/types.ts';
 import type { weeklyText } from '../../shared/src/weekly.ts';
 import { clampedDay, nextYearly, suggestYearly, yearlySetAside } from '../../shared/src/yearly.ts';
@@ -84,6 +85,9 @@ export const monthly = (): { items: RecurringItem[]; totalCents: number } =>
     const items = activeBills(spendRows(13), today).map((b) => b.item);
     return { items, totalCents: recurringTotal(items) };
   });
+
+export const owedOutlook = (): OwedStatus[] =>
+  stored('owed', () => owedStatus(getConfig().owed ?? [], baseRows().filter((r) => r.isDup === 0) as OwedRow[]));
 
 export const yearlyOutlook = () =>
   daily('yearly', (today) => {

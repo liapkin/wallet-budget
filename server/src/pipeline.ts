@@ -1,5 +1,6 @@
 import { db, getConfig, tx } from './db.ts';
 import { memo, stored } from './memo.ts';
+import { owedStatus } from '../../shared/src/owed.ts';
 import { dedupe, pairKey } from '../../shared/src/dedupe.ts';
 import { classify } from '../../shared/src/classify.ts';
 import { learnGroups } from '../../shared/src/learn.ts';
@@ -69,12 +70,15 @@ export function runPipeline(): void {
   const notSame = new Set(decisions.filter((d) => d.decision === 'not').map((d) => pairKey(d.a, d.b)));
   const dups = new Map([...dedupe(recs.filter((r) => r.source !== inactive && !taken.has(r.id)), notSame), ...confirmed]);
   const learned = learnGroups(recs.filter((r) => r.source !== inactive && !dups.has(r.id)), cfg);
+  // paid-back money is neither income nor spending
+  const settled = new Set(owedStatus(cfg.owed ?? [], recs.filter((r) => r.source !== inactive && !dups.has(r.id)))
+    .flatMap((d) => (d.debt.income ? [] : d.payments.map((p) => p.id))));
   const upd = db.prepare('UPDATE records SET is_dup=?, dup_of=?, grp=?, month=? WHERE id=?');
   tx(() => {
     recs.forEach((r, i) => {
       const was = rows[i];
       const [isDup, dupOf] = [dups.has(r.id) ? 1 : 0, dups.get(r.id) ?? null];
-      const grp = !r.groupOverride && mirrors.has(r.id) ? 'Transfer' : (learned.get(r.id) ?? classify(r, cfg));
+      const grp = !r.groupOverride && (mirrors.has(r.id) || settled.has(r.id)) ? 'Transfer' : (learned.get(r.id) ?? classify(r, cfg));
       const month = recordMonth(r, cfg);
       if (was.isDup !== isDup || was.dupOf !== dupOf || was.grp !== grp || was.month !== month) upd.run(isDup, dupOf, grp, month, r.id);
     });
