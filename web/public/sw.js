@@ -41,23 +41,25 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (PASS_THROUGH.some((p) => url.pathname.startsWith(p))) return;
-  if (request.mode === 'navigate') e.respondWith(navigate(e));
+  if (request.mode === 'navigate') e.respondWith(navigate(request));
   else if (HASHED_ASSET.test(url.pathname)) e.respondWith(asset(request));
 });
 
 const SLOW_MS = 3000;
 
 /** The page from the network; the saved one when there is no network, or it takes too long. */
-async function navigate(e) {
+async function navigate(request) {
   const cache = await caches.open('shell-v1');
-  const fresh = fetch(e.request).then(async (r) => {
-    if (r.ok && r.type === 'basic' && !r.redirected) await cache.put('/', r.clone());
+  const saved = await cache.match('/');
+  let late = false;
+  const fresh = fetch(request).then(async (r) => {
+    // a page that came too late is not saved: its scripts were never loaded, so it could not start offline
+    if (!late && r.ok && r.type === 'basic' && !r.redirected) await cache.put('/', r.clone());
     return r;
   });
-  e.waitUntil(fresh.catch(() => undefined));
-  const saved = await cache.match('/');
   if (!saved) return fresh.catch(() => Response.error());
-  return Promise.race([fresh.catch(() => saved), new Promise((done) => setTimeout(done, SLOW_MS, saved))]);
+  const slow = new Promise((done) => setTimeout(() => { late = true; done(saved); }, SLOW_MS));
+  return Promise.race([fresh.catch(() => saved), slow]);
 }
 
 async function asset(request) {

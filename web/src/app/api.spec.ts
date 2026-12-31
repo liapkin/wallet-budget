@@ -82,7 +82,7 @@ describe('Api kept answers', () => {
     expect(await api.owed()).toEqual([2]);
   });
 
-  it('after a write the screen waits for the new answer; the next navigation does not', async () => {
+  it('never shows an answer from before a write again', async () => {
     await seen([1]);
     const w = api.sync();
     http.expectOne('/api/sync').flush({});
@@ -94,24 +94,49 @@ describe('Api kept answers', () => {
     http.expectOne('/api/owed').flush([2]);
     await p;
     expect(got).toEqual([2]);
-    api.clearCache();
-    api.waitForNew = false;
-    expect(await api.owed()).toEqual([2]);
-    http.expectOne('/api/owed').flush([2]);
   });
 
-  it('an answer asked for before a write is not kept', async () => {
-    const early = api.owed();
+  it('asks again when a write came between the question and the answer', async () => {
+    const p = api.owed();
     const old = http.expectOne('/api/owed');
     const w = api.sync();
     http.expectOne('/api/sync').flush({});
     await w;
     old.flush([1]);
-    await early;
-    api.waitForNew = false;
-    const p = api.owed();
+    await settle();
     http.expectOne('/api/owed').flush([2]);
     expect(await p).toEqual([2]);
+  });
+
+  it('a screen that loaded during a write is told to load again after it', async () => {
+    const w = api.sync();
+    const p = api.owed();
+    http.expectOne('/api/owed').flush([1]);
+    await p;
+    expect(newer).toBe(0);
+    http.expectOne('/api/sync').flush({});
+    await w;
+    expect(newer).toBe(1);
+  });
+
+  it('a refused refresh is not hidden behind old figures', async () => {
+    await seen([1]);
+    expect(await api.owed()).toEqual([1]);
+    http.expectOne('/api/owed').flush({}, { status: 500, statusText: 'x' });
+    await settle();
+    expect(newer).toBe(1);
+    const p = api.owed().catch((e) => e.status);
+    http.expectOne('/api/owed').flush({}, { status: 500, statusText: 'x' });
+    expect(await p).toBe(500);
+    expect(newer).toBe(1);
+  });
+
+  it('month-close ticks are always asked for, as they are saved back whole', async () => {
+    for (const done of [['a'], ['a', 'b']]) {
+      const p = api.monthClose('2026-01');
+      http.expectOne('/api/month-close/2026-01').flush({ done });
+      expect((await p).done).toEqual(done);
+    }
   });
 
   it('keeps the last answer without a connection, but passes other errors on', async () => {

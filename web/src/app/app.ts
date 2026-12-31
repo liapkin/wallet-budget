@@ -99,10 +99,11 @@ export class App {
     }
     const router = inject(Router);
     const labels = new Map(NAV.flatMap((g) => g.items.map((i) => [i.path, i.label] as const)));
+    let stopScroll: (() => void) | undefined;
     router.events.subscribe((e) => {
-      if (e instanceof NavigationStart) this.api.waitForNew = false;
+      if (e instanceof NavigationStart) stopScroll?.();
       // the router scrolls once, often before the screen has its height back; this comes after it
-      if (e instanceof Scroll && e.position) requestAnimationFrame(() => scrollBackTo(e.position![1]));
+      if (e instanceof Scroll && e.position) requestAnimationFrame(() => (stopScroll = scrollBackTo(e.position![1])));
       this.closeMenu();
       if (!(e instanceof NavigationEnd)) return;
       const path = e.urlAfterRedirects.split(/[/?#]/)[1];

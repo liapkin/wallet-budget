@@ -43,6 +43,12 @@ export function configDraft(savedMsg: string, onSaved?: (c: Config) => void) {
 
   return {
     saved, draft, failed, saving, dirty,
+    /** Takes over a part the server has changed by itself; other edits stay. */
+    async adopt(copy: (from: Config, to: Config) => void) {
+      const now = await api.config();
+      saved.set(now);
+      editDraft(draft, (d) => copy(structuredClone(now), d));
+    },
     discard: () => draft.set(structuredClone(saved()!)),
     async save() {
       if (!dirty() || saving()) return;

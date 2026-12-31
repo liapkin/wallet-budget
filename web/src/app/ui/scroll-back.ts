@@ -1,7 +1,7 @@
 const GIVE_UP_MS = 1500;
 
-/** Scrolls to `y` as soon as the page is tall enough for it; a touch, a wheel or a key by the user ends the wait. */
-export function scrollBackTo(y: number): void {
+/** Scrolls to `y` as soon as the page is tall enough for it; a touch, a wheel or a key by the user, or a call of the answer, ends the wait. */
+export function scrollBackTo(y: number): () => void {
   const until = performance.now() + GIVE_UP_MS;
   const users = ['touchstart', 'wheel', 'keydown'];
   let going = true;
@@ -20,4 +20,5 @@ export function scrollBackTo(y: number): void {
     requestAnimationFrame(step);
   };
   step();
+  return stop;
 }

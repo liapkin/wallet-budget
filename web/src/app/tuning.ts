@@ -1,9 +1,10 @@
-import { Component, computed, inject, input, output, resource } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { allocation, coreActuals, funGroups, monthStatus } from '../../../shared/src/budget.ts';
 import { athensDay } from '../../../shared/src/month.ts';
 import { median } from '../../../shared/src/recurring.ts';
 import { suggestPlan } from '../../../shared/src/tuning.ts';
 import type { Config } from '../../../shared/src/types.ts';
+import { live } from './ui/refresh';
 import { Api } from './api';
 import { fmt } from './format';
 
@@ -43,7 +44,7 @@ export class Tuning {
   protected fmt = fmt;
 
   // secondary information: while loading or after an error there is simply no card
-  private data = resource({ loader: () => Promise.all([this.api.summary(), this.api.actuals()]) });
+  private data = live({ loader: () => Promise.all([this.api.summary(), this.api.actuals()]) });
 
   protected rows = computed<Suggestion[]>(() => {
     if (!this.data.hasValue()) return [];

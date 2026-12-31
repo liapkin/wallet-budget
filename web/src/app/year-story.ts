@@ -1,6 +1,7 @@
-import { Component, computed, inject, input, output, resource } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import type { Summary } from '../../../shared/src/summary.ts';
 import { athensDay } from '../../../shared/src/month.ts';
+import { live } from './ui/refresh';
 import { Api } from './api';
 import { fmt, groupColor, isoDay, monthLabel } from './format';
 import { Roll } from './ui/roll';
@@ -162,10 +163,10 @@ export class YearStory {
   protected day = isoDay;
   protected abs = Math.abs;
   private api = inject(Api);
-  protected data = resource({ loader: () => Promise.all([this.api.summary(), this.api.meta()]) });
+  protected data = live({ loader: () => Promise.all([this.api.summary(), this.api.meta()]) });
 
   /** Extra slides; the story plays without them when they fail to load. */
-  private more = resource({ loader: () => this.api.highlights(this.year()).catch(() => null) });
+  private more = live({ loader: () => this.api.highlights(this.year()).catch(() => null) });
   protected extra = computed(() => (this.more.hasValue() ? this.more.value() : null));
 
   protected stats = computed(() => {

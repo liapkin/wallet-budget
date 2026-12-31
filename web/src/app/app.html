@@ -1,6 +1,6 @@
 @if (access.problem(); as problem) {
   <section class="access-alert" role="alert">
-    <span>{{ problem === 'session' ? 'Session expired. Reload to sign in again.' : 'No connection. What you see may be old; it updates when you are back online.' }}</span>
+    <span>{{ problem === 'session' ? 'Session expired. Reload to sign in again.' : 'No connection. What you see may be old. It updates when you are back online; if this stays, reload to sign in again.' }}</span>
     <button class="primary" type="button" (click)="access.reload()">{{ problem === 'session' ? 'Reload and sign in' : 'Reload' }}</button>
   </section>
 }

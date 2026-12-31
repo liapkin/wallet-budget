@@ -86,11 +86,14 @@ export class Api {
     return p.then((v) => structuredClone(v));
   }
 
-  /** What each GET last answered, for this page's life only. */
-  private last = new Map<string, { at: number; value: unknown }>();
+  /** What each GET last answered, for this page's life only. `outdated`: something was saved since, so it is not shown again. */
+  private last = new Map<string, { at: number; value: unknown; outdated?: true }>();
   private inFlight = new Map<string, Promise<unknown>>();
-  /** After a write or a refresh the screen waits for new data; the next navigation shows the last known again. */
-  waitForNew = false;
+  /** Goes up with every save, so an answer asked for before one is known to be old. */
+  private saves = 0;
+  private writing = 0;
+  /** A screen asked for data while something was being saved, so what it got may be from before. */
+  private askedWhileWriting = false;
   /** Called when a screen was shown the last known data and newer has come in. */
   onNewer: (() => void) | null = null;
   /** GETs under way. */
@@ -107,43 +110,61 @@ export class Api {
 
   /**
    * A GET for showing: the last known answer at once, with a new one fetched behind it, so going back to a screen
-   * never starts empty. Without a connection the last known answer stays. Not for anything that is saved back.
+   * never starts empty. After a save the screen waits for the new answer. Without a connection the last known
+   * answer stays. Not for anything that is saved back.
    */
-  private view<T>(url: string, { params = {}, maxAge = 3000 }: { params?: Record<string, string>; maxAge?: number } = {}): Promise<T> {
+  private view<T>(url: string, options: { params?: Record<string, string>; maxAge?: number } = {}): Promise<T> {
+    const { params = {}, maxAge = 3000 } = options;
     const key = `${url}?${new URLSearchParams(params)}`;
-    const old = this.last.get(key) as { at: number; value: T } | undefined;
+    const old = this.last.get(key) as { at: number; value: T; outdated?: true } | undefined;
     const known = async () => structuredClone(old!.value);
-    if (old && Date.now() - old.at < maxAge) return known();
+    const show = !!old && !old.outdated;
+    if (this.writing) this.askedWhileWriting = true;
+    if (show && Date.now() - old.at < maxAge) return known();
 
+    const saves = this.saves;
     let load = this.inFlight.get(key) as Promise<T> | undefined;
     if (!load) {
       load = this.fetch<T>(url, params);
       this.inFlight.set(key, load);
-      const done = () => this.inFlight.get(key) === load && this.inFlight.delete(key);
       load.then((value) => {
-        // dropped from the map by a write meanwhile: this answer may be from before it
-        if (!done()) return;
-        this.last.set(key, { at: Date.now(), value });
-        if (old && !this.waitForNew && JSON.stringify(value) !== JSON.stringify(old.value)) this.onNewer?.();
-      }, done);
+        if (saves === this.saves) {
+          this.inFlight.delete(key);
+          this.last.set(key, { at: Date.now(), value });
+          if (!show || JSON.stringify(value) === JSON.stringify(old.value)) return;
+        }
+        if (show) this.onNewer?.();
+      }, (e) => {
+        if (saves === this.saves) this.inFlight.delete(key);
+        // the server refused: let the screen ask again and say so, rather than keep old figures as if they were current
+        if (!show || !(e?.status >= 400) || e.status === 401) return;
+        old.outdated = true;
+        this.onNewer?.();
+      });
     }
-    if (old && !this.waitForNew) return known();
-    return load.then((v) => structuredClone(v), (e) => {
+    if (show) return known();
+    return load.then((v) => (saves === this.saves ? structuredClone(v) : this.view<T>(url, options)), (e) => {
       if (old && e?.status === 0) return known();
       throw e;
     });
   }
 
   clearCache = () => {
+    this.saves++;
     this.cache.clear();
     this.inFlight.clear();
-    for (const entry of this.last.values()) entry.at = 0;
-    this.waitForNew = true;
+    for (const entry of this.last.values()) entry.outdated = true;
   };
 
   private write<T>(req: Observable<T>): Promise<T> {
     this.clearCache();
-    return firstValueFrom(req.pipe(finalize(this.clearCache)));
+    this.writing++;
+    return firstValueFrom(req.pipe(finalize(() => {
+      this.clearCache();
+      if (--this.writing || !this.askedWhileWriting) return;
+      this.askedWhileWriting = false;
+      this.onNewer?.();
+    })));
   }
 
   summary = () => this.view<{ spend: Summary; income: Record<string, number>; big?: Record<string, Record<string, number>>; linked?: Record<string, Linked> }>('/api/summary');
@@ -175,7 +196,8 @@ export class Api {
   skipCashSplit = (id: number) => this.write(this.http.post<void>(`/api/cash-splits/${id}/skip`, {}));
   unclassified = () => this.view<Unclassified[]>('/api/unclassified');
   bulkGroup = (ids: number[], group: string) => this.write(this.http.post<void>('/api/records/bulk-group', { ids, group }));
-  monthClose = (month: string) => this.view<MonthClose>(`/api/month-close/${month}`);
+  /** Never a kept one: its ticks are saved back whole. */
+  monthClose = (month: string) => this.fetch<MonthClose>(`/api/month-close/${month}`);
   setMonthClose = (month: string, done: string[]) => this.write(this.http.put<{ done: string[] }>(`/api/month-close/${month}`, { done }));
   setGroup = (id: number, groupOverride: string | null) =>
     this.write(this.http.patch<Row>(`/api/records/${id}`, { groupOverride }));

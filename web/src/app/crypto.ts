@@ -1,4 +1,4 @@
-import { Component, computed, inject, resource, signal, type WritableSignal } from '@angular/core';
+import { Component, computed, inject, signal, type WritableSignal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import type { CryptoCoin } from '../../../shared/src/crypto.ts';
 import { currencySymbol, fmt } from './format';
@@ -6,7 +6,7 @@ import { Api } from './api';
 import { ChartView } from './ui/chart';
 import { configDraft, editDraft } from './ui/config-draft';
 import { hidden } from './ui/privacy';
-import { Refresh } from './ui/refresh';
+import { live } from './ui/refresh';
 import { phone } from './ui/viewport';
 import { Toast } from './ui/toast';
 
@@ -142,8 +142,7 @@ export class CryptoComponent {
   protected pieH = computed(() => (phone() ? 320 : 300));
   protected currencySymbol = currencySymbol;
   private api = inject(Api);
-  private tick = inject(Refresh).tick;
-  protected data = resource({ params: () => this.tick(), loader: () => this.api.holdings(this.route.kind) });
+  protected data = live({ loader: () => this.api.holdings(this.route.kind) });
   private cd = configDraft('Holdings saved', () => this.data.reload());
   protected draft = this.cd.draft;
   protected saving = this.cd.saving;
@@ -255,6 +254,8 @@ export class CryptoComponent {
     try {
       const [overview, transactions] = await Promise.all([this.overview()!.text(), this.transactions()!.text()]);
       await this.api.importCrypto({ overview, transactions, tag });
+      // the import changed these holdings on the server; an old draft saved later would undo it
+      await this.cd.adopt((from, to) => (to.investing.crypto = from.investing.crypto));
       this.data.reload();
       this.importing.set(false);
       this.toast.show('Holdings imported');

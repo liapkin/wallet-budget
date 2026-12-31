@@ -1,9 +1,10 @@
-import { Component, computed, inject, input, output, resource } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { isSpend } from '../../../shared/src/analysis.ts';
 import { funGroups, monthStatus, monthVerdict, plannedGroups, type Level, type Linked } from '../../../shared/src/budget.ts';
 import { athensDay } from '../../../shared/src/month.ts';
 import type { Summary } from '../../../shared/src/summary.ts';
 import type { Config } from '../../../shared/src/types.ts';
+import { live } from './ui/refresh';
 import { Api, type MonthClose, type Row } from './api';
 import { addMonths, fmt, groupColor, monthLabel } from './format';
 import { Story, type StorySlide } from './ui/story';
@@ -142,7 +143,7 @@ export class MonthStory {
     none: 'No budget was planned.',
   };
   private api = inject(Api);
-  protected data = resource({
+  protected data = live({
     params: () => this.month(),
     loader: ({ params: month }) => {
       const justEnded = month === addMonths(athensDay().slice(0, 7), -1);

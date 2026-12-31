@@ -18,7 +18,7 @@ function fetchHandler() {
 
 function responds(url, { method = 'GET', mode = 'cors' } = {}) {
   let promise;
-  fetchHandler()({ request: { url, method, mode }, respondWith(p) { promise = p; }, waitUntil() {} });
+  fetchHandler()({ request: { url, method, mode }, respondWith(p) { promise = p; } });
   promise?.catch(() => {});
   return promise !== undefined;
 }
@@ -110,7 +110,7 @@ test('a payment question shows its groups as buttons, and a tap saves that group
   assert.equal(calls.length, 2);
 });
 
-test('a slow network starts the app from the saved shell, and the late answer is still saved', async (t) => {
+test('a slow network starts the app from the saved shell, and the late page is not saved', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const listeners = {};
   const saved = [];
@@ -120,22 +120,23 @@ test('a slow network starts the app from the saved shell, and the late answer is
     const cache = { match: async () => shell, put: async (_, r) => { saved.push(r); } };
     const fetch = () => new Promise((ok) => { arrive = ok; });
     new Function('self', 'caches', 'fetch', 'Response', 'setTimeout', src)(self, { open: async () => cache }, fetch, { error: () => 'error' }, setTimeout);
-    let answer, kept;
-    listeners.fetch({ request: { url: 'https://x.test/month', method: 'GET', mode: 'navigate' }, respondWith(p) { answer = p; }, waitUntil(p) { kept = p; } });
+    let answer;
+    listeners.fetch({ request: { url: 'https://x.test/month', method: 'GET', mode: 'navigate' }, respondWith(p) { answer = p; } });
     await new Promise((ok) => setImmediate(ok));
     t.mock.timers.tick(3000);
-    return { answer, kept };
+    return { answer };
   };
   const page = { ok: true, type: 'basic', redirected: false, clone: () => 'copy' };
 
   const slow = await open('shell');
   assert.equal(await slow.answer, 'shell');
   arrive(page);
-  await slow.kept;
-  assert.deepEqual(saved, ['copy']);
+  await new Promise((ok) => setImmediate(ok));
+  assert.deepEqual(saved, []);
 
   // nothing saved yet: wait for the network however long it takes
   const first = await open(undefined);
   arrive(page);
   assert.equal(await first.answer, page);
+  assert.deepEqual(saved, ['copy']);
 });

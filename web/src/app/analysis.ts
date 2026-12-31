@@ -1,8 +1,9 @@
-import { Component, computed, inject, resource } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { breakdown, isSpend } from '../../../shared/src/analysis.ts';
 import { merchantOf } from '../../../shared/src/insights.ts';
+import { live } from './ui/refresh';
 import { Api } from './api';
 import { Challenge } from './challenge';
 import { addMonths, axisEuro, chartColor, currencySymbol, currentMonth, dayLabel, fmt, groupColor, monthLabel, shortMonth } from './format';
@@ -129,8 +130,8 @@ export class Analysis {
   protected label = computed(() => this.year() ?? monthLabel(this.month()));
   protected day = dayLabel;
 
-  protected summary = resource({ loader: () => this.api.summary() });
-  protected data = resource({
+  protected summary = live({ loader: () => this.api.summary() });
+  protected data = live({
     params: (): Record<string, string> => (this.year() ? { year: this.year()! } : { month: this.month() }),
     loader: async ({ params }) => {
       const [cfg, recs] = await Promise.all([this.api.config(), this.api.records({ ...params, group: this.group })]);

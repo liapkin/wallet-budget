@@ -14,7 +14,7 @@ import { PlaceScene } from './ui/harbour/place';
 import { Roll } from './ui/roll';
 import { phone } from './ui/viewport';
 import { checkKeys, loadChecks, pruneChecks, resetChecks, saveChecks, toggleCheck } from './ui/checklist';
-import { Refresh } from './ui/refresh';
+import { live, Refresh } from './ui/refresh';
 import { Toast } from './ui/toast';
 
 
@@ -298,7 +298,7 @@ export class GroceriesComponent {
   private refresh = inject(Refresh);
   protected data = resource({ loader: () => this.api.config() });
   // non-draft data: reloads on Wallet fetch without touching the draft
-  private plan = resource({ params: () => this.refresh.tick(), loader: () => this.api.config() });
+  private plan = live({ loader: () => this.api.config() });
   protected cfg = computed(() => this.data.value());
   protected draft = signal<Config | null>(null);
   protected dirty = computed(() => {
@@ -352,7 +352,7 @@ export class GroceriesComponent {
     resetChecks();
   }
 
-  private summary = resource({ params: () => this.refresh.tick(), loader: () => this.api.summary() });
+  private summary = live({ loader: () => this.api.summary() });
   /** Month-to-date spend of the groups feeding the groceries line; null when the line is typed by hand. */
   protected grocerySpent = computed(() => {
     const source = (this.plan.value() ?? this.cfg())?.coreExpenses.find((l) => l.key === 'groceries')?.source ?? '';

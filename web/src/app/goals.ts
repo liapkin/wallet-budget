@@ -1,7 +1,8 @@
-import { Component, computed, inject, resource } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { currencySymbol, fmt, parseMoney } from './format.ts';
 import { goalEta } from '../../../shared/src/budget.ts';
 import type { Config } from '../../../shared/src/types.ts';
+import { live } from './ui/refresh';
 import { Api } from './api';
 import { Jar } from './ui/jar';
 import { MoneyInput } from './ui/money-input';
@@ -130,7 +131,7 @@ export class GoalsComponent {
   protected currencySymbol = currencySymbol;
   protected goals = GOALS;
   private api = inject(Api);
-  protected accounts = resource({ loader: () => this.api.accounts() });
+  protected accounts = live({ loader: () => this.api.accounts() });
   private cd = configDraft('Goals saved');
   protected draft = this.cd.draft;
   protected failed = this.cd.failed;

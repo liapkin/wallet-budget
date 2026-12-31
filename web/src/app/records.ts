@@ -23,7 +23,7 @@ import { phone } from './ui/viewport';
 
 type Prefill = NonNullable<ReturnType<typeof parseEntry>> & { when?: string };
 
-const errMsg = (e: any) => e?.status === 0 ? 'No connection. Nothing was saved.' : e?.error?.error ?? (e instanceof Error ? e.message : 'Request failed');
+const errMsg = (e: any) => e?.status === 0 ? 'No answer. Check that it was not saved before you try again.' : e?.error?.error ?? (e instanceof Error ? e.message : 'Request failed');
 
 @Component({
   selector: 'app-records',
