@@ -4,8 +4,6 @@ Single-user web app that pulls transactions from the Wallet (BudgetBakers) API o
 
 [![One month with the app: the bank fills it in, you answer a question, add a pizza, ask before buying, plan on payday and look back](docs/screenshots/demo.webp)](docs/screenshots/demo.mp4)
 
-One month with the app. Click for the sharper video at 60 frames a second.
-
 ## Setup
 
 ```
