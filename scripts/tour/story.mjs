@@ -1,6 +1,7 @@
 // The film as a script: one month with the app, told through what its owner does. Invented demo data only.
-/** The scenes in order, each with the seconds it dissolves out of the one before. join.mjs edits them together. */
-export const SCENES = { morning: 0, twice: 0.5, ask: 0.5, pizza: 0.5, buy: 0.5, payday: 0.5, plan: 0.5, owed: 0.5, watch: 0.5, 'long-run': 0.6, recap: 0.5, town: 0.5, dusk: 0.9, night: 0.9, sunrise: 0.9, winter: 0.9, spring: 0.9, summer: 0.9, end: 0.5 };
+const CUT = 1 / 60;
+/** The scenes in order, each with the seconds it takes to wipe over the one before. Never a dissolve: it would show one screen through the other. */
+export const SCENES = { morning: 0, twice: 0.5, ask: CUT, pizza: 0.5, buy: CUT, payday: CUT, plan: CUT, owed: 0.5, watch: CUT, 'long-run': 0.5, recap: CUT, town: CUT, dusk: 0.7, night: 0.7, sunrise: 0.7, winter: 0.7, spring: 0.7, summer: 0.7, end: CUT };
 
 const PHONE = { y: 40, s: 0.9 };
 const SIDE = { left: { x: 130, text: [600, 250, 560] }, right: { x: 800, text: [110, 250, 580] } };
@@ -28,16 +29,16 @@ export async function story(t) {
   };
   const pose = (device, side) => (device === 'desk' ? DESK : { phoneX: SIDE[side].x, phoneY: PHONE.y, phoneS: PHONE.s });
   const touch = (on) => t.run((v) => document.getElementById('cursor').classList.toggle('touch', v), on);
-  /** The device is already there, so the dissolve changes only its screen. */
+  /** The device is already there, so the join changes only its screen. */
   const place = async (device, side) => { await touch(device !== 'desk'); await set({ ...pose(device, side), strip: device === 'desk' ? 0 : 118 }); };
-  /** The device comes in from below; the one before leaves during the same dissolve. */
+  /** The device comes in from below; the one before has just left. */
   const arrive = async (device, side) => {
     await touch(device !== 'desk');
     await set({ ...pose(device, side), [`${device}Y`]: 829 });
     await tween({ [`${device}Y`]: pose(device, side)[`${device}Y`], strip: device === 'desk' ? 0 : 118 }, 850);
     await wait(400);
   };
-  /** Ends a scene: the words go first, so two captions never overlap in a dissolve. */
+  /** Ends a scene: the words go first, so two captions never meet in a join. */
   const hold = async () => { await tween({ say: 0, cursor: 0 }, 260); await wait(800); };
   const leave = async (...devices) => { await tween({ ...Object.fromEntries(devices.map((d) => [`${d}Y`, 900])), say: 0, cursor: 0, strip: 118 }, 750); await wait(750); };
   /** Moves in on one part of the phone, or back out. */
@@ -237,7 +238,7 @@ export async function story(t) {
   await wait(1300);
   const LIGHT = { dusk: '2026-10-15T16:30:00Z', night: '2026-10-15T19:00:00Z', sunrise: '2027-01-15T06:30:00Z', winter: '2027-01-15T11:00:00Z', spring: '2027-04-15T10:00:00Z', summer: '2027-07-15T10:00:00Z' };
   for (const [name, iso] of Object.entries(LIGHT)) {
-    // the caption stays through these dissolves, so nothing moves but the light
+    // the caption stays through these wipes, so only the light changes
     await scene(name, async () => { await t.date(iso); await place('desk'); await set({ say: 1 }); await wait(800); });
     await wait(1900);
     await beat(name);
