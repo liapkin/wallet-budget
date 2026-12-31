@@ -15,7 +15,7 @@ export function seedDemo(example: Parameters<typeof seedToConfig>[0]): void {
   cfg.coreExpenses = [
     { key: 'rent', label: 'Rent', plan: 210000, source: 'manual' },
     { key: 'utilities', label: 'Utilities & internet', plan: 30000, source: 'manual' },
-    { key: 'household', label: 'Household supplies', plan: 8000, source: 'manual' },
+    { key: 'household', label: 'Household supplies', plan: 6000, source: 'manual' },
     { key: 'groceries', label: 'Groceries', plan: 65000, source: 'wallet:Groceries' },
     { key: 'gym', label: 'Gym', plan: 6000, source: 'manual', standing: true },
     { key: 'phone', label: 'Mobile plans', plan: 9000, source: 'manual' },
@@ -25,10 +25,11 @@ export function seedDemo(example: Parameters<typeof seedToConfig>[0]): void {
     { key: 'studentLoan', label: 'Student loan', plan: 30000, source: 'manual' },
     { key: 'training', label: 'Extra classes', plan: 9000, source: 'manual', standing: false, inPlan: false },
   ];
-  cfg.allocation.funPerMonth = 60000;
+  cfg.allocation.funPerMonth = 65000;
+  // the sinking fund and household supplies are planned too low, so Autopilot has something to say
   cfg.allocation.goals = {
     emergency: { target: 1500000, accounts: ['Savings'], depositTo: 'Savings', perMonth: 0 },
-    sinking: { target: 900000, accounts: ['Savings'], depositTo: 'Savings', perMonth: 50000 },
+    sinking: { target: 900000, accounts: ['Savings'], depositTo: 'Savings', perMonth: 30000 },
   };
   cfg.allocation.bankSavings = 2400000;
   cfg.allocation.annualIrregulars = 400000;
@@ -74,6 +75,14 @@ export function seedDemo(example: Parameters<typeof seedToConfig>[0]): void {
     const billYear = cm === 12 ? cy : cy - 1;
     const billMonth = cm === 12 ? 1 : cm + 1;
     cfg.yearlyBills = [{ label: 'Roadside assistance', cents: 12900, month: billMonth, day: 15 }];
+    const daysAgo = (days: number) => new Date(Date.UTC(cy, cm - 1, (today % 100) - days));
+    const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+    const weekday = (daysAgo(0).getUTCDay() + 6) % 7; // Monday is 0
+    cfg.challenge = { group: 'Takeout', since: isoDay(daysAgo(weekday + 42)) };
+    cfg.owed = [
+      { id: 'demo-sam', person: 'Sam', cents: 60000, side: 'them', since: isoDay(daysAgo(60)) },
+      { id: 'demo-alex', person: 'Alex', cents: 4550, side: 'me', since: isoDay(daysAgo(9)) },
+    ];
     setConfig(cfg);
 
     const accounts: [string, number][] = [['Main Bank', 645050], ['Savings', 2400000], ['Cash', 15000], ['Credit Card', -86430], ['Broker', 5200000]];
@@ -161,6 +170,11 @@ export function seedDemo(example: Parameters<typeof seedToConfig>[0]): void {
     // Same payment type on the same day: dedupe and possibleDuplicates must not flag it
     const parked = new Date(Date.UTC(cy, cm - 1, today % 100 - 3));
     for (let k = 0; k < 2; k++) add(parked.getUTCFullYear(), parked.getUTCMonth() + 1, parked.getUTCDate(), 24, 'Vehicle', 'PARKING GARAGE RIVERDALE', { time: [12, 0] });
+
+    for (const days of [38, 10]) {
+      const paid = daysAgo(days);
+      add(paid.getUTCFullYear(), paid.getUTCMonth() + 1, paid.getUTCDate(), 150, 'Transfer', 'TRANSFER FROM SAM', { income: true, time: [12, 0] });
+    }
 
     const act = db.prepare('INSERT OR REPLACE INTO core_actuals (month, key, cents) VALUES (?, ?, ?)');
     for (let i = 17; i >= 1; i--) {
