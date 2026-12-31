@@ -3,7 +3,7 @@ import { Component, computed, DestroyRef, effect, inject, signal, untracked } fr
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import { map } from 'rxjs';
-import { allocation, capsFor, funGroups, goalEta, monthStatus, monthVerdict, plannedGroups, savings } from '../../../shared/src/budget.ts';
+import { allocation, capsFor, funGroups, goalEta, monthStatus, monthVerdict, plannedGroups, savings, soFar } from '../../../shared/src/budget.ts';
 import { currencySymbol, fmt } from './format.ts';
 import { breakdown, isSpend, projectMonthEnd, trendToDay } from '../../../shared/src/analysis.ts';
 import { athensDay, athensMonth } from '../../../shared/src/month.ts';
@@ -202,10 +202,10 @@ export const spendingMore = signal(false);
         </div>
       </ng-template>
       <ng-template #investKpi>
-        <div class="kpi" [class.good]="v.st.leftOver >= 0" [class.bad]="v.st.leftOver < 0">
+        <div class="kpi" [class.good]="v.leftOver >= 0" [class.bad]="v.leftOver < 0">
           <span class="label">Left over{{ current() ? ' so far' : '' }}</span>
-          <span class="value"><app-roll [cents]="v.st.leftOver" /></span>
-          <div class="progress" [class.over]="v.st.leftOver < 0"><i [class.over]="v.st.leftOver < 0" [style.width.%]="v.invPct"></i></div>
+          <span class="value"><app-roll [cents]="v.leftOver" /></span>
+          <div class="progress" [class.over]="v.leftOver < 0"><i [class.over]="v.leftOver < 0" [style.width.%]="v.invPct"></i></div>
           <span class="sub">plan {{ fmt(v.alloc.investing + v.alloc.sinking) }}, to invest or save</span>
           <span class="sub">{{ v.received >= v.alloc.salary ? 'from ' + fmt(v.received) + ' income' : 'from the salary in Budget, ' + fmt(v.received) + ' arrived' }}</span>
         </div>
@@ -323,9 +323,9 @@ export const spendingMore = signal(false);
         <section class="card core">
           <div class="card-head"><h2>Core lines</h2></div>
           <div class="rows">
-            @for (l of phone() && !allCore() ? v.st.lines.slice(0, 5) : v.st.lines; track l.key) {
+            @for (l of phone() && !allCore() ? v.lines.slice(0, 5) : v.lines; track l.key) {
               <div class="row">
-                <span class="name">{{ l.label }}@if (l.wallet) { <span class="src" title="From records" aria-label="From records"><app-icon name="wallet" [size]="14" /></span> } @else { <span class="src muted" title="Entered by hand" aria-label="Entered by hand"><app-icon name="pencil" [size]="14" /></span> }@if (l.assumed) { <small class="muted">assumed</small> }</span>
+                <span class="name">{{ l.label }}@if (l.wallet) { <span class="src" title="From records" aria-label="From records"><app-icon name="wallet" [size]="14" /></span> } @else { <span class="src muted" title="Entered by hand" aria-label="Entered by hand"><app-icon name="pencil" [size]="14" /></span> }@if (l.assumed) { <small class="muted">{{ current() ? 'not yet' : 'assumed' }}</small> }</span>
                 <span class="num">
                   <span [class.err]="l.actual !== null && l.actual > l.plan">{{ l.actual === null ? '—' : fmt(l.actual) }}</span>
                   <span class="muted"> / {{ fmt(l.plan) }}</span>
@@ -334,7 +334,7 @@ export const spendingMore = signal(false);
               </div>
             }
           </div>
-          @if (phone() && v.st.lines.length > 5) {
+          @if (phone() && v.lines.length > 5) {
             <button type="button" class="more" [attr.aria-expanded]="allCore()" (click)="allCore.set(!allCore())">{{ allCore() ? 'Show fewer' : 'Show all' }}</button>
           }
         </section>
@@ -627,7 +627,11 @@ export class Month {
     const skip = new Set([...cfg.wallet.excludedGroups, 'Income']);
     const shown = Object.entries(groupSpend).filter(([g, c]) => !skip.has(g) && c > 0);
     // everything that left, as Pip counts it; unspent reservations are not spend, so they are not in here
-    const spend = st.core + st.fun + st.unplanned;
+    const { total, day, isCurrent } = this.elapsed();
+    const lines = isCurrent ? soFar(st.lines) : st.lines;
+    const core = lines.reduce((s, l) => s + (l.actual ?? 0), 0);
+    const spend = core + st.fun + st.unplanned;
+    const leftOver = st.leftOver + st.core - core;
     const caps = capsFor(this.month(), cfg);
     const max = Math.max(1, ...shown.map(([, c]) => c), ...Object.values(caps ?? {}));
     const bars = shown
@@ -648,11 +652,10 @@ export class Month {
     const alloc = allocation(cfg);
     const budget = alloc.core + alloc.fun + st.extra;
     const funLeft = alloc.fun - st.fun;
-    const { total, day, isCurrent } = this.elapsed();
     return {
       verdict: monthVerdict(cfg, st, { day, total, current: isCurrent }),
       received: sum.income[this.month()] ?? 0,
-      st, spend, bars, caps, takeout, alloc, goals, sav, budget, funLeft,
+      st, lines, leftOver, spend, bars, caps, takeout, alloc, goals, sav, budget, funLeft,
       funPerDay: Math.round(funLeft / Math.max(1, this.daysLeft())),
       funProjected: isCurrent && day < total ? projectMonthEnd(st.fun, day, total) : null,
       invested: investmentAccounts.length ? investmentAccounts.reduce((s, n) => s + (byName[n] ?? 0), 0) : null,
@@ -660,7 +663,7 @@ export class Month {
       // what the last count says, else what Wallet says
       cash: this.cash.hasValue() && this.cash.value().hasAccount ? (this.cash.value().pocketCents ?? this.cash.value().walletCents) : null,
       spendPct: pct(spend, budget),
-      invPct: pct(Math.abs(st.leftOver), alloc.investing + alloc.sinking),
+      invPct: pct(Math.abs(leftOver), alloc.investing + alloc.sinking),
       takeoutOver: !!caps && takeout.cents > caps.Takeout,
       takeoutPct: caps ? pct(takeout.cents, caps.Takeout) : 0,
     };

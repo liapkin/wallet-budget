@@ -89,6 +89,9 @@ export function coreActuals(cfg: Config, groupSpend: Cents, typed: Cents, linked
     });
 }
 
+/** While the month runs, a line nobody has entered yet has cost nothing; monthVerdict still keeps its plan aside. */
+export const soFar = (lines: ReturnType<typeof coreActuals>) => lines.map((l) => (l.assumed ? { ...l, actual: 0 } : l));
+
 /** Cash-paid lines fed by Wallet records; only those pick up what a split writes. */
 export const cashLines = (cfg: Config) => cfg.coreExpenses.filter((l) => l.cash && walletGroups(l.source));
 

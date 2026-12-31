@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { mount } from './testing/fixtures';
-import { yearToShow } from './year';
+import { yearToShow } from './format';
 import { storyStats, YearStory } from './year-story';
 
 const cell = (cents: number) => ({ cents, count: 1 });

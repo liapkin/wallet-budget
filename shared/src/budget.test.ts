@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { allocation, annualInvesting, capsFor, coreActuals, goalEta, monthStatus, monthVerdict, plannedGroups, savings, savingsAccounts, suggestSplit, closeLimits } from './budget.ts';
+import { allocation, annualInvesting, capsFor, coreActuals, goalEta, monthStatus, monthVerdict, plannedGroups, savings, savingsAccounts, suggestSplit, closeLimits, soFar } from './budget.ts';
 import { seedToConfig } from './seed.ts';
 
 const seed = () => seedToConfig(JSON.parse(readFileSync(new URL('../../config/seed-config.example.json', import.meta.url), 'utf8')));
@@ -278,4 +278,13 @@ test('close limits: from 80%, over above 100%, none at a limit of 0', () => {
   assert.deepEqual(closeLimits(caps, { Fun: 10001, Takeout: 0 }), [{ group: 'Fun', cents: 10001, limit: 10000, over: true }]);
   assert.equal(closeLimits(caps, { Fun: 10000 })[0]!.over, false);
   assert.deepEqual(closeLimits(null, { Fun: 10001 }), []);
+});
+
+test('soFar: a line nobody entered has cost nothing yet, and the verdict still keeps its plan aside', () => {
+  const st = monthStatus(real, {}, { rent: 40000 });
+  const lines = soFar(st.lines);
+  assert.ok(st.lines.some((l) => l.assumed && l.plan > 0));
+  assert.equal(lines.reduce((s, l) => s + (l.actual ?? 0), 0), st.lines.filter((l) => !l.assumed).reduce((s, l) => s + (l.actual ?? 0), 0));
+  const v = monthVerdict(real, st, { day: 1, total: 31, current: true });
+  assert.ok(v.total >= st.lines.filter((l) => l.assumed).reduce((s, l) => s + l.plan, 0));
 });

@@ -5,10 +5,19 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import seed from '../../../../config/seed-config.example.json';
 import { seedToConfig } from '../../../../shared/src/seed.ts';
-import { currentMonth } from '../format';
+import { vi } from 'vitest';
+import { athensDay } from '../../../../shared/src/month.ts';
+import { currentMonth, yearToShow } from '../format';
 
 export const config = () => structuredClone(seedToConfig(seed));
 export const month = currentMonth();
+/** The year the Year page opens on: in early January still the one that just ended. */
+export const shownYear = yearToShow(athensDay());
+/** Runs a test on the 15th of `month`, so it does not depend on how old the month is today. */
+export const midMonth = async (run: () => Promise<void>) => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(`${month}-15T12:00:00Z`) });
+  try { await run(); } finally { vi.useRealTimers(); }
+};
 const emptyHoldings = {
   summary: { coins: [], totals: { valueCents: 0, paidCents: 0, profitCents: 0, profitPct: null, pct24h: null }, best: null, worst: null, tags: [] },
   updatedAt: null,
@@ -54,7 +63,7 @@ export const responses = (): Record<string, unknown> => ({
   '/api/balances/history': [],
   '/api/holdings/crypto': emptyHoldings,
   '/api/holdings/etf': emptyHoldings,
-  [`/api/year/${month.slice(0, 4)}`]: { year: +month.slice(0, 4), totalCents: 0, prevTotalCents: 0, groups: [], best: null, worst: null },
+  [`/api/year/${shownYear}`]: { year: shownYear, totalCents: 0, prevTotalCents: 0, groups: [], best: null, worst: null },
 });
 
 // Not fixture.whenStable(): it waits on the HTTP requests we have not flushed yet.

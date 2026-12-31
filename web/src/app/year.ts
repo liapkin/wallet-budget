@@ -2,15 +2,13 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { athensDay } from '../../../shared/src/month.ts';
 import { Api } from './api';
-import { fmt, groupColor, monthLabel } from './format';
+import { fmt, groupColor, monthLabel, yearToShow } from './format';
 import { Icon } from './ui/icons';
 import { Pip } from './ui/pip';
 import { live } from './ui/refresh';
 import { Roll } from './ui/roll';
 import { YearStory } from './year-story';
 
-/** In January the year worth looking at is the one that just ended. */
-export const yearToShow = (today: string): number => +today.slice(0, 4) - (today.slice(5, 7) === '01' ? 1 : 0);
 
 @Component({
   selector: 'app-year',

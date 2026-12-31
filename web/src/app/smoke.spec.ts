@@ -21,14 +21,14 @@ import { Recurring } from './recurring';
 import { Settings } from './settings';
 import { Year } from './year';
 import { hidden, togglePrivacy } from './ui/privacy';
-import { accounts, month, mount, row } from './testing/fixtures';
+import { accounts, month, mount, row, shownYear } from './testing/fixtures';
 
 // jsdom has no canvas; chart rendering is not under test.
 vi.mock('echarts/core', () => ({
   use() {}, registerTheme() {}, init: () => ({ setOption() {}, resize() {}, dispose() {} }),
 }));
 
-const y = +month.slice(0, 4);
+const y = shownYear;
 const yearData = {
   year: y, totalCents: 90000, prevTotalCents: 80000,
   groups: [{ group: 'Groceries', cents: 90000, prevCents: 80000, deltaCents: 10000 }],

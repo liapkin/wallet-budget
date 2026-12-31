@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, linkedSignal, resource, signal, type Resource } from '@angular/core';
-import { coreActuals } from '../../../shared/src/budget.ts';
+import { coreActuals, soFar } from '../../../shared/src/budget.ts';
 import { currencySymbol, fmt, parseMoney } from './format.ts';
 import { Api, type Actuals as Typed } from './api';
 import { currentMonth, monthLabel } from './format';
@@ -48,7 +48,7 @@ const latest = <T>(res: Resource<T | undefined>) =>
             <div class="amt">
               <span class="big" [class.bad]="over(a)">{{ fmt(a.actual ?? 0) }}</span>
               <span class="muted">of {{ fmt(a.plan) }}</span>
-              @if (a.assumed) { <span class="muted sm assumed">assumed</span> }
+              @if (a.assumed) { <span class="muted sm assumed">{{ current() ? 'not yet' : 'assumed' }}</span> }
             </div>
             <div class="progress"><i [class.over]="over(a)" [style.width.%]="pct(a)"></i></div>
             @if (a.linked && !a.wallet) {
@@ -57,7 +57,7 @@ const latest = <T>(res: Resource<T | undefined>) =>
               <label class="entry">
                 <span class="muted sm" [class.plain]="!a.wallet">{{ a.wallet ? '+ cash' : 'Actual' }}</span>
                 <span class="affix" [attr.data-pre]="currencySymbol()">
-                  <input appMoney type="text" [placeholder]="a.wallet ? '0' : a.assumed ? eur(a.plan) : ''" [value]="eur(typed()[month()]?.[a.key])" (change)="save(month(), a.key, $event)" (keydown.enter)="blur($event)" />
+                  <input appMoney type="text" [placeholder]="a.wallet ? '0' : a.assumed && !current() ? eur(a.plan) : ''" [value]="eur(typed()[month()]?.[a.key])" (change)="save(month(), a.key, $event)" (keydown.enter)="blur($event)" />
                 </span>
                 @if (saved() === month() + a.key) { <span class="ok"><app-icon name="check" [size]="14" /> saved</span> }
               </label>
@@ -169,6 +169,7 @@ export class Actuals {
   private toast = inject(Toast);
   private refresh = inject(Refresh);
   protected month = signal(currentMonth());
+  protected current = computed(() => this.month() === currentMonth());
   protected year = computed(() => this.month().slice(0, 4));
   protected yearMonths = computed(() => MONTHS.map((m) => `${this.year()}-${m}`));
   protected short = (m: string) => monthLabel(m).split(' ')[0].slice(0, 3);
@@ -189,7 +190,8 @@ export class Actuals {
     const cfg = this.cfg();
     const m = this.month();
     if (!cfg) return [];
-    return coreActuals(cfg, cents(this.summary()?.spend[m]), this.typed()[m] ?? {}, this.summary()?.linked?.[m]);
+    const lines = coreActuals(cfg, cents(this.summary()?.spend[m]), this.typed()[m] ?? {}, this.summary()?.linked?.[m]);
+    return this.current() ? soFar(lines) : lines;
   });
   /** Lines without a card this month can still get a transaction linked. */
   protected idle = computed(() =>

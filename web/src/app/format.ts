@@ -47,6 +47,8 @@ export const relativeDay = (d: string, today = athensDay()) => {
 };
 
 export const currentMonth = () => athensMonth(new Date().toISOString());
+/** In January the year worth looking at is the one that just ended. */
+export const yearToShow = (today: string): number => +today.slice(0, 4) - (today.slice(5, 7) === '01' ? 1 : 0);
 
 export const addMonths = (m: string, n: number) => {
   const d = monthDate(m);

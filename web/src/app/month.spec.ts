@@ -6,7 +6,7 @@ import { Month, monthTab, spendingMore } from './month';
 import { Api } from './api';
 import { addMonths, monthLabel } from './format';
 import { Harbour } from './ui/harbour/harbour';
-import { config, mount, month, row, summary } from './testing/fixtures';
+import { config, mount, month, row, summary, midMonth } from './testing/fixtures';
 import { hidden } from './ui/privacy';
 import { phone } from './ui/viewport';
 
@@ -205,14 +205,14 @@ describe('month', () => {
     expect(el.querySelector('.due')).toBeNull();
   });
 
-  it('keeps core spend out of the calendar shading but lists it for the day', async () => {
+  it('keeps core spend out of the calendar shading but lists it for the day', () => midMonth(async () => {
     const el = await show({ '/api/records': [row(1, { grp: 'Housing' })] });
     const day = el.querySelector<HTMLButtonElement>('app-spend-calendar button[aria-label*=" 5 "]')!;
     expect(day.getAttribute('aria-label')).toContain('€0.00');
     day.click();
     TestBed.tick();
     expect(el.querySelector('app-spend-calendar .detail')!.textContent).toContain('Includes core lines');
-  });
+  }));
 
   it('hides the due card when nothing is due or loading it failed', async () => {
     const el = await show({ '/api/recurring': { items: [], totalCents: 0 } });
@@ -224,8 +224,7 @@ describe('month', () => {
     const proto = Element.prototype as unknown as { animate?: unknown };
     const before = proto.animate;
     proto.animate = animate;
-    const day = new Date();
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 26, 12)) });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(`${month}-26T12:00:00Z`) });
     try {
       const el = await show({
         '/api/summary': summary,
@@ -353,9 +352,19 @@ describe('month', () => {
     expect(said(el)).toContain('€550.00 over budget.');
   });
 
+  it('starts the month at zero: a cost nobody entered yet is still to come, not spent', async () => {
+    const c = config();
+    c.coreExpenses = [{ ...c.coreExpenses[0]!, key: 'soap', label: 'Soap', plan: 3000, source: 'manual', standing: true }];
+    const el = await show({ '/api/config': c, '/api/summary': { spend: {}, income: {} } });
+    const big = el.querySelector('.kpi.big')!;
+    expect(big.querySelector('.value')!.textContent).toContain('0.00');
+    expect(big.querySelector('.value')!.textContent).not.toContain('30.00');
+    expect(big.textContent).toContain('€30.00 core costs still to come');
+  });
+
   it('names the reserved core costs that make Pip stricter than the card', async () => {
     const el = await judged({ Kiosk: 15000, Gifts: 10000 });
-    expect(el.querySelector('.kpi.big')!.textContent).toContain('€300.00 core costs still to come');
+    expect(el.querySelector('.kpi.big')!.textContent).toContain('€800.00 core costs still to come');
     expect(said(el)).toContain('€50.00 over budget.');
   });
 
