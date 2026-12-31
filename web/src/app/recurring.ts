@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { endedKey, type RecurringItem } from '../../../shared/src/recurring.ts';
 import type { YearlyBill } from '../../../shared/src/types.ts';
 import { Api } from './api';
 import { currencySymbol, fmt, groupColor, HOLLOW, isoDay as day, parseMoney, relativeDay as relative } from './format';
@@ -55,20 +56,20 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
     } @else if (!data.hasValue()) {
       <div class="card" role="status" aria-label="Loading"><div class="skeleton" style="height: 12rem"></div></div>
     } @else if (!data.value()!.items.length) {
-      <div class="card empty"><app-pip scene="no-records" /><strong>No recurring payments yet</strong><span>A payment counts after three monthly charges.</span></div>
+      <div class="card empty"><app-pip scene="no-records" /><strong>No recurring payments yet</strong><span>A payment counts after three regular charges.</span></div>
     } @else {
       @let d = data.value()!;
-      @let next = d.items[0];
       <div class="kpis">
         <div class="kpi"><div class="label">Per month</div><div class="value">{{ fmt(d.totalCents) }}</div></div>
-        <div class="kpi"><div class="label">Next due</div><div class="value name">{{ next.note }}</div><div class="sub">{{ relative(next.nextDay) }}</div></div>
+        @if (active()[0]; as next) { <div class="kpi"><div class="label">Next due</div><div class="value name">{{ next.note }}</div><div class="sub">{{ relative(next.nextDay) }}</div></div> }
         <div class="kpi"><div class="label">Price rises</div><div class="value">{{ rises() }}</div></div>
       </div>
+      @if (active().length) {
       <div class="scroll">
         <table class="stack compact">
           <thead><tr><th>Payment</th><th>Next due</th><th class="num">Amount</th><th class="num">Times seen</th></tr></thead>
           <tbody>
-            @for (i of d.items; track i.merchant) {
+            @for (i of active(); track i.merchant) {
               <tr>
                 <!-- one child: the global last-row rule makes this cell flex and right-aligned -->
                 <td class="stack-title"><div class="title">
@@ -77,7 +78,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
                 </div></td>
                 <td class="stack-side"><div>{{ day(i.nextDay) }}<span class="when muted">{{ relative(i.nextDay) }}</span></div></td>
                 <td class="num stack-main">
-                  <div>{{ fmt(i.cents) }}@if (i.rise; as r) { <span class="rise">▲ up from {{ fmt(r.fromCents) }}</span> }</div>
+                  <div>{{ i.range ? 'about ' : '' }}{{ fmt(i.cents) }}@if (i.range; as r) { <span class="when muted">{{ fmt(r.lowCents) }} to {{ fmt(r.highCents) }}</span> }@if (i.everyMonths) { <span class="when muted">every {{ i.everyMonths }} months</span> }@if (i.rise; as r) { <span class="rise">▲ up from {{ fmt(r.fromCents) }}</span> }</div>
                 </td>
                 <td class="num" data-label="Times seen">{{ i.count }}</td>
               </tr>
@@ -85,7 +86,23 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
           </tbody>
         </table>
       </div>
-      <p class="muted">Monthly payments only, estimated from past records.</p>
+      <p class="muted">Estimated from past records.</p>
+      }
+      @if (late().length) {
+        <section class="card late">
+          <div class="card-head"><h2>Late or ended?</h2></div>
+          <p class="muted">Not in the monthly total. A new payment brings a bill back.</p>
+          <ul>
+            @for (i of late(); track i.merchant) {
+              <li>
+                <span>{{ i.note }}<span class="when muted">last paid {{ day(i.lastDay) }}, was due {{ day(i.nextDay) }}</span></span>
+                <span class="num">{{ fmt(i.cents) }}</span>
+                <button type="button" class="ghost" [disabled]="saving()" [attr.aria-label]="'Ended: ' + i.note" (click)="end(i)">Ended</button>
+              </li>
+            }
+          </ul>
+        </section>
+      }
     }
     @if (yearly(); as y) {
       <section class="card yearly">
@@ -142,7 +159,10 @@ export class Recurring {
   protected day = day;
   protected relative = relative;
   protected data = live({ loader: () => this.api.recurring() });
-  protected rises = computed(() => this.data.value()?.items.filter((i) => i.rise).length ?? 0);
+  private items = computed(() => (this.data.hasValue() ? this.data.value()!.items : []));
+  protected active = computed(() => this.items().filter((i) => !i.late));
+  protected late = computed(() => this.items().filter((i) => i.late));
+  protected rises = computed(() => this.active().filter((i) => i.rise).length);
   protected yearly = computed(() => (this.data.hasValue() ? this.data.value()!.yearly : undefined));
   protected scene = computed(() => {
     if (!this.data.hasValue()) return null;
@@ -155,6 +175,20 @@ export class Recurring {
     const a = this.cfg.value()!.allocation;
     return { perMonth: a.goals.sinking.perMonth, irregulars: a.annualIrregulars };
   });
+
+  protected async end(i: RecurringItem) {
+    if (this.saving()) return;
+    this.saving.set(true);
+    try {
+      await this.api.dismissNotice(endedKey(i));
+      this.tick.update((n) => n + 1);
+      this.toast.show(`${i.note} marked as ended`);
+    } catch (e: any) {
+      this.toast.show(e?.error?.error ?? 'Save failed', 'err');
+    } finally {
+      this.saving.set(false);
+    }
+  }
 
   protected async submit(e: Event) {
     e.preventDefault();

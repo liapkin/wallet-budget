@@ -1,7 +1,6 @@
 import type { CloseLimit } from './budget.ts';
-import { merchantOf } from './insights.ts';
 import { athensDay } from './month.ts';
-import { daysBetween, median, type RecurringItem } from './recurring.ts';
+import { billName, daysBetween, median, type RecurringItem } from './recurring.ts';
 
 export type Notice = {
   key: string; kind: 'short' | 'twice' | 'limit' | 'missing' | 'rise' | 'large' | 'new' | 'hot' | 'yearly' | 'recap' | 'count';
@@ -40,7 +39,7 @@ export function notices(input: Input): Notice[] {
   // oldest first; refunds are not payments
   const rows = input.rows
     .filter((r) => r.amountCents < 0)
-    .map((r) => ({ ...r, cents: -r.amountCents, day: athensDay(r.dateUtc), merchant: merchantOf(r.note) }))
+    .map((r) => ({ ...r, cents: -r.amountCents, day: athensDay(r.dateUtc), merchant: billName(r.note) }))
     .sort((a, b) => a.day.localeCompare(b.day) || a.id - b.id);
   const recent = (day: string) => daysBetween(day, today) < 14;
 

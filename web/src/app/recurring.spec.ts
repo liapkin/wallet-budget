@@ -56,6 +56,19 @@ describe('recurring', () => {
     expect([...el.querySelectorAll('.kpi .value')].at(-1)!.textContent).toBe('1');
   });
 
+  it('shows a changing amount as a range, and asks about a late bill', async () => {
+    const power = { ...item, merchant: 'power', note: 'Power', cents: 7500, rise: null, range: { lowCents: 4000, highCents: 11_000 } };
+    const el = await show({}, withConfig(10_000), [power, { ...item, merchant: 'old', note: 'Old club', late: true }] as any);
+    const table = el.querySelector('table')!.textContent!;
+    expect(table).toContain(`about ${fmt(7500)}`);
+    expect(table).toContain(`${fmt(4000)} to ${fmt(11_000)}`);
+    expect(table).not.toContain('Old club');
+    el.querySelector<HTMLButtonElement>('[aria-label="Ended: Old club"]')!.click();
+    await tick();
+    const [req] = TestBed.inject(HttpTestingController).match('/api/notices/dismiss');
+    expect(req.request.body).toEqual({ key: 'ended:old:2026-01-05' });
+  });
+
   it('shows the empty state and still the yearly bills', async () => {
     const el = await show({}, withConfig(10_000), []);
     expect(el.textContent).toContain('No recurring payments yet');

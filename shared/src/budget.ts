@@ -48,7 +48,7 @@ export const closeLimits = (caps: Caps | null, groupSpend: Cents): CloseLimit[] 
     return limit > 0 && cents * 5 >= limit * 4 ? [{ group, cents, limit, over: cents > limit }] : [];
   });
 
-const walletGroups = (source: string): string[] | null => (source.startsWith('wallet:') ? source.slice(7).split('+') : null);
+export const walletGroups = (source: string): string[] | null => (source.startsWith('wallet:') ? source.slice(7).split('+') : null);
 
 /** One month's linked records: line key → group → cents spent. A linked record counts only in its line. */
 export type Linked = Record<string, Record<string, number>>;

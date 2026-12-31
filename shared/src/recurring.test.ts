@@ -70,3 +70,39 @@ test('sorted by nextDay then merchant', () => {
   const rows = [...run(MONTHS, 1, 'zeta'), ...run(MONTHS, 1, 'beta'), ...run(['2026-09-03', '2026-10-03', '2026-11-03'], 1, 'omega')];
   assert.deepEqual(recurring(rows, '2026-11-20').map((i) => i.merchant), ['omega', 'beta', 'zeta']);
 });
+
+const power = (day: string, cents: number, note: string) => row(day, cents, note, 'Utilities');
+const POWER = [power('2026-03-10', 8000, 'DEI BILL PAYMENT'), power('2026-04-08', 7000, 'ΠΛΗΡΩΜΗ Δ.Ε.Η.'), power('2026-05-09', 11000, 'ΠΛΗΡΩΜΗ Δ.Ε.Η.'),
+  power('2026-07-12', 4000, 'ΙRΙS-Δ.Ε.Η.'), power('2026-08-10', 7500, 'DΕΙ ΒΙLL ΡΑΥΜΕΝΤ')];
+
+test('a bill group: one bill under several names, changing amounts and a skipped month', () => {
+  const [item, ...rest] = recurring(POWER, '2026-08-15', ['Utilities']);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([item!.merchant, item!.count, item!.cents, item!.range], ['dei', 5, 7500, { lowCents: 4000, highCents: 11000 }]);
+  assert.equal(recurring(POWER, '2026-08-15').length, 0);
+});
+
+test('a renamed company stays one bill, and its other bill stays apart', () => {
+  const rows = [...run(MONTHS.slice(0, 2), 2000, 'COSMO MOBILE TELCO'), ...run(MONTHS, 1300, 'COSMO FIXED TELCO'), row('2026-11-06', 2000, 'TELE MOBILE TELCO')];
+  assert.deepEqual(recurring(rows, '2026-11-20').map((i) => [i.merchant, i.count]), [['cosmo fixed telco', 3], ['tele mobile telco', 3]]);
+});
+
+test('a subscription is found among other purchases of the same shop', () => {
+  const rows = [...run(MONTHS, 899, 'APP STORE'), row('2026-09-20', 4499, 'APP STORE'), row('2026-11-07', 2997, 'APP STORE')];
+  assert.deepEqual(recurring(rows, '2026-11-20').map((i) => [i.merchant, i.cents, i.count]), [['app store 899', 899, 3]]);
+});
+
+test('a bill group without notes is one bill; named shops are not', () => {
+  const rent = MONTHS.map((d, i) => row(d, 40000, i ? '' : 'Rent', 'Rent'));
+  const fuel = MONTHS.map((d, i) => row(d, 5000, `STATION ${'ABC'[i]!.repeat(3)}`, 'Fuel'));
+  assert.deepEqual(recurring([...rent, ...fuel], '2026-11-20', ['Rent', 'Fuel']).map((i) => [i.merchant, i.note, i.count]), [['rent', 'Rent', 3]]);
+});
+
+test('a late bill is marked and leaves the total; a bill every 2 months counts half', () => {
+  assert.equal(recurring(run(MONTHS), '2026-12-10')[0]!.late, undefined);
+  const late = recurring(run(MONTHS), '2026-12-11');
+  assert.equal(late[0]!.late, true);
+  assert.equal(recurringTotal(late), 0);
+  const water = recurring(['2026-06-10', '2026-08-10', '2026-10-10'].map((d) => power(d, 2100, 'WATER CO')), '2026-11-01', ['Utilities']);
+  assert.deepEqual([water[0]!.everyMonths, water[0]!.nextDay, recurringTotal(water)], [2, '2026-12-10', 1050]);
+});

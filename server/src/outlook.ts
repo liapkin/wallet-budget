@@ -4,7 +4,7 @@ import { db, getConfig } from './db.ts';
 import { memo, stored } from './memo.ts';
 import { activeSource, baseRows, bigBuys, incomeByMonth, spendSummary, type BaseRow } from './pipeline.ts';
 import { isSpend, projectMonthEnd, trendToDay } from '../../shared/src/analysis.ts';
-import { capsFor, closeLimits, monthStatus, monthVerdict, type CloseLimit, type Linked } from '../../shared/src/budget.ts';
+import { capsFor, closeLimits, monthStatus, monthVerdict, walletGroups, type CloseLimit, type Linked } from '../../shared/src/budget.ts';
 import { pocket, type CashCount } from '../../shared/src/cash.ts';
 import { classify } from '../../shared/src/classify.ts';
 import { forecast, paydays, usualMonthly, type Forecast } from '../../shared/src/forecast.ts';
@@ -12,7 +12,7 @@ import { merchantOf, monthClose, suggestGroup, type Transfer } from '../../share
 import { athensDay } from '../../shared/src/month.ts';
 import { paydayPlan, type PaydayPlan } from '../../shared/src/payday.ts';
 import { notices, type Notice } from '../../shared/src/notices.ts';
-import { daysBetween, recurring, recurringTotal, type RecurringItem } from '../../shared/src/recurring.ts';
+import { daysBetween, endedKey, recurringBills, recurringTotal, type RecurringItem } from '../../shared/src/recurring.ts';
 import type { Rec } from '../../shared/src/types.ts';
 import type { weeklyText } from '../../shared/src/weekly.ts';
 import { clampedDay, nextYearly, suggestYearly, yearlySetAside } from '../../shared/src/yearly.ts';
@@ -70,9 +70,18 @@ export function suggestsLine(key: string, label: string): (note: string) => bool
 
 const plain = (s: string): string => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
+const dismissedKeys = (): Set<string> => new Set((db.prepare('SELECT key FROM notice_dismissed').all() as { key: string }[]).map((r) => r.key));
+
+/** Bills not marked as ended. A later payment changes `lastDay`, so it brings the bill back. */
+const activeBills = (rows: BaseRow[], today: string) => {
+  const ended = dismissedKeys();
+  const groups = getConfig().coreExpenses.flatMap((l) => walletGroups(l.source) ?? []);
+  return recurringBills(rows, today, groups).filter(({ item }) => !ended.has(endedKey(item)));
+};
+
 export const monthly = (): { items: RecurringItem[]; totalCents: number } =>
   daily('monthly', (today) => {
-    const items = recurring(spendRows(13), today);
+    const items = activeBills(spendRows(13), today).map((b) => b.item);
     return { items, totalCents: recurringTotal(items) };
   });
 
@@ -112,15 +121,15 @@ export const forecastOutlook = (): { account: string | null; forecast: Forecast 
     const spend = spendRows(13);
     const spent = new Set(spend.map((r) => r.id));
     // loans leave the account too
-    const bills = recurring(records(13).filter((r) => r.type === 'Expenses' && (spent.has(r.id) || (excludedGroups.includes(r.grp) && !NOT_BILLS.has(r.grp)))), today);
+    const bills = activeBills(records(13).filter((r) => r.type === 'Expenses' && (spent.has(r.id) || (excludedGroups.includes(r.grp) && !NOT_BILLS.has(r.grp)))), today);
 
-    const billed = new Set(bills.map((b) => b.merchant));
+    const billed = new Set(bills.flatMap((b) => b.rows.map((r) => r.id)));
     const totals: number[] = [];
     for (const back of [1, 2, 3]) {
       const month = monthBack(today, back);
       const rows = spend.filter((r) => r.month === month);
       if (!rows.length || (completeFrom && month < completeFrom)) continue;
-      totals.push(rows.reduce((sum, r) => (billed.has(merchantOf(r.note)) ? sum : sum - r.amountCents), 0));
+      totals.push(rows.reduce((sum, r) => (billed.has(r.id) ? sum : sum - r.amountCents), 0));
     }
 
     const salaryCents = cfg.income.netSalaryPerMonth;
@@ -132,7 +141,7 @@ export const forecastOutlook = (): { account: string | null; forecast: Forecast 
         paydays: paydays(incomeOn(account!, payGroups()), salaryCents, today),
         bonusMonths: cfg.income.bonusMonths,
         salaryCents,
-        bills,
+        bills: bills.map((b) => b.item),
         yearly: cfg.yearlyBills ?? [],
         usualMonthlyCents: usualMonthly(totals),
         // a bonus can come under a note no keyword knows
@@ -224,7 +233,7 @@ export const noticesOutlook = (): Notice[] => {
       limits: limitFacts().limits,
       hasLastMonth: ofMonth(1).length > 0,
       cashCountedOn: count && athensDay(count.at),
-      dismissed: new Set((db.prepare('SELECT key FROM notice_dismissed').all() as { key: string }[]).map((r) => r.key)),
+      dismissed: dismissedKeys(),
     });
   });
 };
@@ -270,6 +279,6 @@ export const weeklyFacts = (): WeeklyFacts =>
     const month = today.slice(0, 7);
     const budget = monthVerdict(cfg, statusOf(month), { day: Number(today.slice(8)), total: daysIn(month), current: true }).level;
     // a late monthly payment still counts as due
-    const billsDue = [...monthly().items, ...nextYearly(cfg.yearlyBills ?? [], today)].filter((b) => daysBetween(today, b.nextDay) <= 6).length;
+    const billsDue = [...monthly().items.filter((i) => !i.late), ...nextYearly(cfg.yearlyBills ?? [], today)].filter((b) => daysBetween(today, b.nextDay) <= 6).length;
     return { budget, billsDue, notices: noticesOutlook().length };
   });

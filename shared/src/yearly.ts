@@ -1,6 +1,5 @@
-import { merchantOf } from './insights.ts';
 import { athensDay } from './month.ts';
-import { daysBetween, type RecurringItem, type RecurringRow } from './recurring.ts';
+import { billName, daysBetween, type RecurringItem, type RecurringRow } from './recurring.ts';
 import type { YearlyBill } from './types.ts';
 
 /** 'YYYY-MM-DD' for a 1-based month (overflow rolls the year), day clamped to month end. */
@@ -19,10 +18,10 @@ export function nextYearly(bills: YearlyBill[], today: string): (YearlyBill & { 
 
 /** Spend that looks yearly. Rows must already be spend without duplicates. */
 export function suggestYearly(rows: RecurringRow[], monthly: RecurringItem[], bills: YearlyBill[], today: string): YearlyBill[] {
-  const known = new Set([...monthly.map((i) => i.merchant), ...bills.map((b) => merchantOf(b.label))]);
+  const known = new Set([...monthly.map((i) => i.merchant), ...bills.map((b) => billName(b.label))]);
   const merchants = new Map<string, { day: string; cents: number; note: string }[]>();
   for (const r of rows) {
-    const merchant = merchantOf(r.note);
+    const merchant = billName(r.note);
     if (!merchant || r.amountCents >= 0 || known.has(merchant)) continue;
     const list = merchants.get(merchant) ?? [];
     list.push({ day: athensDay(r.dateUtc), cents: -r.amountCents, note: r.note });

@@ -107,10 +107,11 @@ export function forecast({ today, balanceCents, paydays, bonusMonths, salaryCent
 
   for (const b of bills) {
     const [y, m, d] = yearMonth(b.nextDay);
-    for (let offset = 0; offset <= months; offset++) {
+    // a late bill can be months behind, so it needs more steps to pass the horizon
+    for (let offset = 0; offset <= months + 6; offset += b.everyMonths ?? 1) {
       const due = clampedDay(y, m + offset, d);
-      // an overdue first payment is still expected; later ones already in the past are not
-      if (!offset || due > today) add(due > today ? due : tomorrow, b.note, -b.cents, 'bill');
+      // a first payment a few days overdue is still expected; a late one was skipped
+      if ((!offset && !b.late) || due > today) add(due > today ? due : tomorrow, b.note, -b.cents, 'bill');
     }
   }
 

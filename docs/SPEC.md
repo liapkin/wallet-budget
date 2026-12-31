@@ -103,11 +103,14 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 
 `shared/src/recurring.ts`, served by `GET /api/recurring`. Input is non-duplicate spend from the 13 months to the current one; excluded groups (e.g. Loan) and Income are not spend and are left out.
 
-- Payments are grouped by merchant: the normalised note (`merchantOf`).
-- A bill needs at least 3 payments in a run that ends at its latest payment. Every gap between consecutive payments is 25 to 36 days, so yearly and weekly bills are not detected.
-- Each amount is within 50% of the run's median.
-- The bill is active only when its latest payment is less than 45 days before today.
-- Next due: the run's most frequent day of month, placed in the last payment's month or one of the two after it, whichever is nearest to one month after the last payment; clamped to month end.
+- Payments are grouped by bill name (`billWords`): the note without payment words, with Greek in Latin letters, so `ΠΛΗΡΩΜΗ Δ.Ε.Η.` and `DEI BILL PAYMENT` are one bill. A renamed company is joined to its old name when it starts within 75 days after the old one stops, in the same group, with two words in common.
+- Bill groups are the Wallet groups that feed core lines. When most payments of such a group have no note, or only its name (rent), the group itself is one bill.
+- A bill needs at least 3 payments in a run that ends at its latest payment. Every gap between consecutive payments is 25 to 36 days, and each amount is within 50% of the run's median.
+- In a bill group the gaps may be 20 to 45 days, with one skipped month when there are more than 3 payments, or all 50 to 75 days (every 2 months) or 80 to 105 (every 3). Amounts may be from a third to three times the median.
+- When a merchant's payments follow no pattern together, those within 2% of one price are tried alone, so a subscription is found among other purchases.
+- When an amount is more than 10% off the median, and it is not a price rise, the bill shows its median and its range.
+- A bill more than 5 days past due is `late`: it leaves the total, and the forecast expects only its next date. It is dropped 45 days after its last payment; in a bill group, 45 days plus 30 for each month of its interval. The Ended button stores `ended:<merchant>:<last day>` in `notice_dismissed`, so a later payment brings the bill back.
+- Next due: the run's most frequent day of month, placed in the month nearest to one interval after the last payment; clamped to month end.
 - Price rise: when all earlier payments are within 1% of their median and the latest is more than 2% above it, the item carries the old and new amounts.
 - Response: items sorted by next due day, then merchant, and their total. The payee is never returned.
 

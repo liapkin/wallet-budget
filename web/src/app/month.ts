@@ -722,7 +722,7 @@ export class Month {
     const { items, yearly } = this.recurring.value();
     const today = athensDay(new Date(this.now()).toISOString());
     return [
-      ...items.map((i) => ({ key: i.merchant, label: i.note, nextDay: i.nextDay, cents: i.cents })),
+      ...items.filter((i) => !i.late).map((i) => ({ key: i.merchant, label: i.note, nextDay: i.nextDay, cents: i.cents })),
       ...(yearly?.bills ?? []).filter((b) => daysBetween(today, b.nextDay) <= 60).map((b) => ({ key: `yearly:${b.label}:${b.nextDay}`, label: b.label, nextDay: b.nextDay, cents: b.cents })),
     ]
       .sort((a, b) => a.nextDay.localeCompare(b.nextDay))
