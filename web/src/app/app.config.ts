@@ -1,6 +1,6 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
-import { NavigationError, PreloadAllModules, provideRouter, withInMemoryScrolling, withNavigationErrorHandler, withPreloading, withViewTransitions } from '@angular/router';
+import { NavigationError, PreloadAllModules, provideRouter, withInMemoryScrolling, withNavigationErrorHandler, withPreloading, withViewTransitions, type ViewTransitionInfo } from '@angular/router';
 import { routes } from './app.routes';
 import { accessInterceptor } from './access';
 import { demoInterceptor } from './ui/demo';
@@ -22,6 +22,11 @@ function isChunkLoadError(error: unknown): boolean {
   return error instanceof Error && (error.name === 'ChunkLoadError' || /dynamically imported module|Importing a module script failed/.test(error.message));
 }
 
+// The add form slides up over the new page; a page fade on top of that flashes and draws the bars over the form.
+export function skipFadeUnderForm({ transition, from, to }: Pick<ViewTransitionInfo, 'transition' | 'from' | 'to'>): void {
+  if (from.queryParamMap.has('add') || to.queryParamMap.has('add')) transition.skipTransition();
+}
+
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
@@ -31,7 +36,7 @@ export const appConfig: ApplicationConfig = {
       withPreloading(PreloadAllModules),
       withNavigationErrorHandler((e) => void reloadOnStaleChunk(e)),
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }),
-      withViewTransitions({ skipInitialTransition: true }),
+      withViewTransitions({ skipInitialTransition: true, onViewTransitionCreated: skipFadeUnderForm }),
     ),
   ],
 };
