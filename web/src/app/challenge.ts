@@ -67,7 +67,7 @@ export class Challenge {
   protected saving = signal(false);
   // secondary information: while loading or after an error there is simply no card
   private data = live({ loader: () => this.api.challenge() });
-  private cfg = live({ loader: () => this.api.config() });
+  private cfg = live({ loader: () => this.api.shownConfig() });
 
   protected shown = computed(() => {
     const c = this.data.hasValue() ? this.data.value() : null;

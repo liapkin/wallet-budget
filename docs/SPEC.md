@@ -381,6 +381,9 @@ Other additions:
 - Monthly recap (Month): "Play recap" for a complete past month with spend, or `?recap=1` on Month. Title, plan and end slides follow the month verdict; spent includes unplanned. Slides: total spent, plan, what changed, biggest single spend, transfers to make or all done.
 - Command palette: Ctrl/Cmd+K opens a search over screens, spending groups and actions.
 - Settings: "Weekly summary", "Bill reminders" and "Payday alert" switches, hosted only; save `weeklySummary`, `billReminders` and `paydayAlert`.
+- Screens show the last answer kept in memory at once and fetch a new one behind it (`Api.view`), so going back never starts empty and Back returns to the same scroll position. After a write the open screen waits for the new answer. The config that is edited and saved is never a kept one. Nothing is stored on the device.
+- Without a connection, or when the network takes over 3 seconds, the app starts from its saved shell and moves between screens already seen this session; a bar says the data may be old, and it updates by itself when the connection returns.
+- Closing the add form returns to the screen it was opened from.
 - Year story: a year review in slides. The running month is excluded from lowest and highest month and from the year on year comparison, which uses the same months of the prior year. `GET /api/year/:y/highlights` (`shared/src/highlights.ts`) adds the place with the most payments (at least 5), days without spending and the longest run, and the biggest one-off purchases. In January the Year screen opens on the year that just ended.
 - Goals: each goal is a coin jar filled to its percentage; one coin once started, the sixth only when the goal is met.
 - Habits: each habit is a plant whose stage follows its streak: 0 at streak 0, 1 at 1, 2 at 3, 3 at 7, 4 at 21. A streak counts back over up to 365 days of log.

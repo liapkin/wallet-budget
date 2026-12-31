@@ -19,12 +19,14 @@ class Host {
   group = shownGroup;
 }
 const show = (challenge: unknown, g?: string) => ((shownGroup = g), mount(Host, { '/api/challenge': challenge, '/api/config': challenge ? { ...cfg, challenge: { group, since: '2026-01-05' } } : cfg }));
-async function sent(): Promise<any> {
+async function sent(saved: unknown = cfg): Promise<any> {
   const http = TestBed.inject(HttpTestingController);
   for (let i = 0; i < 5; i++) {
     await new Promise((r) => setTimeout(r, 0));
-    const req = http.match(() => true).find((r) => r.request.method === 'PUT');
-    if (req) return req.request.body;
+    for (const req of http.match(() => true)) {
+      if (req.request.method === 'PUT') return req.request.body;
+      req.flush(saved as object);
+    }
   }
 }
 
@@ -56,6 +58,6 @@ describe('challenge', () => {
     expect(await sent()).toEqual({ ...cfg, challenge: { group, since: firstMonday(athensDay()) } });
     TestBed.resetTestingModule();
     (await show(running, group)).querySelector('button')!.click();
-    expect(await sent()).toEqual(cfg);
+    expect(await sent({ ...cfg, challenge: { group, since: '2026-01-05' } })).toEqual(cfg);
   });
 });

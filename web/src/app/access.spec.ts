@@ -35,6 +35,22 @@ describe('API access failures', () => {
     expect(access.problem()).toBe('session');
   });
 
+  it('drops the connection notice once an answer comes through, but not an expired session', async () => {
+    const lost = api.meta().catch(() => undefined);
+    http.expectOne('/api/meta').error(new ProgressEvent('error'));
+    await lost;
+    expect(access.problem()).toBe('connection');
+    const back = api.meta();
+    http.expectOne('/api/meta').flush({});
+    await back;
+    expect(access.problem()).toBeNull();
+    access.problem.set('session');
+    const other = api.owed();
+    http.expectOne('/api/owed').flush([]);
+    await other;
+    expect(access.problem()).toBe('session');
+  });
+
   it('keeps validation 403 errors out of session handling', async () => {
     const request = api.saveConfig({} as never).catch(() => undefined);
     http.expectOne('/api/config').flush({ error: 'Invalid config' }, { status: 403, statusText: 'Forbidden' });

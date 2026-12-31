@@ -41,7 +41,7 @@ const FIRST = 12;
   `,
   template: `
     <div class="page-head"><h1>Forecast</h1></div>
-    @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> }
+    @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> } @else if (waiting()) { <div class="scene-wait skeleton"></div> }
     @if (view(); as f) {
       <div class="kpis">
         <div class="kpi">
@@ -63,6 +63,10 @@ const FIRST = 12;
       @if (f.belowZeroDay) {
         <p class="err run-out">Money runs out on {{ day(f.belowZeroDay) }}{{ f.nextPayday ? ', before the next payday.' : '.' }}</p>
       }
+    } @else if (waiting()) {
+      <div class="kpis" aria-hidden="true">
+        @for (label of ['Safe to spend', 'Lowest point', 'Next payday']; track label) { <div class="kpi"><div class="label">{{ label }}</div><div class="value">&nbsp;</div><div class="sub">&nbsp;</div></div> }
+      </div>
     }
     <app-payday-plan [auto]="false" />
 
@@ -147,7 +151,7 @@ export class Forecast {
   protected chartHeight = computed(() => (phone() ? 240 : 320));
 
   protected data = live({ loader: () => this.api.forecast() });
-  private cfg = live({ loader: () => this.api.config() });
+  private cfg = live({ loader: () => this.api.shownConfig() });
   private summary = live({ loader: () => this.api.summary() });
   private actuals = live({ loader: () => this.api.actuals() });
   protected moneyError = computed(() => !!(this.cfg.error() || this.summary.error() || this.actuals.error()));
@@ -160,6 +164,8 @@ export class Forecast {
     return this.all() ? events : events.slice(0, FIRST);
   });
 
+  /** The first load, not a refresh: until then its space is kept. */
+  protected waiting = computed(() => this.data.status() === 'loading' || (!!this.view() && this.cfg.status() === 'loading'));
   protected scene = computed(() => {
     const f = this.view();
     if (!f || !this.cfg.hasValue()) return null;

@@ -29,7 +29,7 @@ describe('Records Wallet guard', () => {
         provideHttpClient(),
         { provide: Api, useValue: api },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) }, queryParamMap: of(convertToParamMap({})) } },
-        { provide: Router, useValue: { navigate: async () => true } },
+        { provide: Router, useValue: { navigate: async () => true, currentNavigation: () => null } },
       ],
     });
   });
@@ -75,7 +75,7 @@ describe('Records quick entry and group guess', () => {
       accounts: async () => [{ id: 'a1', name: 'Main', balanceCents: 0, currency: 'EUR', updatedAt: '' }],
       walletCategories: async () => [{ id: 'c1', name: 'Cafe', parent: '' }, { id: 'c2', name: 'Fuel', parent: '' }],
       records: async () => [],
-      config: async () => ({ wallet: { groups: ['Takeout', 'Groceries'] } }),
+      shownConfig: async () => ({ wallet: { groups: ['Takeout', 'Groceries'] } }),
       suggest: vi.fn(async () => ({ group: 'Takeout', category: 'Cafe' })),
       addRecord: vi.fn(async () => ({ id: 9, grp: 'Other' })),
       setGroup: vi.fn(async () => ({})),
@@ -232,5 +232,30 @@ describe('Records core link badge', () => {
     const el = await mount(Records, { '/api/records': [row(1, { coreKey: line.key }), row(2)] });
     const badges = [...el.querySelectorAll('.badge.core')].map((b) => b.textContent);
     expect(badges).toEqual([`Core: ${line.label}`]);
+  });
+});
+
+describe('Records add form opened from another screen', () => {
+  const open = async (from: string) => {
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+    const nothing = async () => [];
+    TestBed.configureTestingModule({ providers: [
+      provideHttpClient(), provideRouter([{ path: 'records', component: Records }, { path: 'month', children: [] }]),
+      { provide: Api, useValue: { meta: async () => ({ groups: [], excludedGroups: [], accounts: [], months: [] }), accounts: nothing, walletCategories: nothing, records: nothing, shownConfig: async () => config() } },
+    ] });
+    const harness = await RouterTestingHarness.create(from);
+    await harness.navigateByUrl('/records?add=1');
+    await harness.fixture.whenStable();
+    const back = vi.spyOn(TestBed.inject(Location), 'back').mockImplementation(() => undefined);
+    harness.fixture.nativeElement.querySelector('dialog').dispatchEvent(new Event('close'));
+    return back;
+  };
+
+  it('goes back there when it closes', async () => {
+    expect(await open('/month')).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays when Records was already open', async () => {
+    expect(await open('/records')).not.toHaveBeenCalled();
   });
 });

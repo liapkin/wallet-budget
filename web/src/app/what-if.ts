@@ -112,7 +112,7 @@ export class WhatIfCard {
   protected day = isoDay;
   protected phone = phone;
   protected currencySymbol = currencySymbol;
-  private cfg = live({ loader: () => this.api.config() });
+  private cfg = live({ loader: () => this.api.shownConfig() });
   private accounts = live({ loader: () => this.api.accounts() });
 
   protected bill = signal<string | null>(null);

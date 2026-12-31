@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, HostListener, inje
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router, Scroll, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { currency, dayLabel, fmt } from './format';
 import { Api } from './api';
 import { Brand } from './ui/brand';
@@ -13,6 +13,7 @@ import { Pip } from './ui/pip';
 import { hidden, togglePrivacy } from './ui/privacy';
 import { cycleTheme, theme, themeLabel } from './ui/theme';
 import { live, Refresh } from './ui/refresh';
+import { scrollBackTo } from './ui/scroll-back';
 import { sheetSwipe } from './ui/sheet';
 import { Toasts } from './ui/toast';
 import { Access } from './access';
@@ -65,6 +66,7 @@ export class App {
   protected title = signal('');
   /** Pull-to-refresh distance in px, 0 when idle. */
   protected pull = signal(0);
+  protected refreshing = signal(false);
   private pullY: number | null = null;
   private dialog = viewChild<ElementRef<HTMLDialogElement>>('navDialog');
   private moreBtn = viewChild<ElementRef<HTMLButtonElement>>('moreBtn');
@@ -87,10 +89,20 @@ export class App {
   protected meta = live({ loader: () => this.api.meta() });
 
   constructor() {
-    inject(DestroyRef).onDestroy(sheetSwipe());
+    const destroyed = inject(DestroyRef);
+    destroyed.onDestroy(sheetSwipe());
+    // the balances hang from the top bar, so they go when the page moves; not a HostListener, as each one runs change detection
+    const hideBalances = () => document.querySelector<HTMLElement>('#balances:popover-open')?.hidePopover();
+    if ('popover' in HTMLElement.prototype) {
+      window.addEventListener('scroll', hideBalances, { passive: true });
+      destroyed.onDestroy(() => window.removeEventListener('scroll', hideBalances));
+    }
     const router = inject(Router);
     const labels = new Map(NAV.flatMap((g) => g.items.map((i) => [i.path, i.label] as const)));
     router.events.subscribe((e) => {
+      if (e instanceof NavigationStart) this.api.waitForNew = false;
+      // the router scrolls once, often before the screen has its height back; this comes after it
+      if (e instanceof Scroll && e.position) requestAnimationFrame(() => scrollBackTo(e.position![1]));
       this.closeMenu();
       if (!(e instanceof NavigationEnd)) return;
       const path = e.urlAfterRedirects.split(/[/?#]/)[1];
@@ -195,6 +207,22 @@ export class App {
     if (!go) return;
     navigator.vibrate?.(10);
     if (this.refresh.walletAvailable()) return void this.refresh.fetchWallet();
+    this.api.clearCache();
+    this.refresh.tick.update((n) => n + 1);
+    void this.showRefreshing();
+  }
+
+  /** Turns until everything asked for has come, and at least long enough to be seen. */
+  private async showRefreshing() {
+    this.refreshing.set(true);
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    await wait(500);
+    while (this.api.loading() > 0) await wait(100);
+    this.refreshing.set(false);
+  }
+
+  @HostListener('window:online')
+  onOnline() {
     this.api.clearCache();
     this.refresh.tick.update((n) => n + 1);
   }

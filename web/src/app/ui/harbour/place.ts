@@ -47,6 +47,8 @@ const NEUTRAL: Partial<Record<Place['kind'], Place>> = {
     canvas { position: absolute; left: 0; top: 0; display: block; image-rendering: pixelated; cursor: pointer; touch-action: manipulation; }
     .say { display: flex; flex-direction: column; justify-content: center; min-height: 4.75rem; box-sizing: border-box; padding: var(--sp-3) var(--sp-4); border-top: 3px solid #2a2320; }
     @container (min-width: ${WIDE}px) { .picture { height: 228px; } }
+    /* a phone on its side has no room for the picture */
+    @media (max-height: 500px) and (orientation: landscape) { .picture { display: none; } .say { min-height: 0; border-top: 0; } }
     p { margin: 0; font-weight: 700; font-size: var(--fs-lg); line-height: 1.35; text-wrap: balance; }
     small { display: block; margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); text-wrap: pretty; }
   `,

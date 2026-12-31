@@ -2,6 +2,7 @@
   "id": "/",
   "name": "Budget tracker",
   "short_name": "Budget",
+  "description": "Spending against a monthly budget, from bank records",
   "start_url": "/month",
   "scope": "/",
   "display": "standalone",

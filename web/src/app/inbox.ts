@@ -1,11 +1,11 @@
-import { Component, ElementRef, afterRenderEffect, computed, effect, inject, resource, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { Api, type CashSplit, type Row } from './api';
 import { currencySymbol, dayLabel, fmt, groupColor, groupDot, HOLLOW, parseMoney } from './format';
 import { burst } from './ui/burst';
 import { Combo, type ComboOption } from './ui/combo';
 import { MoneyInput } from './ui/money-input';
 import { Pip } from './ui/pip';
-import { Refresh } from './ui/refresh';
+import { live, Refresh } from './ui/refresh';
 import { Toast } from './ui/toast';
 import { phone } from './ui/viewport';
 
@@ -19,9 +19,9 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
   template: `
     <div class="page-head"><h1>Inbox</h1></div>
     <div class="seg" role="group" aria-label="Inbox">
-      <button type="button" [class.on]="tab() === 'dups'" (click)="tab.set('dups')">{{ phone() ? 'Duplicates' : 'Possible duplicates' }} {{ count(dups.value()?.length ?? 0) }}</button>
-      <button type="button" [class.on]="tab() === 'cash'" (click)="tab.set('cash')">Cash {{ count((cash.value()?.items?.length ?? 0) + (splits.value()?.items?.length ?? 0)) }}</button>
-      <button type="button" [class.on]="tab() === 'unc'" (click)="tab.set('unc')">To check {{ count(unc.value()?.length ?? 0) }}</button>
+      <button type="button" [class.on]="tab() === 'dups'" (click)="tab.set('dups')">{{ phone() ? 'Duplicates' : 'Possible duplicates' }} {{ dups.hasValue() ? count(dups.value()!.length) : '' }}</button>
+      <button type="button" [class.on]="tab() === 'cash'" (click)="tab.set('cash')">Cash {{ cash.hasValue() && splits.hasValue() ? count(cash.value()!.items.length + splits.value()!.items.length) : '' }}</button>
+      <button type="button" [class.on]="tab() === 'unc'" (click)="tab.set('unc')">To check {{ unc.hasValue() ? count(unc.value()!.length) : '' }}</button>
     </div>
 
     @if (tab() === 'dups') {
@@ -253,11 +253,11 @@ export class Inbox {
   protected bulkGroup = signal<string | null>(null);
   protected kw = signal<{ id: number; keyword: string; group: string } | null>(null);
 
-  protected meta = resource({ params: () => this.refresh.tick(), loader: () => this.api.meta() });
-  protected dups = resource({ params: () => this.refresh.tick(), loader: () => this.api.possibleDuplicates() });
-  protected cash = resource({ params: () => this.refresh.tick(), loader: () => this.api.cashTopups() });
-  protected splits = resource({ params: () => this.refresh.tick(), loader: () => this.api.cashSplits() });
-  protected unc = resource({ params: () => this.refresh.tick(), loader: () => this.api.unclassified() });
+  protected meta = live({ loader: () => this.api.meta() });
+  protected dups = live({ loader: () => this.api.possibleDuplicates() });
+  protected cash = live({ loader: () => this.api.cashTopups() });
+  protected splits = live({ loader: () => this.api.cashSplits() });
+  protected unc = live({ loader: () => this.api.unclassified() });
 
   protected groupOptions = computed<ComboOption[]>(() =>
     (this.meta.value()?.groups ?? []).map((g) => ({ value: g, label: g, ...groupDot(g) })));

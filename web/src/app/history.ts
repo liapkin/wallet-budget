@@ -1,4 +1,4 @@
-import { Component, computed, inject, resource, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { axisEuro, currencySymbol, fmt } from './format.ts';
 import { athensDay } from '../../../shared/src/month.ts';
 import { byYear, type Cell } from '../../../shared/src/summary.ts';
@@ -8,7 +8,7 @@ import { ChartView } from './ui/chart';
 import { Icon } from './ui/icons';
 import { isDark } from './ui/theme';
 import { Pip } from './ui/pip';
-import { Refresh } from './ui/refresh';
+import { live } from './ui/refresh';
 import { phone } from './ui/viewport';
 
 const COUNTED = ['Takeout', 'Kiosk'];
@@ -186,9 +186,8 @@ export class History {
   protected daily = signal(true);
   protected range = signal(12);
   private api = inject(Api);
-  private tick = inject(Refresh).tick;
-  protected data = resource({ params: () => this.tick(), loader: () => this.api.summary() });
-  protected meta = resource({ params: () => this.tick(), loader: () => this.api.meta() });
+  protected data = live({ loader: () => this.api.summary() });
+  protected meta = live({ loader: () => this.api.meta() });
   private excluded = computed(() => new Set([...(this.meta.value()?.excludedGroups ?? []), 'Income']));
   protected cols = computed(() => (this.meta.value()?.groups ?? []).filter((g) => !this.excluded().has(g)));
 

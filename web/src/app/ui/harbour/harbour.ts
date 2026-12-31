@@ -48,6 +48,8 @@ const remembered = () => { try { const v = localStorage.getItem(KEY); return v =
     .say > div { flex: 1; min-width: 0; }
     .extent { flex: none; font-size: var(--fs-sm); }
     @media (min-width: 641px) { .say { min-height: 0; } }
+    /* a phone on its side has no room for the picture */
+    @media (max-height: 500px) and (orientation: landscape) { .scene, .extent { display: none; } .say { min-height: 0; border-top: 0; } }
     p { margin: 0; font-weight: 700; font-size: var(--fs-lg); line-height: 1.35; text-wrap: balance; }
     small { display: block; margin-top: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); text-wrap: pretty; }
   `,

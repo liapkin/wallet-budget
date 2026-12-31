@@ -1,6 +1,6 @@
 @if (access.problem(); as problem) {
   <section class="access-alert" role="alert">
-    <span>{{ problem === 'session' ? 'Session expired. Reload to sign in again.' : 'Cannot connect to Budget tracker. Check your connection, then reload.' }}</span>
+    <span>{{ problem === 'session' ? 'Session expired. Reload to sign in again.' : 'No connection. What you see may be old; it updates when you are back online.' }}</span>
     <button class="primary" type="button" (click)="access.reload()">{{ problem === 'session' ? 'Reload and sign in' : 'Reload' }}</button>
   </section>
 }
@@ -79,7 +79,8 @@
 } @else {
   <aside class="side"><ng-container [ngTemplateOutlet]="balChip" /><ng-container [ngTemplateOutlet]="navContent" /></aside>
 }
-@if (pull() > 0) { <div class="ptr" [class.go]="pull() >= 60" [style.transform]="'translateY(' + pull() + 'px)'" [style.opacity]="pull() / 60" aria-hidden="true"><app-icon name="refresh" [size]="18" /></div> }
+@if (refreshing()) { <div class="ptr busy" role="status" aria-label="Refreshing"><app-icon name="refresh" [size]="18" /></div> }
+@else if (pull() > 0) { <div class="ptr" [class.go]="pull() >= 60" [style.transform]="'translateY(' + pull() + 'px)'" [style.opacity]="pull() / 60" aria-hidden="true"><app-icon name="refresh" [size]="18" /></div> }
 <main>
   @if (ready()) {
     <router-outlet />

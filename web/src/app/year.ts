@@ -1,20 +1,13 @@
-import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, resource, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
 import { athensDay } from '../../../shared/src/month.ts';
+import { Api } from './api';
 import { fmt, groupColor, monthLabel } from './format';
 import { Icon } from './ui/icons';
 import { Pip } from './ui/pip';
-import { Refresh } from './ui/refresh';
+import { live } from './ui/refresh';
 import { Roll } from './ui/roll';
 import { YearStory } from './year-story';
-
-type YearData = {
-  year: number; totalCents: number; prevTotalCents: number;
-  groups: { group: string; cents: number; prevCents: number; deltaCents: number }[];
-  best: { month: string; cents: number } | null; worst: { month: string; cents: number } | null;
-};
 
 /** In January the year worth looking at is the one that just ended. */
 export const yearToShow = (today: string): number => +today.slice(0, 4) - (today.slice(5, 7) === '01' ? 1 : 0);
@@ -88,12 +81,8 @@ export class Year {
   protected abs = Math.abs;
   protected sign = (n: number) => (n > 0 ? '+' : n < 0 ? '-' : '');
   protected year = signal(yearToShow(athensDay()));
-  private http = inject(HttpClient);
-  private tick = inject(Refresh).tick;
-  protected data = resource({
-    params: () => ({ y: this.year(), t: this.tick() }),
-    loader: ({ params }) => firstValueFrom(this.http.get<YearData>(`/api/year/${params.y}`)),
-  });
+  private api = inject(Api);
+  protected data = live({ params: () => this.year(), loader: ({ params }) => this.api.year(params) });
   /** Button that opened the story; focus returns to it. */
   protected opener = signal<HTMLElement | null>(null);
   protected play(e: Event) {

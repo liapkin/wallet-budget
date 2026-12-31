@@ -1,9 +1,6 @@
-import { HttpClient } from '@angular/common/http';
-import { Component, computed, inject, resource } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
-import type { Account } from './api';
+import { Component, computed, inject } from '@angular/core';
+import { Api, type BalanceSnap as Snap } from './api';
 import { savingsAccounts } from '../../../shared/src/budget.ts';
-import type { Config } from '../../../shared/src/types.ts';
 import { axisEuro, currencySymbol, fmt } from './format';
 import { networthPlace } from './place-facts';
 import { PlaceScene } from './ui/harbour/place';
@@ -11,11 +8,9 @@ import { COIN_STACK } from './ui/sprites';
 import { ChartView } from './ui/chart';
 import { Px } from './ui/pixels';
 import { hidden } from './ui/privacy';
-import { Refresh } from './ui/refresh';
+import { live } from './ui/refresh';
 import { Roll } from './ui/roll';
 import { phone } from './ui/viewport';
-
-type Snap = { day: string; account: string; balanceCents: number };
 
 export type Column = { name: string; cents: number; coins: number; pct: number };
 
@@ -106,16 +101,10 @@ export class NetWorth {
   protected hidden = hidden;
   protected coin = COIN_STACK;
   protected chartH = computed(() => (phone() ? 260 : 320));
-  private http = inject(HttpClient);
-  private tick = inject(Refresh).tick;
-  protected data = resource({
-    params: () => this.tick(),
+  private api = inject(Api);
+  protected data = live({
     loader: async () => {
-      const [accounts, history, cfg] = await Promise.all([
-        firstValueFrom(this.http.get<Account[]>('/api/accounts')),
-        firstValueFrom(this.http.get<Snap[]>('/api/balances/history')),
-        firstValueFrom(this.http.get<Config>('/api/config')),
-      ]);
+      const [accounts, history, cfg] = await Promise.all([this.api.accounts(), this.api.balanceHistory(), this.api.shownConfig()]);
       return { accounts, history, cfg };
     },
   });

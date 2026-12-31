@@ -207,7 +207,7 @@ label.switch input:checked::after { transform: translateX(1rem); }
 /* Toast */
 .toast-stack { position: fixed; inset: auto var(--sp-4) var(--sp-4) auto; margin: 0; border: 0; padding: 0; background: none; overflow: visible; z-index: 100; display: flex; flex-direction: column; gap: var(--sp-2); max-width: calc(100vw - 2rem); }
 .toast { padding: var(--sp-3) var(--sp-4); background: var(--text); color: var(--bg); border-radius: var(--r); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); border-left: 4px solid var(--good); }
-.toast.err { border-left-color: var(--bad); }
+.toast.err { border-left-color: var(--bad); color: var(--bg); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
 .toast.toast-enter { animation: toast-in 0.2s ease-out; }
@@ -384,3 +384,10 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 /* a page head with only buttons on the phone: Pip's scene still comes first */
 @media (max-width: 800px) { .lead { display: flex; flex-direction: column; } .lead > app-place { order: -1; } }
+/* a phone on its side: the bars scroll away with the page */
+@media (max-height: 500px) and (max-width: 800px) and (orientation: landscape) { header.topbar.topbar { position: static; } }
+
+/* Stands in for <app-place> while its data loads, as high as the picture, so what follows stays put */
+.scene-wait { height: calc(170px + 4.75rem); margin-bottom: var(--sp-4); }
+@media (min-width: 1160px) { .scene-wait { height: calc(234px + 4.75rem); } }
+@media (max-height: 500px) and (orientation: landscape) { .scene-wait { height: 4.75rem; } }

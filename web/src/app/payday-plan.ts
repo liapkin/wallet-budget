@@ -79,6 +79,8 @@ import { Toast } from './ui/toast';
         @if (p.shortCents) { <p class="err short">Short by {{ fmt(p.shortCents) }} before the next payday.</p> }
         @if (moves().length) { <p class="muted how">Make the transfers in your bank, then tick them here.</p> }
       </section>
+    } @else if (!auto() && data.status() === 'loading') {
+      <div class="card" role="status" aria-label="Loading"><div class="skeleton" style="height: 20rem"></div></div>
     }
   `,
 })

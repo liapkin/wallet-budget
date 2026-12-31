@@ -37,6 +37,7 @@ export class Refresh {
   private resumeChecked = false;
 
   constructor() {
+    this.api.onNewer = () => this.tick.update((n) => n + 1);
     inject(DestroyRef).onDestroy(() => {
       this.cancelPolling();
       this.syncing.set(false);

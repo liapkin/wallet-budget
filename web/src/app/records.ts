@@ -17,13 +17,13 @@ import { MonthPicker } from './ui/month-picker';
 import { Pip } from './ui/pip';
 import { recordsPlace } from './place-facts';
 import { PlaceScene } from './ui/harbour/place';
-import { Refresh } from './ui/refresh';
+import { live, Refresh } from './ui/refresh';
 import { Toast } from './ui/toast';
 import { phone } from './ui/viewport';
 
 type Prefill = NonNullable<ReturnType<typeof parseEntry>> & { when?: string };
 
-const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 'Request failed');
+const errMsg = (e: any) => e?.status === 0 ? 'No connection. Nothing was saved.' : e?.error?.error ?? (e instanceof Error ? e.message : 'Request failed');
 
 @Component({
   selector: 'app-records',
@@ -37,7 +37,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
         <button class="primary add" [attr.aria-label]="phone() ? 'Add expense' : null" (click)="openAdd()"><app-icon name="plus" [size]="16" /> {{ phone() ? 'Add' : 'Add expense' }}</button>
       </div>
     </div>
-    @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> }
+    @if (scene(); as s) { <app-place [place]="s.place" [mood]="s.mood" [message]="s.message" [sub]="s.sub" /> } @else if (sceneSoon()) { <div class="scene-wait skeleton"></div> }
 
     <div class="filters">
       <input class="search desk" type="search" placeholder="Search notes" aria-label="Search notes" [value]="searchText()" (input)="onSearch($event)" />
@@ -64,6 +64,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
       <button class="chip unclassified" [class.on]="group() === 'Other'" (click)="toggle('Other')"><span class="dot" [style.--dot]="color('Other')"></span>Unclassified</button>
     </div>
 
+    @if (rows.hasValue()) {
     <div class="summary">
       <div class="stat"><span class="label">Records</span><span class="value">{{ visible().length }}</span></div>
       <div class="stat"><span class="label">Spend</span><span class="value">{{ fmt(totals().spend) }}</span></div>
@@ -71,6 +72,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
       @if (searchText()) { <button class="chip" type="button" [class.on]="allMonths()" [attr.aria-pressed]="allMonths()" (click)="allMonths.set(!allMonths())">All months</button> }
       @if (group() || account() || searchText()) { <button class="link clear" (click)="clear()">Clear filters</button> }
     </div>
+    }
 
     @if (rows.isLoading() && !rows.hasValue()) {
       <div class="skeleton" style="height: 12rem"></div>
@@ -134,7 +136,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
     }
     @if (phone()) { <button type="button" class="export" [disabled]="!visible().length" (click)="exportCsv()">Export CSV</button> }
 
-    <dialog #dlg (click)="onBackdrop($event)">
+    <dialog #dlg (click)="onBackdrop($event)" (close)="closedAdd()">
       <form (submit)="add($event)">
         <h2>{{ review() ? 'Review' : addLabel() }}</h2>
         <div class="seg" [hidden]="!!review()" role="group" aria-label="Type">
@@ -230,7 +232,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
       /* toolbar: the header, filters and phone filters flow as one wrapping row set */
       .top { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); }
       .top .page-head, .top .actions, .filters, .phone-filters { display: contents; }
-      app-place { flex: 1 0 100%; margin: 0; }
+      app-place, .scene-wait { flex: 1 0 100%; margin: 0; }
       app-month-picker { order: 1; flex: 1; }
       app-month-picker ::ng-deep .mp { display: flex; }
       app-month-picker ::ng-deep .lbl { flex: 1; min-width: 0; }
@@ -331,16 +333,16 @@ export class Records {
   protected pickedGroup = signal<string | null>(null);
   protected catPicked = false;
 
-  protected meta = resource({ params: () => this.refresh.tick(), loader: () => this.api.meta() });
-  protected accounts = resource({ params: () => this.refresh.tick(), loader: () => this.api.accounts() });
+  protected meta = live({ loader: () => this.api.meta() });
+  protected accounts = live({ loader: () => this.api.accounts() });
   protected categories = resource({ params: () => this.refresh.walletAvailable() ? true : undefined, loader: () => this.api.walletCategories() });
-  protected rows = resource({
+  protected rows = live({
     // ponytail: all-months search loads every record and filters here; add a server note filter with a limit if it gets slow
-    params: computed(() => ({ month: this.allMonths() && this.search() ? '' : this.month(), group: this.group(), account: this.account(), tick: this.refresh.tick() })),
-    loader: ({ params: { tick, ...p } }) => this.api.records(p),
+    params: computed(() => ({ month: this.allMonths() && this.search() ? '' : this.month(), group: this.group(), account: this.account() })),
+    loader: ({ params }) => this.api.records(params),
   });
 
-  private config = resource({ params: () => this.refresh.tick(), loader: () => this.api.config() });
+  private config = live({ loader: () => this.api.shownConfig() });
   private configGroups = computed(() => (this.config.hasValue() ? this.config.value()!.wallet.groups : []));
   protected coreLabel = (r: Row) =>
     r.coreKey && this.config.hasValue() ? this.config.value()!.coreExpenses?.find((l) => l.key === r.coreKey)?.label : undefined;
@@ -384,8 +386,10 @@ export class Records {
     for (const r of this.rows.value() ?? []) if (r.note) n.set(r.note, (n.get(r.note) ?? 0) + 1);
     return [...n].sort((a, b) => b[1] - a[1]).slice(0, 50).map(([note]) => note);
   });
+  private filtered = computed(() => !!(this.searchText() || this.group() || this.account()));
+  protected sceneSoon = computed(() => !this.filtered() && this.rows.status() === 'loading');
   protected scene = computed(() => {
-    if (this.searchText() || this.group() || this.account() || !this.rows.hasValue()) return null;
+    if (this.filtered() || !this.rows.hasValue()) return null;
     return recordsPlace(this.rows.value()!.filter((r) => !r.isDup), this.month());
   });
   protected totals = computed(() => {
@@ -535,6 +539,14 @@ export class Records {
 
   private readAddToWallet() {
     try { return localStorage.getItem(storageKey('addToWallet')) === '1'; } catch { return false; }
+  }
+
+  /** The screen the add form was opened from, when that is not Records: closing the form goes back there. */
+  private elsewhere = !!inject(Router).currentNavigation()?.previousNavigation && this.route.snapshot.queryParamMap.get('add') === '1';
+  protected closedAdd() {
+    if (!this.elsewhere) return;
+    this.elsewhere = false;
+    this.location.back();
   }
 
   protected onBackdrop(e: MouseEvent) {

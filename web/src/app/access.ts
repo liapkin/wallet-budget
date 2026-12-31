@@ -1,6 +1,6 @@
-import { HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpEventType, type HttpInterceptorFn } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { catchError, throwError } from 'rxjs';
+import { catchError, tap, throwError } from 'rxjs';
 
 export type AccessProblem = 'connection' | 'session';
 
@@ -12,6 +12,11 @@ export class Access {
     if (error.status === 401 || this.isHtml(error)) this.problem.set('session');
     else if (error.status === 403) return;
     else if (error.status === 0 && this.problem() !== 'session') this.problem.set('connection');
+  }
+
+  /** An answer came through, so the connection is back. */
+  answered() {
+    if (this.problem() === 'connection') this.problem.set(null);
   }
 
   reload() {
@@ -27,7 +32,7 @@ export class Access {
 
 export const accessInterceptor: HttpInterceptorFn = (request, next) => {
   const access = inject(Access);
-  return next(request).pipe(catchError((error: unknown) => {
+  return next(request).pipe(tap((event) => { if (event.type === HttpEventType.Response) access.answered(); }), catchError((error: unknown) => {
     if (request.url.startsWith('/api/') && error instanceof HttpErrorResponse) access.report(error);
     return throwError(() => error);
   }));

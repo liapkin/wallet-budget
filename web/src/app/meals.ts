@@ -86,9 +86,9 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
     @if (draft(); as c) {
       <div class="card targets">
         <h2>Daily targets</h2>
-        <label>Body weight (kg) <input aria-label="Body weight (kg)" type="number" min="0" step="any" [value]="c.diet.bodyWeightKg" (input)="setTarget('bodyWeightKg', $event)" /></label>
-        <label>Protein (g/kg) <input aria-label="Protein (g/kg)" type="number" min="0" step="any" [value]="c.diet.proteinPerKg" (input)="setTarget('proteinPerKg', $event)" /></label>
-        <label>Energy (kcal/day) <input aria-label="Energy (kcal/day)" type="number" min="0" step="any" [value]="c.diet.energyTargetKcal" (input)="setTarget('energyTargetKcal', $event)" /></label>
+        <label>Body weight (kg) <input aria-label="Body weight (kg)" type="number" inputmode="decimal" min="0" step="any" [value]="c.diet.bodyWeightKg" (input)="setTarget('bodyWeightKg', $event)" /></label>
+        <label>Protein (g/kg) <input aria-label="Protein (g/kg)" type="number" inputmode="decimal" min="0" step="any" [value]="c.diet.proteinPerKg" (input)="setTarget('proteinPerKg', $event)" /></label>
+        <label>Energy (kcal/day) <input aria-label="Energy (kcal/day)" type="number" inputmode="decimal" min="0" step="any" [value]="c.diet.energyTargetKcal" (input)="setTarget('energyTargetKcal', $event)" /></label>
         <label><input type="checkbox" [checked]="c.diet.energyTargetIsPlaceholder" (change)="setPlaceholder($event)" /> Energy target is a placeholder</label>
       </div>
       <div class="kpis">
@@ -233,11 +233,11 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
                   @for (r of ingredientsForMeal(meal); track $index) {
                     <tr>
                       <td><input [attr.aria-label]="meal + ' ingredient name ' + (r.i + 1)" [value]="r.ing.ingredient" (input)="setName(r.i, val($event))" /></td>
-                      <td data-label="Grams"><input type="number" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' grams'" [value]="r.ing.grams" (input)="setNum(r.i, 'grams', $event)" /></td>
-                      <td data-label="Protein /100g"><input type="number" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' protein g per 100g'" [value]="r.ing.proteinPer100g" (input)="setNum(r.i, 'proteinPer100g', $event)" /></td>
-                      <td data-label="kcal /100g"><input type="number" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' kcal per 100g'" [value]="r.ing.kcalPer100g" (input)="setNum(r.i, 'kcalPer100g', $event)" /></td>
-                      <td data-label="Carbs /100g"><input type="number" min="0" step="any" placeholder="Not set" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' carbs g per 100g'" [value]="r.ing.carbsPer100g ?? ''" (input)="setNum(r.i, 'carbsPer100g', $event)" /></td>
-                      <td data-label="Fat /100g"><input type="number" min="0" step="any" placeholder="Not set" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' fat g per 100g'" [value]="r.ing.fatPer100g ?? ''" (input)="setNum(r.i, 'fatPer100g', $event)" /></td>
+                      <td data-label="Grams"><input type="number" inputmode="decimal" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' grams'" [value]="r.ing.grams" (input)="setNum(r.i, 'grams', $event)" /></td>
+                      <td data-label="Protein /100g"><input type="number" inputmode="decimal" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' protein g per 100g'" [value]="r.ing.proteinPer100g" (input)="setNum(r.i, 'proteinPer100g', $event)" /></td>
+                      <td data-label="kcal /100g"><input type="number" inputmode="decimal" min="0" step="any" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' kcal per 100g'" [value]="r.ing.kcalPer100g" (input)="setNum(r.i, 'kcalPer100g', $event)" /></td>
+                      <td data-label="Carbs /100g"><input type="number" inputmode="decimal" min="0" step="any" placeholder="Not set" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' carbs g per 100g'" [value]="r.ing.carbsPer100g ?? ''" (input)="setNum(r.i, 'carbsPer100g', $event)" /></td>
+                      <td data-label="Fat /100g"><input type="number" inputmode="decimal" min="0" step="any" placeholder="Not set" [attr.aria-label]="meal + ' ' + r.ing.ingredient + ' fat g per 100g'" [value]="r.ing.fatPer100g ?? ''" (input)="setNum(r.i, 'fatPer100g', $event)" /></td>
                       <td><button class="icon danger" (click)="removeIngredient(r.i)" [attr.aria-label]="'Delete ' + r.ing.ingredient + ' from ' + meal">−</button></td>
                     </tr>
                   }

@@ -434,13 +434,13 @@ export const spendingMore = signal(false);
           }
         </div>
       } @else {
-        @if (current()) { <app-challenge data-slide /> }
         <div class="hero kpis" data-slide>
           <ng-container [ngTemplateOutlet]="spendKpi" />
           <ng-container [ngTemplateOutlet]="funKpi" />
           <ng-container [ngTemplateOutlet]="takeoutKpi" />
           <ng-container [ngTemplateOutlet]="investKpi" />
         </div>
+        @if (current()) { <app-challenge data-slide /> }
         @if (current()) { <app-notices data-slide /> }
 
         <div class="pair" data-slide>
@@ -494,7 +494,7 @@ export class Month {
   protected label = computed(() =>
     new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(this.month() + '-01T00:00:00Z')),
   );
-  protected cfg = live({ loader: () => this.api.config() });
+  protected cfg = live({ loader: () => this.api.shownConfig() });
   protected summary = live({ loader: () => this.api.summary() });
   private actuals = live({ loader: () => this.api.actuals() });
   /** Null until everything Autopilot needs is there: a plan from half the data would be wrong. */

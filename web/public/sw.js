@@ -41,19 +41,23 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (PASS_THROUGH.some((p) => url.pathname.startsWith(p))) return;
-  if (request.mode === 'navigate') e.respondWith(navigate(request));
+  if (request.mode === 'navigate') e.respondWith(navigate(e));
   else if (HASHED_ASSET.test(url.pathname)) e.respondWith(asset(request));
 });
 
-async function navigate(request) {
+const SLOW_MS = 3000;
+
+/** The page from the network; the saved one when there is no network, or it takes too long. */
+async function navigate(e) {
   const cache = await caches.open('shell-v1');
-  try {
-    const r = await fetch(request);
+  const fresh = fetch(e.request).then(async (r) => {
     if (r.ok && r.type === 'basic' && !r.redirected) await cache.put('/', r.clone());
     return r;
-  } catch {
-    return (await cache.match('/')) ?? Response.error();
-  }
+  });
+  e.waitUntil(fresh.catch(() => undefined));
+  const saved = await cache.match('/');
+  if (!saved) return fresh.catch(() => Response.error());
+  return Promise.race([fresh.catch(() => saved), new Promise((done) => setTimeout(done, SLOW_MS, saved))]);
 }
 
 async function asset(request) {

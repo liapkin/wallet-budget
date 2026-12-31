@@ -169,7 +169,7 @@ export class Recurring {
     const payments = [...this.data.value()!.items, ...(this.yearly()?.bills ?? [])];
     return payments.length ? recurringPlace(payments) : null;
   });
-  private cfg = live({ loader: () => this.api.config() });
+  private cfg = live({ loader: () => this.api.shownConfig() });
   protected sinking = computed(() => {
     if (!this.cfg.hasValue()) return null;
     const a = this.cfg.value()!.allocation;

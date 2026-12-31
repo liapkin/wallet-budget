@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { finalize, firstValueFrom, type Observable } from 'rxjs';
 import type { Linked } from '../../../shared/src/budget.ts';
 import type { Config, Currency, YearlyBill } from '../../../shared/src/types.ts';
@@ -63,59 +63,119 @@ export type RecurringData = {
 
 export type CryptoData = { summary: CryptoSummary; updatedAt: string | null };
 
+export type YearData = {
+  year: number; totalCents: number; prevTotalCents: number;
+  groups: { group: string; cents: number; prevCents: number; deltaCents: number }[];
+  best: { month: string; cents: number } | null; worst: { month: string; cents: number } | null;
+};
+export type BalanceSnap = { day: string; account: string; balanceCents: number };
+
 @Injectable({ providedIn: 'root' })
 export class Api {
   private http = inject(HttpClient);
   private cache = new Map<string, { at: number; p: Promise<unknown> }>();
 
-  /** Shares in-flight/recent (60s) GETs for config, accounts and meta; any write drops them. */
+  /** Shares in-flight/recent (60s) GETs of the config, which is edited and saved whole: never an old one. Any write drops it. */
   private cached<T>(url: string): Promise<T> {
     const hit = this.cache.get(url);
     if (hit && Date.now() - hit.at < 60_000) return hit.p.then((v) => structuredClone(v) as T);
-    const p = firstValueFrom(this.http.get<T>(url));
+    const p = this.fetch<T>(url);
     const entry = { at: Date.now(), p };
     this.cache.set(url, entry);
     p.catch(() => this.cache.get(url) === entry && this.cache.delete(url));
     return p.then((v) => structuredClone(v));
   }
 
-  clearCache = () => this.cache.clear();
+  /** What each GET last answered, for this page's life only. */
+  private last = new Map<string, { at: number; value: unknown }>();
+  private inFlight = new Map<string, Promise<unknown>>();
+  /** After a write or a refresh the screen waits for new data; the next navigation shows the last known again. */
+  waitForNew = false;
+  /** Called when a screen was shown the last known data and newer has come in. */
+  onNewer: (() => void) | null = null;
+  /** GETs under way. */
+  readonly loading = signal(0);
 
-  private write<T>(req: Observable<T>): Promise<T> {
-    this.cache.clear();
-    return firstValueFrom(req.pipe(finalize(() => this.cache.clear())));
+  private async fetch<T>(url: string, params: Record<string, string> = {}): Promise<T> {
+    this.loading.update((n) => n + 1);
+    try {
+      return await firstValueFrom(this.http.get<T>(url, { params }));
+    } finally {
+      this.loading.update((n) => n - 1);
+    }
   }
 
-  summary = () => firstValueFrom(this.http.get<{ spend: Summary; income: Record<string, number>; big?: Record<string, Record<string, number>>; linked?: Record<string, Linked> }>('/api/summary'));
-  recurring = () => firstValueFrom(this.http.get<RecurringData>('/api/recurring'));
-  highlights = (year: number) => this.cached<YearHighlights>(`/api/year/${year}/highlights`);
-  challenge = () => this.cached<(ChallengeStatus & { group: string; since: string }) | null>('/api/challenge');
-  owed = () => firstValueFrom(this.http.get<OwedStatus[]>('/api/owed'));
-  forecast = () => firstValueFrom(this.http.get<{ account: string | null; forecast: Forecast | null }>('/api/forecast'));
-  notices = () => firstValueFrom(this.http.get<Notice[]>('/api/notices'));
-  payday = () => firstValueFrom(this.http.get<{ account: string | null; plan: PaydayPlan | null }>('/api/payday'));
-  cash = () => firstValueFrom(this.http.get<Cash>('/api/cash'));
+  /**
+   * A GET for showing: the last known answer at once, with a new one fetched behind it, so going back to a screen
+   * never starts empty. Without a connection the last known answer stays. Not for anything that is saved back.
+   */
+  private view<T>(url: string, { params = {}, maxAge = 3000 }: { params?: Record<string, string>; maxAge?: number } = {}): Promise<T> {
+    const key = `${url}?${new URLSearchParams(params)}`;
+    const old = this.last.get(key) as { at: number; value: T } | undefined;
+    const known = async () => structuredClone(old!.value);
+    if (old && Date.now() - old.at < maxAge) return known();
+
+    let load = this.inFlight.get(key) as Promise<T> | undefined;
+    if (!load) {
+      load = this.fetch<T>(url, params);
+      this.inFlight.set(key, load);
+      const done = () => this.inFlight.get(key) === load && this.inFlight.delete(key);
+      load.then((value) => {
+        // dropped from the map by a write meanwhile: this answer may be from before it
+        if (!done()) return;
+        this.last.set(key, { at: Date.now(), value });
+        if (old && !this.waitForNew && JSON.stringify(value) !== JSON.stringify(old.value)) this.onNewer?.();
+      }, done);
+    }
+    if (old && !this.waitForNew) return known();
+    return load.then((v) => structuredClone(v), (e) => {
+      if (old && e?.status === 0) return known();
+      throw e;
+    });
+  }
+
+  clearCache = () => {
+    this.cache.clear();
+    this.inFlight.clear();
+    for (const entry of this.last.values()) entry.at = 0;
+    this.waitForNew = true;
+  };
+
+  private write<T>(req: Observable<T>): Promise<T> {
+    this.clearCache();
+    return firstValueFrom(req.pipe(finalize(this.clearCache)));
+  }
+
+  summary = () => this.view<{ spend: Summary; income: Record<string, number>; big?: Record<string, Record<string, number>>; linked?: Record<string, Linked> }>('/api/summary');
+  recurring = () => this.view<RecurringData>('/api/recurring');
+  highlights = (year: number) => this.view<YearHighlights>(`/api/year/${year}/highlights`, { maxAge: 60_000 });
+  challenge = () => this.view<(ChallengeStatus & { group: string; since: string }) | null>('/api/challenge', { maxAge: 60_000 });
+  owed = () => this.view<OwedStatus[]>('/api/owed');
+  forecast = () => this.view<{ account: string | null; forecast: Forecast | null }>('/api/forecast');
+  notices = () => this.view<Notice[]>('/api/notices');
+  payday = () => this.view<{ account: string | null; plan: PaydayPlan | null }>('/api/payday');
+  cash = () => this.view<Cash>('/api/cash');
   countCash = (cents: number) => this.write(this.http.put<Cash & { gapCents: number | null }>('/api/cash/count', { cents }));
   dismissNotice = (key: string) => this.write(this.http.post<void>('/api/notices/dismiss', { key }));
   suggest = (note: string) =>
     firstValueFrom(this.http.get<{ group: string | null; category: string | null }>('/api/suggest', { params: { note } }));
-  meta = () => this.cached<Meta>('/api/meta');
-  records = (params: Record<string, string>) => firstValueFrom(this.http.get<Row[]>('/api/records', { params }));
+  meta = () => this.view<Meta>('/api/meta', { maxAge: 60_000 });
+  records = (params: Record<string, string>) => this.view<Row[]>('/api/records', { params });
   addRecord = (r: NewRecord) => this.write(this.http.post<Row>('/api/records', r));
   deleteRecord = (id: number, wallet = false) =>
     this.write(this.http.delete<void>(`/api/records/${id}`, wallet ? { params: { wallet: 1 } } : {}));
-  possibleDuplicates = () => firstValueFrom(this.http.get<{ a: Row; b: Row; hidden?: true }[]>('/api/possible-duplicates'));
+  possibleDuplicates = () => this.view<{ a: Row; b: Row; hidden?: true }[]>('/api/possible-duplicates');
   decideDuplicate = (a: number, b: number, decision: 'dup' | 'not') =>
     this.write(this.http.post<void>('/api/possible-duplicates', { a, b, decision }));
-  cashTopups = () => firstValueFrom(this.http.get<{ cashAccountId: string | null; items: Row[] }>('/api/cash-topups'));
+  cashTopups = () => this.view<{ cashAccountId: string | null; items: Row[] }>('/api/cash-topups');
   cashTopUp = (id: number) => this.write(this.http.post<Row>(`/api/cash-topups/${id}`, {}));
-  cashSplits = () => firstValueFrom(this.http.get<CashSplits>('/api/cash-splits'));
+  cashSplits = () => this.view<CashSplits>('/api/cash-splits');
   cashSplit = (id: number, parts: { key: string; cents: number }[], emergencyCents: number) =>
     this.write(this.http.post<{ created: number }>(`/api/cash-splits/${id}`, { parts, emergencyCents }));
   skipCashSplit = (id: number) => this.write(this.http.post<void>(`/api/cash-splits/${id}/skip`, {}));
-  unclassified = () => firstValueFrom(this.http.get<Unclassified[]>('/api/unclassified'));
+  unclassified = () => this.view<Unclassified[]>('/api/unclassified');
   bulkGroup = (ids: number[], group: string) => this.write(this.http.post<void>('/api/records/bulk-group', { ids, group }));
-  monthClose = (month: string) => firstValueFrom(this.http.get<MonthClose>(`/api/month-close/${month}`));
+  monthClose = (month: string) => this.view<MonthClose>(`/api/month-close/${month}`);
   setMonthClose = (month: string, done: string[]) => this.write(this.http.put<{ done: string[] }>(`/api/month-close/${month}`, { done }));
   setGroup = (id: number, groupOverride: string | null) =>
     this.write(this.http.patch<Row>(`/api/records/${id}`, { groupOverride }));
@@ -124,13 +184,17 @@ export class Api {
     firstValueFrom(this.http.get<CoreCandidates>('/api/core-candidates', { params: { month, key } }));
   addKeyword = (keyword: string, group: string) => this.write(this.http.post('/api/keywords', { keyword, group }));
   config = () => this.cached<Config>('/api/config');
+  /** The config to show, maybe an older one. To change it, start from `config()`. */
+  shownConfig = () => this.view<Config>('/api/config', { maxAge: 60_000 });
+  year = (year: number) => this.view<YearData>(`/api/year/${year}`);
+  balanceHistory = () => this.view<BalanceSnap[]>('/api/balances/history');
   saveConfig = (c: Config) => this.write(this.http.put<Config>('/api/config', c));
-  accounts = () => this.cached<Account[]>('/api/accounts');
-  walletCategories = () => firstValueFrom(this.http.get<WalletCategory[]>('/api/wallet-categories'));
-  actuals = () => firstValueFrom(this.http.get<Actuals>('/api/actuals'));
+  accounts = () => this.view<Account[]>('/api/accounts', { maxAge: 60_000 });
+  walletCategories = () => this.view<WalletCategory[]>('/api/wallet-categories');
+  actuals = () => this.view<Actuals>('/api/actuals');
   setActual = (month: string, key: string, cents: number | null) =>
     this.write(this.http.put<void>(`/api/actuals/${month}`, { [key]: cents }));
-  holdings = (kind: 'crypto' | 'etf') => firstValueFrom(this.http.get<CryptoData>(`/api/holdings/${kind}`));
+  holdings = (kind: 'crypto' | 'etf') => this.view<CryptoData>(`/api/holdings/${kind}`);
   refreshHoldings = (kind: 'crypto' | 'etf') => this.write(this.http.post<CryptoData>(`/api/holdings/${kind}/refresh`, {}));
   importCrypto = (body: { overview: string; transactions: string; tag: string }) =>
     this.write(this.http.post<CryptoData>('/api/crypto/import', body));
