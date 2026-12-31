@@ -129,6 +129,17 @@ describe('Records quick entry and group guess', () => {
     expect(field('note').value).toBe('');
   });
 
+  it('shows the time again when the form is opened twice in one minute', async () => {
+    const { component, el, settle } = await open();
+    const time = () => el.querySelector<HTMLInputElement>('dialog app-date-time input')!.value;
+    const first = time();
+    expect(first).not.toBe('');
+    el.querySelector('dialog')!.close();
+    component.openAdd();
+    await settle();
+    expect(time()).not.toBe('');
+  });
+
   it('takes the account and the exact time asked for, and picks its Wallet twin', async () => {
     localStorage.setItem('addToWallet', '1');
     api['accounts'] = async () => [{ id: 'a1', name: 'Main', balanceCents: 0, currency: 'EUR', updatedAt: '' }, { id: 'a2', name: 'Cash', balanceCents: 0, currency: 'EUR', updatedAt: '' }];

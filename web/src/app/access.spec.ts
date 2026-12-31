@@ -35,6 +35,12 @@ describe('API access failures', () => {
     expect(access.problem()).toBe('session');
   });
 
+  it('a write without an answer says so, on every screen that shows the server message', async () => {
+    const sent = api.dismissNotice('x').catch((e) => e);
+    http.expectOne('/api/notices/dismiss').error(new ProgressEvent('error'));
+    expect((await sent).error.error).toContain('No connection');
+  });
+
   it('drops the connection notice once an answer comes through, but not an expired session', async () => {
     const lost = api.meta().catch(() => undefined);
     http.expectOne('/api/meta').error(new ProgressEvent('error'));

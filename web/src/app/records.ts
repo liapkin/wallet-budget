@@ -23,7 +23,7 @@ import { phone } from './ui/viewport';
 
 type Prefill = NonNullable<ReturnType<typeof parseEntry>> & { when?: string };
 
-const errMsg = (e: any) => e?.status === 0 ? 'No answer. Check that it was not saved before you try again.' : e?.error?.error ?? (e instanceof Error ? e.message : 'Request failed');
+const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 'Request failed');
 
 @Component({
   selector: 'app-records',
@@ -228,6 +228,12 @@ const errMsg = (e: any) => e?.status === 0 ? 'No answer. Check that it was not s
     .review dd { margin: 0; overflow-wrap: anywhere; }
     .field input:not([type='checkbox']), .field select { width: 100%; }
     .hint { color: var(--muted); font-size: var(--fs-sm); margin-top: var(--sp-1); }
+    /* a phone on its side: the amount matters more than changing the group, and the page scrolls, not the table */
+    @media (min-width: 641px) and (max-height: 500px) and (orientation: landscape) {
+      .stack :is(th, td):nth-child(3) { display: none; }
+      .meta .pg { display: inline-flex; align-items: center; gap: var(--sp-1); }
+      .scroll.tall { max-height: none; }
+    }
     @media (max-width: 640px) {
       /* toolbar: the header, filters and phone filters flow as one wrapping row set */
       .top { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-2); }
@@ -518,7 +524,8 @@ export class Records {
     this.walletAcc.set(this.walletAccountOptions()[0]?.value ?? null);
     this.amountTouched.set(false);
     const form = this.dialogEl().nativeElement.querySelector('form')!;
-    form.reset();
+    // not reset(): it would also blank the time field, whose value has not changed
+    for (const name of ['amount', 'note']) (form.elements.namedItem(name) as HTMLInputElement).value = '';
     if (entry) {
       const amount = form.elements.namedItem('amount') as HTMLInputElement;
       amount.value = (entry.cents / 100).toFixed(2);

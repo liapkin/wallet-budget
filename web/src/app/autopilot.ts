@@ -31,7 +31,7 @@ import { Toast } from './ui/toast';
           @for (r of rows(); track r.name) {
             <li>
               <span class="name">{{ r.name }}</span>
-              <span class="num"><span class="muted">{{ fmt(r.from) }} to</span> <strong>{{ fmt(r.to) }}</strong></span>
+              <span class="num"><span class="muted">{{ fmt(r.from) }} to</span>&ngsp;<strong>{{ fmt(r.to) }}</strong></span>
               <small class="muted">{{ r.why }}</small>
             </li>
           }

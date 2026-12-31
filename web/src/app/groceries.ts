@@ -14,7 +14,7 @@ import { PlaceScene } from './ui/harbour/place';
 import { Roll } from './ui/roll';
 import { phone } from './ui/viewport';
 import { checkKeys, loadChecks, pruneChecks, resetChecks, saveChecks, toggleCheck } from './ui/checklist';
-import { live, Refresh } from './ui/refresh';
+import { live, Refresh, retryFailed } from './ui/refresh';
 import { Toast } from './ui/toast';
 
 
@@ -297,6 +297,7 @@ export class GroceriesComponent {
   private toast = inject(Toast);
   private refresh = inject(Refresh);
   protected data = resource({ loader: () => this.api.config() });
+  private retry = retryFailed(() => !!this.data.error(), () => this.data.reload());
   // non-draft data: reloads on Wallet fetch without touching the draft
   private plan = live({ loader: () => this.api.config() });
   protected cfg = computed(() => this.data.value());

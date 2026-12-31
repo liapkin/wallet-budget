@@ -1,6 +1,7 @@
 import { computed, DestroyRef, inject, signal, type WritableSignal } from '@angular/core';
 import type { Config } from '../../../../shared/src/types.ts';
 import { Api } from '../api';
+import { retryFailed } from './refresh';
 import { Toast } from './toast';
 
 /** Clone, mutate, replace: a new reference so signals notify. */
@@ -34,9 +35,12 @@ export function configDraft(savedMsg: string, onSaved?: (c: Config) => void) {
     saved.set(c);
     draft.set(structuredClone(c));
   };
-  api.config().then(load, () => failed.set(true));
+  const first = () => api.config().then((c) => { load(c); failed.set(false); }, () => failed.set(true));
+  void first();
+  retryFailed(failed, first);
 
-  trackUnsaved(dirty);
+  // a change on its way is not unsaved; if it fails, the toast says so on any screen
+  trackUnsaved(() => dirty() && !saving());
   const unload = (e: BeforeUnloadEvent) => dirty() && e.preventDefault();
   window.addEventListener('beforeunload', unload);
   inject(DestroyRef).onDestroy(() => window.removeEventListener('beforeunload', unload));

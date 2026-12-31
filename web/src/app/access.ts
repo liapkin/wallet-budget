@@ -34,6 +34,9 @@ export const accessInterceptor: HttpInterceptorFn = (request, next) => {
   const access = inject(Access);
   return next(request).pipe(tap((event) => { if (event.type === HttpEventType.Response) access.answered(); }), catchError((error: unknown) => {
     if (request.url.startsWith('/api/') && error instanceof HttpErrorResponse) access.report(error);
+    // a lost answer does not say whether the change was made
+    if (error instanceof HttpErrorResponse && error.status === 0 && request.method !== 'GET')
+      return throwError(() => new HttpErrorResponse({ status: 0, url: request.url, error: { error: 'No connection. Check that it was not saved before you try again.' } }));
     return throwError(() => error);
   }));
 };

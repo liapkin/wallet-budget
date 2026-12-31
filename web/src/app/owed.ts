@@ -42,7 +42,7 @@ import { Toast } from './ui/toast';
             @for (d of s.items; track d.debt.id) {
               <li>
                 <span class="name">{{ d.debt.person }}
-                  <small class="muted">{{ d.leftCents ? 'of ' + fmt(d.debt.cents) + ', since ' + day(d.debt.since) : 'Settled' }}@if (d.payments.at(-1); as p) { , last payment {{ fmt(p.cents) }} on {{ day(p.day) }} }</small>
+                  <small class="muted">{{ d.leftCents ? 'of ' + fmt(d.debt.cents) + ', since ' + day(d.debt.since) : 'Settled' }}@if (d.payments.at(-1); as p) {, last payment {{ fmt(p.cents) }} on {{ day(p.day) }} }</small>
                 </span>
                 <span class="num">{{ fmt(d.leftCents) }}</span>
                 <button type="button" class="ghost danger" [disabled]="saving()" [attr.aria-label]="'Delete ' + d.debt.person" (click)="remove(d)">Delete</button>

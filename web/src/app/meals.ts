@@ -4,6 +4,7 @@ import { dayTotals, mealTotals, proteinTarget, weekAverage } from '../../../shar
 import { fmt, val } from './format.ts';
 import { athensDay } from '../../../shared/src/month.ts';
 import type { Config } from '../../../shared/src/types.ts';
+import { retryFailed } from './ui/refresh';
 import { Api } from './api';
 import { Combo } from './ui/combo';
 import { editDraft, trackUnsaved } from './ui/config-draft';
@@ -272,6 +273,7 @@ export class MealsComponent {
   private api = inject(Api);
   private toast = inject(Toast);
   protected data = resource({ loader: () => this.api.config() });
+  private retry = retryFailed(() => !!this.data.error(), () => this.data.reload());
   protected cfg = computed(() => this.data.value());
   protected draft = signal<Config | null>(null);
   protected saving = signal(false);

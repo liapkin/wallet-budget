@@ -19,6 +19,15 @@ export function live<T, P extends {} = true>(options: { params?: () => P | undef
   return data;
 }
 
+/** Tries a failed first load again on every `Refresh.tick`, such as when the connection is back. For data that is edited here, which `live()` would replace. */
+export function retryFailed(failed: () => boolean, reload: () => void): void {
+  const { tick } = inject(Refresh);
+  effect(() => {
+    tick();
+    if (untracked(failed)) untracked(reload);
+  });
+}
+
 /** Screens load with `live()`, or read `tick()` in their own resource params, to load again after a change or a Wallet fetch. */
 @Injectable({ providedIn: 'root' })
 export class Refresh {

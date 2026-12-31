@@ -23,6 +23,7 @@ main { min-width: 0; overflow-x: clip; max-width: 1680px; margin-inline: auto; p
   .topbar { display: flex; align-items: center; gap: var(--sp-2); position: sticky; top: 0; z-index: 40; padding: var(--sp-2) var(--sp-3); padding-top: max(var(--sp-2), env(safe-area-inset-top)); background: var(--surface); border-bottom: 1px solid var(--border); }
   :host { padding-left: 0; }
   main { padding: var(--sp-4) var(--sp-4) calc(var(--sp-4) + var(--tabbar-h) + env(safe-area-inset-bottom)); padding-left: max(var(--sp-4), env(safe-area-inset-left)); padding-right: max(var(--sp-4), env(safe-area-inset-right)); }
+  :host:has(.access-alert) .topbar { position: static; }
   .access-alert { flex-wrap: wrap; justify-content: space-between; }
   button.icon { width: 2.75rem; height: 2.75rem; }
 }

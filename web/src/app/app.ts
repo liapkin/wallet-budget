@@ -66,6 +66,8 @@ export class App {
   protected title = signal('');
   /** Pull-to-refresh distance in px, 0 when idle. */
   protected pull = signal(0);
+  /** "+" on Records itself opens the form without another step in the history. */
+  protected onRecords = computed(() => this.title() === 'Records');
   protected refreshing = signal(false);
   private pullY: number | null = null;
   private dialog = viewChild<ElementRef<HTMLDialogElement>>('navDialog');

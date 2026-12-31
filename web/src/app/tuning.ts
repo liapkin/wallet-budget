@@ -28,7 +28,7 @@ type Suggestion = { key: string; name: string; plan: number; usual: number; next
         <ul>
           @for (r of rows(); track r.key) {
             <li>
-              <div class="what"><strong>{{ r.name }}</strong><span class="muted">Plan {{ fmt(r.plan) }}, you usually spend {{ fmt(r.usual) }}@if (r.without) { , leaving out {{ fmt(r.without) }} of single buys of {{ fmt(10000) }} or more in 3 months }</span></div>
+              <div class="what"><strong>{{ r.name }}</strong><span class="muted">Plan {{ fmt(r.plan) }}, you usually spend {{ fmt(r.usual) }}@if (r.without) {, leaving out {{ fmt(r.without) }} of single buys of {{ fmt(10000) }} or more in 3 months }</span></div>
               <button type="button" [attr.aria-label]="'Use ' + fmt(r.next) + ' for ' + r.name" (click)="apply.emit(r.set)">Use {{ fmt(r.next) }}</button>
             </li>
           }
