@@ -29,6 +29,17 @@ test('keywords match notes a bank wrote with Greek lookalike letters', () => {
   assert.equal(classify(rec({ note: 'Treatment' }), greek), 'Fuel');
 });
 
+test('a Wallet category named like a spending group needs no map entry', () => {
+  const c = { wallet: { ...cfg.wallet, groups: ['Kiosk', 'Cafes', 'Income'], categoryMap: [{ walletCategory: 'Food & Drinks', group: 'Cafes' }] } } as Config;
+  const r = (category: string, o: Partial<Rec> = {}) => classify(rec({ category, parentCategory: 'Food & Drinks', ...o }), c);
+  assert.equal(r('Kiosk'), 'Kiosk');
+  assert.equal(r('Snacks'), 'Cafes');
+  assert.equal(r('Income'), 'Cafes');
+  assert.equal(r('Kiosk', { type: 'Income' }), 'Income');
+  c.wallet.categoryMap.push({ walletCategory: 'Kiosk', group: 'Cafes' });
+  assert.equal(r('Kiosk'), 'Cafes');
+});
+
 test('precedence', () => {
   assert.equal(classify(rec({ groupOverride: 'Car', type: 'Income', note: 'efood' }), cfg), 'Car');
   assert.equal(classify(rec({ type: 'Income', note: 'efood' }), cfg), 'Takeout');

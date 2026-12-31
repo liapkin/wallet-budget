@@ -83,7 +83,7 @@ Precedence, first match wins:
 1. A manual group override on the record.
 2. A merchant keyword of an excluded (non-spending) group, any record type.
 3. Income record: the first merchant keyword match (an income group, Reimbursements, or a spending group such as a refund); else the Wallet category map, but only when it points to an excluded group; else `Income`.
-4. Expense record: the first merchant keyword match, ignoring keywords of income groups; else the Wallet category map; else `Other`.
+4. Expense record: the first merchant keyword match, ignoring keywords of income groups; else the Wallet category map, where a category with no entry but the exact name of a non-income group is that group; else `Other`.
 
 Keywords are case-insensitive substring matches on `note`; a keyword with Latin letters also matches a note written with Greek lookalikes (Ε, Ο, Τ...), as banks mix them. `wallet.incomeGroups` lists the groups that count as income; `Income` is always in it and is the fallback for unmatched income.
 

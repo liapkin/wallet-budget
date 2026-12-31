@@ -20,7 +20,8 @@ function byRules(rec: Rec, cfg: Config): string {
   const skip = hits.find((k) => cfg.wallet.excludedGroups.includes(k.group));
   if (skip) return skip.group;
   const map = cfg.wallet.categoryMap;
-  const byCat = (name?: string | null) => map.find((c) => c.walletCategory === name)?.group;
+  const byCat = (name?: string | null) => map.find((c) => c.walletCategory === name)?.group ??
+    cfg.wallet.groups?.find((g) => g === name && !cfg.wallet.incomeGroups.includes(g));
   if (rec.type === 'Income') {
     if (hits[0]) return hits[0].group;
     // only excluded groups (e.g. Transfer) may come from the category map; other income stays Income
