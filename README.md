@@ -2,7 +2,9 @@
 
 Single-user web app that pulls transactions from the Wallet (BudgetBakers) API or an export file, removes duplicates, classifies them and shows each month against a fixed-amount budget. It also holds a meal plan, a grocery list and an investing projection. It detects recurring payments (next due day and price rises), shows a spending calendar and a year story, and opens a command palette with Ctrl/Cmd+K. It forecasts the balance to payday, raises notices, tracks yearly bills, plays a monthly recap and links transactions to core lines. It follows the cash in your pocket, warns at group spending limits, splits pay on payday, previews what-if changes and builds a harbour town, one house for each month. Stack: Node.js, TypeScript, Express, SQLite, Angular. See `docs/SPEC.md`.
 
-![Feature tour](docs/screenshots/demo.webp)
+[![One month with the app: the bank fills it in, you answer a question, add a pizza, ask before buying, plan on payday and look back](docs/screenshots/demo.webp)](docs/screenshots/demo.mp4)
+
+One month with the app. Click for the sharper video at 60 frames a second.
 
 ## Setup
 
@@ -43,6 +45,8 @@ Settings holds database currency, theme and hidden amounts. Normal databases def
 `pnpm demo` needs no `.env` or Wallet token. It regenerates and runs `data/demo.db`, isolated from `data/budget.db`; sync and "Also add to Wallet" are disabled. It starts at ports 3001 (API) and 4201 (web), choosing the next available localhost port when needed; `pnpm dev` remains unchanged.
 
 The generic dataset covers the latest 18 months relative to the run date and includes duplicates and unclassified records. `pnpm demo:seed` resets it, discarding demo edits and manual records.
+
+The film above is a script: `scripts/tour/story.mjs` holds the scenes and captions, `record.mjs` draws each scene frame by frame from the demo into its own clip, and `join.mjs` edits the clips together. `--stills` gives pictures to judge a change before recording, and `--only=<scene>` redoes one scene.
 
 ## Data
 
