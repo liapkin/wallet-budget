@@ -99,3 +99,16 @@ test('recentMonths leaves out the running month and months before records are co
   const spend = Object.fromEntries(['2026-01', '2026-02', '2026-03', '2026-04'].map((m) => [m, { Groceries: { cents: 100, count: 1 } }]));
   assert.deepEqual(recentMonths(cfg, { spend, typed: {} }, '2026-04-15').map((m) => m.month), ['2026-02', '2026-03']);
 });
+
+test('other irregular costs of the year are set aside before fun, like the yearly bills', () => {
+  const cfg = base((c) => (c.allocation.annualIrregulars = 600_000));
+  const p = autoplan(cfg, three(cfg, { fun: 50_000 }))!;
+  assert.ok(p.sinking >= 50_000, String(p.sinking));
+  assert.equal(p.sinkingNeed, 50_000);
+});
+
+test('the limits stay when nothing is left for fun: 0 would switch them off', () => {
+  const cfg = base();
+  const p = autoplan(cfg, three(cfg, { food: 230_000, fun: 50_000, takeout: 20_000 }))!;
+  assert.deepEqual([p.fun, p.takeout, p.kiosk], [0, 5000, 5000]);
+});

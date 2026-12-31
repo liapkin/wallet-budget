@@ -55,7 +55,7 @@ export function autoplan(cfg: Config, months: PlanMonth[]): Autoplan | null {
   // big purchases are rare, so they need the whole year
   const year = months.slice(-12);
   const oneOffs = year.reduce((s, m) => s + m.oneOff, 0) / year.length;
-  const bills = yearlySetAside(cfg.yearlyBills ?? [], 0).monthCents;
+  const bills = yearlySetAside(cfg.yearlyBills ?? [], cfg.allocation.annualIrregulars ?? 0).monthCents;
   const sinkingPlan = cfg.allocation.goals.sinking.perMonth;
   const sinkingNeed = up(Math.max(bills, oneOffs));
 
@@ -73,6 +73,7 @@ export function autoplan(cfg: Config, months: PlanMonth[]): Autoplan | null {
   const sinking = Math.min(Math.max(sinkingPlan, sinkingNeed), Math.max(Math.min(sinkingPlan, saveable), down(saveable)));
   // both limits sit inside fun, so they keep their usual share of it when it is cut short
   const cap = (plan: number, group: string) => {
+    if (!fun) return plan; // a limit of 0 would mean no limit at all
     const spent = usual((m) => m.groups[group] ?? 0);
     const share = usualFun > 0 ? down((fun * spent) / usualFun) : fun;
     return Math.min(stepDown(plan, spent), Math.max(plan, share), fun);

@@ -20,7 +20,8 @@ import { Toast } from './ui/toast';
     .progress { grid-column: 1 / -1; }
     .form { align-items: flex-end; margin: 0; }
     .form .field { min-width: 0; }
-    .check { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; }
+    .form .check { flex-direction: row; align-items: center; gap: var(--sp-2); min-height: 44px; color: var(--text); font-weight: 400; text-transform: none; letter-spacing: 0; }
+    .form .check input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; }
     button { min-width: 44px; min-height: 44px; }
     @media (max-width: 640px) { .form > * { flex: 1 1 100%; } }
   `,
@@ -44,7 +45,7 @@ import { Toast } from './ui/toast';
                   <small class="muted">{{ d.leftCents ? 'of ' + fmt(d.debt.cents) + ', since ' + day(d.debt.since) : 'Settled' }}@if (d.payments.at(-1); as p) { , last payment {{ fmt(p.cents) }} on {{ day(p.day) }} }</small>
                 </span>
                 <span class="num">{{ fmt(d.leftCents) }}</span>
-                <button type="button" class="ghost danger" [disabled]="saving()" [attr.aria-label]="'Delete ' + d.debt.person" (click)="remove(d.debt)">Delete</button>
+                <button type="button" class="ghost danger" [disabled]="saving()" [attr.aria-label]="'Delete ' + d.debt.person" (click)="remove(d)">Delete</button>
                 <div class="progress"><i [style.width.%]="((d.debt.cents - d.leftCents) / d.debt.cents) * 100"></i></div>
               </li>
             }
@@ -57,7 +58,7 @@ import { Toast } from './ui/toast';
           <label class="field">Who pays<select name="side"><option value="them">They owe me</option><option value="me">I owe them</option></select></label>
           <label class="field">Name, as your bank writes it<input name="person" autocomplete="off" maxlength="80" required /></label>
           <label class="field">Amount<span class="affix" [attr.data-pre]="currencySymbol()"><input name="amount" appMoney type="text" required /></span></label>
-          <label class="field">Since<input name="since" type="date" [value]="today" required /></label>
+          <label class="field">Since<input name="since" type="date" [attr.value]="today" required /></label>
           <label class="check"><input name="income" type="checkbox" /> Repayments count as income</label>
           <button class="primary" type="submit" [disabled]="saving()">Add</button>
         </form>
@@ -99,7 +100,11 @@ export class Owed {
     if (await this.save((owed) => [...owed, debt], 'Debt added')) form.reset();
   }
 
-  protected remove = (debt: Debt) => this.save((owed) => owed.filter((d) => d.id !== debt.id), 'Debt deleted');
+  protected remove({ debt, payments }: OwedStatus) {
+    const what = debt.side === 'them' ? 'income' : 'spending';
+    if (payments.length && !debt.income && !confirm(`Delete ${debt.person}? What was already paid back will count as ${what} again.`)) return;
+    return this.save((owed) => owed.filter((d) => d.id !== debt.id), 'Debt deleted');
+  }
 
   private async save(change: (owed: Debt[]) => Debt[], saved: string): Promise<boolean> {
     if (this.saving()) return false;

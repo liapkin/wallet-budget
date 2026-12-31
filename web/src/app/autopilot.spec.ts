@@ -52,6 +52,13 @@ describe('autopilot', () => {
     expect({ ...undone, autoplan: undefined }).toEqual({ ...cfg, autoplan: undefined });
   });
 
+  it('a late second tap keeps the plan that Undo brings back', async () => {
+    const el = await show(cfg);
+    const done = { ...cfg, autoplan: { month, before: { core: {}, fun: 1, sinking: 2, takeout: 3, kiosk: 4 } } };
+    button(el, 'Use this plan').click();
+    expect(await sent(done)).toEqual(done);
+  });
+
   it('stays away for the month once refused', async () => {
     const el = await show(cfg);
     button(el, 'Not this month').click();

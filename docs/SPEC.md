@@ -143,6 +143,7 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 - A record repays a debt when it is not a duplicate, is dated from that day on, is income for `them` or an expense for `me`, its note holds every word of the name (case, accents and lookalike letters ignored), and it is no larger than what is left. Records are taken by date; each repays one debt, the oldest that fits.
 - Repayments are grouped `Transfer`, so they are neither income nor spending, unless the record has a manual group or the debt has `income: true`.
 - What is still owed is not in the forecast.
+- Deleting a debt makes its repayments count again; the screen asks first.
 
 ### Yearly bills
 
@@ -320,8 +321,8 @@ A record can be linked to one core line (table `core_links`, one row per record)
 `shared/src/autoplan.ts`, card in `web/src/app/autopilot.ts` on Month (current month). Once a month it proposes a plan from the last 3 complete months; nothing changes until the user accepts.
 
 - Core lines rise as in Plan suggestions, and never fall.
-- Savings come first: the larger of the sinking fund's present monthly amount and the yearly bills' set-aside is kept, as far as the salary allows after core. Half of the planned investing is kept as well, but it gives way before the present Fun plan does. The card always shows a changed investing amount.
-- Fun, and the Takeout and Kiosk limits, move to 90% of the usual (median) amount when it is clearly above the plan, so they step down month by month. Fun is at most what core and the kept savings leave; the two limits keep at most their usual share of Fun, and never fall because of it.
+- Savings come first: the larger of the sinking fund's present monthly amount and the yearly set-aside (yearly bills and `annualIrregulars`, as on Recurring) is kept, as far as the salary allows after core. Half of the planned investing is kept as well, but it gives way before the present Fun plan does. The card always shows a changed investing amount.
+- Fun, and the Takeout and Kiosk limits, move to 90% of the usual (median) amount when it is clearly above the plan, so they step down month by month. Fun is at most what core and the kept savings leave; the two limits keep at most their usual share of Fun, and never fall because of it. With nothing left for Fun they stay as they are, as 0 would switch them off.
 - The sinking fund then grows towards its need (average monthly one-offs of up to 12 months, or the set-aside if larger) with what is left. Investing gets the rest. Core, fun, sinking and investing sum to the salary, unless core alone is above it.
 - Gap: usual core + fun + unplanned + sinking need − salary, shown when positive.
 - `config.autoplan` stores the answered month and the plan it replaced; Undo restores that plan until the month ends.

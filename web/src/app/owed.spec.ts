@@ -1,5 +1,6 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { athensDay } from '../../../shared/src/month.ts';
 import { fmt } from './format';
 import { Owed } from './owed';
 import { config, mount } from './testing/fixtures';
@@ -39,8 +40,21 @@ describe('owed', () => {
     expect(await saved()).toEqual({ ...cfg, owed: [debt, mine, { id: expect.any(String), person: 'Eleni', cents: 2550, side: 'them', since: '2026-07-01', income: true }] });
   });
 
-  it('deletes a debt', async () => {
-    (await show()).querySelector<HTMLButtonElement>('[aria-label="Delete Nikos"]')!.click();
+  it('deletes a debt; one with repayments only after a yes, as they count as income again', async () => {
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const del = (await show()).querySelector<HTMLButtonElement>('[aria-label="Delete Nikos"]')!;
+    del.click();
+    expect(await saved()).toBeUndefined();
+    expect(ask.mock.calls[0]![0]).toContain('income again');
+    ask.mockReturnValue(true);
+    del.click();
     expect(await saved()).toEqual({ ...cfg, owed: [mine] });
+    ask.mockRestore();
+  });
+
+  it('keeps today in the date field after the form is reset', async () => {
+    const form = (await show([])).querySelector('form')!;
+    form.reset();
+    expect((form.elements.namedItem('since') as HTMLInputElement).value).toBe(athensDay());
   });
 });
