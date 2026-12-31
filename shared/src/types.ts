@@ -23,7 +23,11 @@ export type Habit = { id: string; name: string; time?: string; note?: string }; 
 
 export type YearlyBill = { label: string; cents: number; month: number; day: number }; // month 1-12
 
+/** What Autopilot sets: monthly cents, core lines by key. */
+export type PlanValues = { core: Record<string, number>; fun: number; sinking: number; takeout: number; kiosk: number };
+
 export type Config = {
+  autoplan?: { month: string; before: PlanValues | null }; // last month Autopilot was answered, and the plan it replaced
   habits?: Habit[];
   yearlyBills?: YearlyBill[];
   weeklySummary?: boolean; // omitted = on

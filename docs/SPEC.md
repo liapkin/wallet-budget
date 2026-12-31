@@ -287,6 +287,17 @@ A record can be linked to one core line (table `core_links`, one row per record)
 
 `shared/src/tuning.ts`, card in `web/src/app/tuning.ts` on Budget. For each in-plan core line, Fun, Takeout cap and Kiosk cap: with at least 3 complete months of actuals (from `wallet.completeFrom`, last 3, assumed values left out; for Fun, single purchases of at least 10000 cents that are not linked to a core line are left out, `big` in `/api/summary`), when the median is more than 10% of the plan and more than 500 cents away, the suggestion is the median rounded up to 500 cents. Core lines only get higher suggestions, as costs paid in cash may have no record. The card shows the investing a month that would remain if all suggestions were applied.
 
+### Autopilot
+
+`shared/src/autoplan.ts`, card in `web/src/app/autopilot.ts` on Month (current month). Once a month it proposes a plan from the last 3 complete months; nothing changes until the user accepts.
+
+- Core lines rise as in Plan suggestions, and never fall.
+- Savings come first: the larger of the sinking fund's present monthly amount and the yearly bills' set-aside is kept, as far as the salary allows after core. Half of the planned investing is kept as well, but it gives way before the present Fun plan does. The card always shows a changed investing amount.
+- Fun, and the Takeout and Kiosk limits, move to 90% of the usual (median) amount when it is clearly above the plan, so they step down month by month. Fun is at most what core and the kept savings leave; the two limits keep at most their usual share of Fun, and never fall because of it.
+- The sinking fund then grows towards its need (average monthly one-offs of up to 12 months, or the set-aside if larger) with what is left. Investing gets the rest. Core, fun, sinking and investing sum to the salary, unless core alone is above it.
+- Gap: usual core + fun + unplanned + sinking need − salary, shown when positive.
+- `config.autoplan` stores the answered month and the plan it replaced; Undo restores that plan until the month ends.
+
 ## 5. Diet and groceries
 
 - Protein target = body weight × grams per kg.

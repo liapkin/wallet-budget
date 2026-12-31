@@ -13,6 +13,7 @@ import { harbourMonths } from '../../../shared/src/harbour.ts';
 import { Api } from './api';
 import { addMonths, dayLabel, groupColor, HOLLOW } from './format';
 import { MonthStory } from './month-story';
+import { Autopilot } from './autopilot';
 import { PaydayPlan } from './payday-plan';
 import { burst } from './ui/burst';
 import { SpendCalendar } from './ui/calendar';
@@ -40,7 +41,7 @@ export const spendingMore = signal(false);
 
 @Component({
   selector: 'app-month',
-  imports: [Icon, MonthPicker, PaydayPlan, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, Harbour, MonthStory, Notices],
+  imports: [Autopilot, Icon, MonthPicker, PaydayPlan, ChartView, RouterLink, NgTemplateOutlet, Pip, Roll, SpendCalendar, Harbour, MonthStory, Notices],
   styles: `
     /* phones use the shared .kpis grid: two per row */
     @media (min-width: 641px) { .hero { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-4); } }
@@ -381,6 +382,7 @@ export const spendingMore = signal(false);
 
       <app-harbour [state]="scene()!" [months]="harbour()" [month]="month()" [message]="words().message" [sub]="words().sub" (pick)="month.set($event)" />
       @if (current()) { <app-payday-plan data-slide [auto]="true" /> }
+      @if (current() && planData(); as d) { <app-autopilot data-slide [cfg]="cfg.value()!" [data]="d" /> }
 
       @if (phone()) {
         <div class="hero kpis" data-slide>
@@ -492,6 +494,8 @@ export class Month {
   protected cfg = live({ loader: () => this.api.config() });
   protected summary = live({ loader: () => this.api.summary() });
   private actuals = live({ loader: () => this.api.actuals() });
+  /** Null until everything Autopilot needs is there: a plan from half the data would be wrong. */
+  protected planData = computed(() => (this.summary.hasValue() && this.actuals.hasValue() ? { ...this.summary.value(), typed: this.actuals.value() } : null));
   private recurring = live({ loader: () => this.api.recurring() });
   private accounts = live({ loader: () => this.api.accounts() });
   protected records = live({

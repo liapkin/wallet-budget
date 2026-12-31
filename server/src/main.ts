@@ -11,6 +11,7 @@ import { walletPayload } from './wallet-payload.ts';
 import { dietConfigError } from './diet-config.ts';
 import { habitsConfigError } from './habits-config.ts';
 import { yearlyConfigError } from './yearly-config.ts';
+import { autoplanConfigError } from './autoplan-config.ts';
 import { capsConfigError } from './caps-config.ts';
 import { IS_SPLIT, accountRows, cashCount, coreKeys, dismissNotice, forecastOutlook, linkedByMonth, monthCloseOutlook, monthGroupSpend, monthTyped, monthly, noticesOutlook, paydayOutlook, pocketCents, suggest, suggestsLine, yearlyOutlook } from './outlook.ts';
 import { athensDay, athensLocalToUtc, athensMonth } from '../../shared/src/month.ts';
@@ -67,7 +68,7 @@ app.get('/api/config', (req, res) => {
   res.json(getConfig());
 });
 
-const OPTIONAL_CONFIG = new Set(['currency', 'habits', 'yearlyBills', 'weeklySummary', 'limitAlerts', 'billReminders', 'paydayAlert', 'cashButtons']);
+const OPTIONAL_CONFIG = new Set(['autoplan', 'currency', 'habits', 'yearlyBills', 'weeklySummary', 'limitAlerts', 'billReminders', 'paydayAlert', 'cashButtons']);
 
 export function updateConfig(req: Request, res: Response) {
   const body = req.body;
@@ -83,6 +84,8 @@ export function updateConfig(req: Request, res: Response) {
       if (!Number.isSafeInteger(b.cents) || b.cents <= 0) bad('cash button cents must be a positive integer');
     }
   }
+  const planError = autoplanConfigError(body.autoplan);
+  if (planError) bad(planError);
   const dietError = dietConfigError(body.diet);
   if (dietError) bad(dietError);
   const habitsError = habitsConfigError(body.habits);
