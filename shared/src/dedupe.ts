@@ -1,6 +1,7 @@
 import type { Rec } from './types.ts';
 
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 // generic payment words that say nothing about who was paid
 export const NOISE = new Set(['card', 'pos', 'terminal', 'tid', 'visa', 'mastercard', 'payment']);
@@ -22,10 +23,14 @@ export function doubtful(noteA: string, noteB: string): boolean {
   return a.length > 0 && b.length > 0 && !match(a, b);
 }
 
-// Returns Map<duplicate id, kept TRANSFER id>. One-to-one: each TRANSFER absorbs at most one MOBILE_PAYMENT.
+/** How far Athens local time is ahead of UTC at that moment. */
+const athensOffset = (t: number): number => Date.parse(`${new Date(t).toLocaleString('sv-SE', { timeZone: 'Europe/Athens' }).replace(' ', 'T')}Z`) - Math.floor(t / 1000) * 1000;
+
+// Returns Map<duplicate id, kept TRANSFER id>. One-to-one: each TRANSFER absorbs at most one MOBILE_PAYMENT,
+// and at most one copy of itself that was saved with Athens local time as if it were UTC.
 export function dedupe(recs: Rec[], notSame = new Set<string>()): Map<number, number> {
   const timed = (paymentType: string) => recs.filter((r) => r.paymentType === paymentType)
-    .map((r) => ({ id: r.id, amount: r.amountCents, t: Date.parse(r.dateUtc), words: nameWords(r.note) }))
+    .map((r) => ({ id: r.id, account: r.account, amount: r.amountCents, t: Date.parse(r.dateUtc), words: nameWords(r.note) }))
     .sort((a, b) => a.t - b.t);
   const mobiles = timed('MOBILE_PAYMENT');
   const transfers = new Map<number, ReturnType<typeof timed>>();
@@ -36,6 +41,19 @@ export function dedupe(recs: Rec[], notSame = new Set<string>()): Map<number, nu
   }
   const used = new Set<number>();
   const dups = new Map<number, number>();
+  for (const same of transfers.values()) {
+    for (const x of same) {
+      if (used.has(x.id)) continue;
+      const copy = same.find((y) => {
+        const gap = y.t - x.t;
+        return gap > HOUR && gap < 4 * HOUR && !used.has(y.id) && y.account === x.account && match(x.words, y.words)
+          && !notSame.has(pairKey(x.id, y.id)) && Math.abs(gap - athensOffset(x.t)) <= 60_000;
+      });
+      if (!copy) continue;
+      used.add(copy.id);
+      dups.set(copy.id, x.id);
+    }
+  }
   // names first, so a stranger of the same amount cannot take the record that belongs to another payment
   for (const byName of [true, false]) {
     for (const m of mobiles) {

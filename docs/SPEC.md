@@ -58,6 +58,8 @@ A record is a duplicate when its `payment_type` is `MOBILE_PAYMENT` and a `TRANS
 
 Matching runs in two rounds: first pairs whose names look alike, then the rest. Each round takes `MOBILE_PAYMENT` records by date and gives each the nearest free `TRANSFER` in time (ties: the earlier). Names look alike when a word of 3 or more letters or digits in one note equals or starts a word in the other (case, accents and card noise ignored).
 
+A `TRANSFER` record is also a duplicate when it copies an earlier `TRANSFER` with Athens local time saved as UTC: same account, same amount, names that look alike, and a gap within 60 seconds of the Athens offset at that moment (3 hours in summer, 2 in winter). The earlier record is kept, and can still absorb its `MOBILE_PAYMENT`.
+
 A pair is doubtful when both notes have words and none match. It is still hidden; the Inbox asks about doubtful expense pairs of the last 13 months. "Same payment" keeps it hidden and stops asking. "Different" counts both again and the two are never matched with each other. A record used by a confirmed pair is not matched a second time.
 
 ### Cash

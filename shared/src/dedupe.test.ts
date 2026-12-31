@@ -73,3 +73,15 @@ test('a pair ruled out never matches, in either id order', () => {
   assert.deepEqual([...dedupe(recs, new Set(['2-5']))], [[5, 3]]);
   assert.equal(dedupe(recs, new Set(['2-5', '3-5'])).size, 0);
 });
+
+test('a bank record saved again with Athens time as UTC is a copy of the earlier one', () => {
+  const a = named(1, 'TRANSFER', '2026-07-10T12:00:05.000Z', 'Corner Bakery');
+  const at = (date: string, note = 'CORNER BAKERY') => named(2, 'TRANSFER', date, note);
+  assert.deepEqual([...dedupe([a, at('2026-07-10T15:00:40.500Z')])], [[2, 1]]);
+  assert.deepEqual([...dedupe([{ ...a, dateUtc: '2026-01-10T12:00:05.000Z' }, at('2026-01-10T14:00:40.500Z')])], [[2, 1]]);
+  const different = [at('2026-07-10T14:00:05Z'), at('2026-07-10T15:02:00Z'), at('2026-07-10T12:00:05Z'), at('2026-07-10T15:00:05Z', 'Book Shop'), { ...at('2026-07-10T15:00:05Z'), account: 'b' }];
+  for (const b of different) assert.equal(dedupe([a, b]).size, 0);
+  assert.equal(dedupe([a, at('2026-07-10T15:00:05Z')], new Set(['1-2'])).size, 0);
+  // the record that stays still absorbs its phone record
+  assert.deepEqual([...dedupe([a, at('2026-07-10T15:00:05Z'), named(3, 'MOBILE_PAYMENT', '2026-07-10T12:00:00Z', 'Corner Bakery')])], [[2, 1], [3, 1]]);
+});
