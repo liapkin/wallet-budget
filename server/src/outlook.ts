@@ -4,7 +4,7 @@ import { db, getConfig } from './db.ts';
 import { memo, stored } from './memo.ts';
 import { activeSource, baseRows, bigBuys, incomeByMonth, spendSummary, type BaseRow } from './pipeline.ts';
 import { isSpend, projectMonthEnd, trendToDay } from '../../shared/src/analysis.ts';
-import { capsFor, closeLimits, monthStatus, monthVerdict, walletGroups, type CloseLimit, type Linked } from '../../shared/src/budget.ts';
+import { capsFor, closeLimits, monthStatus, monthVerdict, plannedGroups, walletGroups, type CloseLimit, type Linked } from '../../shared/src/budget.ts';
 import { pocket, type CashCount } from '../../shared/src/cash.ts';
 import { classify } from '../../shared/src/classify.ts';
 import { forecast, paydays, usualMonthly, type Forecast } from '../../shared/src/forecast.ts';
@@ -14,6 +14,7 @@ import { paydayPlan, type PaydayPlan } from '../../shared/src/payday.ts';
 import { notices, type Notice } from '../../shared/src/notices.ts';
 import { daysBetween, endedKey, recurringBills, recurringTotal, type RecurringItem } from '../../shared/src/recurring.ts';
 import { challengeStatus, type ChallengeStatus } from '../../shared/src/challenge.ts';
+import { yearHighlights, type YearHighlights } from '../../shared/src/highlights.ts';
 import { owedStatus, type OwedRow, type OwedStatus } from '../../shared/src/owed.ts';
 import type { Rec } from '../../shared/src/types.ts';
 import type { weeklyText } from '../../shared/src/weekly.ts';
@@ -287,6 +288,20 @@ export function suggest(note: string): { group: string | null; category: string 
   const category = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   return { group, category };
 }
+
+export const highlightsOutlook = (year: number): YearHighlights =>
+  daily(`highlights:${year}`, (today) => {
+    const cfg = getConfig();
+    const from = cfg.allocation.oneOffFrom;
+    const linked = new Set((db.prepare('SELECT record_id AS id FROM core_links').all() as { id: number }[]).map((r) => r.id));
+    // as in monthStatus: only fun and unplanned spending has one-offs
+    const planned = plannedGroups(cfg);
+    const free = (grp: string) => cfg.allocation.funGroups.includes(grp) || !planned.has(grp);
+    const rows = baseRows()
+      .filter((r) => r.type === 'Expenses' && isSpend({ ...r, isDup: r.isDup === 1 }, cfg))
+      .map((r) => ({ day: athensDay(r.dateUtc), note: r.note ?? '', cents: -r.amountCents, oneOff: !!from && -r.amountCents >= from && !linked.has(r.id) && free(r.grp) }));
+    return yearHighlights(rows, year, today);
+  });
 
 export const weeklyFacts = (): WeeklyFacts =>
   daily('weekly', (today) => {

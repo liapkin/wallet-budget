@@ -4,6 +4,7 @@ import { finalize, firstValueFrom, type Observable } from 'rxjs';
 import type { Linked } from '../../../shared/src/budget.ts';
 import type { Config, Currency, YearlyBill } from '../../../shared/src/types.ts';
 import type { CryptoSummary } from '../../../shared/src/crypto.ts';
+import type { YearHighlights } from '../../../shared/src/highlights.ts';
 import type { ChallengeStatus } from '../../../shared/src/challenge.ts';
 import type { OwedStatus } from '../../../shared/src/owed.ts';
 import type { RecurringItem } from '../../../shared/src/recurring.ts';
@@ -87,6 +88,7 @@ export class Api {
 
   summary = () => firstValueFrom(this.http.get<{ spend: Summary; income: Record<string, number>; big?: Record<string, Record<string, number>>; linked?: Record<string, Linked> }>('/api/summary'));
   recurring = () => firstValueFrom(this.http.get<RecurringData>('/api/recurring'));
+  highlights = (year: number) => this.cached<YearHighlights>(`/api/year/${year}/highlights`);
   challenge = () => this.cached<(ChallengeStatus & { group: string; since: string }) | null>('/api/challenge');
   owed = () => firstValueFrom(this.http.get<OwedStatus[]>('/api/owed'));
   forecast = () => firstValueFrom(this.http.get<{ account: string | null; forecast: Forecast | null }>('/api/forecast'));

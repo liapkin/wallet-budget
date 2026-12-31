@@ -15,7 +15,7 @@ import { yearlyConfigError } from './yearly-config.ts';
 import { owedConfigError } from './owed-config.ts';
 import { autoplanConfigError } from './autoplan-config.ts';
 import { capsConfigError } from './caps-config.ts';
-import { IS_SPLIT, accountRows, cashCount, challengeOutlook, coreKeys, dismissNotice, forecastOutlook, linkedByMonth, monthCloseOutlook, monthGroupSpend, monthTyped, monthly, owedOutlook, noticesOutlook, paydayOutlook, pocketCents, suggest, suggestsLine, yearlyOutlook } from './outlook.ts';
+import { IS_SPLIT, accountRows, cashCount, challengeOutlook, coreKeys, dismissNotice, forecastOutlook, highlightsOutlook, linkedByMonth, monthCloseOutlook, monthGroupSpend, monthTyped, monthly, owedOutlook, noticesOutlook, paydayOutlook, pocketCents, suggest, suggestsLine, yearlyOutlook } from './outlook.ts';
 import { athensDay, athensLocalToUtc, athensMonth } from '../../shared/src/month.ts';
 import { capsFor, cashLines, suggestSplit, type Linked } from '../../shared/src/budget.ts';
 import { pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
@@ -685,6 +685,11 @@ app.get('/api/year/:y', (req, res) => {
   const cell = (s: string) => (/[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
   const lines = ['group,amount,prev,delta', ...review.groups.map((g) => [cell(g.group), eur(g.cents), eur(g.prevCents), eur(g.deltaCents)].join(','))];
   res.type('text/csv').attachment(`year-${year}.csv`).send(lines.join('\n') + '\n');
+});
+
+app.get('/api/year/:y/highlights', (req, res) => {
+  if (!/^\d{4}$/.test(req.params.y)) bad('year must be YYYY');
+  res.json(highlightsOutlook(Number(req.params.y)));
 });
 
 app.get('/api/challenge', (req, res) => {

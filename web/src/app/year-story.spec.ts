@@ -1,4 +1,7 @@
-import { storyStats } from './year-story';
+import { Component } from '@angular/core';
+import { mount } from './testing/fixtures';
+import { yearToShow } from './year';
+import { storyStats, YearStory } from './year-story';
 
 const cell = (cents: number) => ({ cents, count: 1 });
 const summary = {
@@ -36,4 +39,30 @@ describe('storyStats', () => {
     expect(stats({ '2026-01': 1300, '2026-12': 5000 }).savedPct).toBe(50);
     expect(stats({ '2026-01': 325 }).savedPct).toBe(-100);
   });
+});
+
+@Component({ imports: [YearStory], template: '<app-year-story [year]="2026" />' })
+class Host {}
+
+describe('year story', () => {
+  const labels = (el: HTMLElement) => [...el.querySelectorAll('.slide h2, .slide .big')].map((n) => n.textContent!.replace(/\s+/g, ' ').trim());
+
+  it('adds the favourite place, quiet days and big purchases', async () => {
+    const el = await mount(Host, { '/api/year/2026/highlights': {
+      favourite: { name: 'Corner Cafe', count: 41, cents: 20_500 }, quiet: { days: 60, longest: 4, until: '2026-08-14' },
+      big: { cents: 90_000, count: 1, top: [{ name: 'Bike', day: '2026-02-02', cents: 90_000 }] },
+    } });
+    expect(labels(el)).toEqual(expect.arrayContaining(['Your favourite place', 'Corner Cafe', '60 days', 'One big purchase']));
+    expect(el.textContent).toContain('41 payments');
+  });
+
+  it('plays without them when there are none', async () => {
+    const el = await mount(Host, { '/api/year/2026/highlights': { favourite: null, quiet: null, big: null } });
+    expect(labels(el)).toContain('Your 2026');
+    expect(el.textContent).not.toContain('favourite');
+  });
+});
+
+it('January opens the year that just ended', () => {
+  expect(['2026-12-31', '2027-01-01', '2027-02-01'].map(yearToShow)).toEqual([2026, 2026, 2027]);
 });
