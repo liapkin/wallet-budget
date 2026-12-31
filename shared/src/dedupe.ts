@@ -28,7 +28,8 @@ const athensOffset = (t: number): number => Date.parse(`${new Date(t).toLocaleSt
 
 // Returns Map<duplicate id, kept TRANSFER id>. One-to-one: each TRANSFER absorbs at most one MOBILE_PAYMENT,
 // and at most one copy of itself that was saved with Athens local time as if it were UTC.
-export function dedupe(recs: Rec[], notSame = new Set<string>()): Map<number, number> {
+// `differs` tells from more than notes and amounts that a phone record and a bank record are two payments.
+export function dedupe(recs: Rec[], notSame = new Set<string>(), differs: (mobileId: number, transferId: number) => boolean = () => false): Map<number, number> {
   const timed = (paymentType: string) => recs.filter((r) => r.paymentType === paymentType)
     .map((r) => ({ id: r.id, account: r.account, amount: r.amountCents, t: Date.parse(r.dateUtc), words: nameWords(r.note) }))
     .sort((a, b) => a.t - b.t);
@@ -62,6 +63,7 @@ export function dedupe(recs: Rec[], notSame = new Set<string>()): Map<number, nu
       for (const x of transfers.get(m.amount) ?? []) {
         if (x.t < m.t - DAY || x.t > m.t + 7 * DAY || used.has(x.id) || notSame.has(pairKey(m.id, x.id))) continue;
         if (byName && !match(m.words, x.words)) continue;
+        if (differs(m.id, x.id)) continue;
         if (!hit || Math.abs(x.t - m.t) < Math.abs(hit.t - m.t)) hit = x;
       }
       if (!hit) continue;

@@ -68,7 +68,10 @@ export function runPipeline(): void {
     if (kept.paymentType !== 'TRANSFER' || hidden.paymentType === 'MOBILE_PAYMENT') taken.add(kept.id);
   }
   const notSame = new Set(decisions.filter((d) => d.decision === 'not').map((d) => pairKey(d.a, d.b)));
-  const dups = new Map([...dedupe(recs.filter((r) => r.source !== inactive && !taken.has(r.id)), notSame), ...confirmed]);
+  // taking cash out is never the payment made with it
+  const groupOf = (id: number) => classify(byId.get(id)!, cfg);
+  const cashSpent = (mobile: number, transfer: number) => groupOf(transfer) === 'Cash withdrawal' && !cfg.wallet.excludedGroups.includes(groupOf(mobile));
+  const dups = new Map([...dedupe(recs.filter((r) => r.source !== inactive && !taken.has(r.id)), notSame, cashSpent), ...confirmed]);
   const learned = learnGroups(recs.filter((r) => r.source !== inactive && !dups.has(r.id)), cfg);
   // paid-back money is neither income nor spending
   const settled = new Set(owedStatus(cfg.owed ?? [], recs.filter((r) => r.source !== inactive && !dups.has(r.id)))

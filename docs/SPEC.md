@@ -54,7 +54,7 @@ Wallet exports `.xls` with a `Records` sheet and these columns, in order:
 
 ### Duplicates
 
-A record is a duplicate when its `payment_type` is `MOBILE_PAYMENT` and a `TRANSFER` record with the same amount exists dated from 1 day before to 7 days after it. Keep the `TRANSFER` record. Each `TRANSFER` absorbs at most one `MOBILE_PAYMENT`. Duplicates are flagged, never deleted, and excluded from every total.
+A record is a duplicate when its `payment_type` is `MOBILE_PAYMENT` and a `TRANSFER` record with the same amount exists dated from 1 day before to 7 days after it. Keep the `TRANSFER` record. Each `TRANSFER` absorbs at most one `MOBILE_PAYMENT`. Duplicates are flagged, never deleted, and excluded from every total. A spending record is never matched with a `Cash withdrawal`: taking cash out is not the payment made with it.
 
 Matching runs in two rounds: first pairs whose names look alike, then the rest. Each round takes `MOBILE_PAYMENT` records by date and gives each the nearest free `TRANSFER` in time (ties: the earlier). Names look alike when a word of 3 or more letters or digits in one note equals or starts a word in the other (case, accents and card noise ignored).
 
