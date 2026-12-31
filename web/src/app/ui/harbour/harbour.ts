@@ -59,6 +59,8 @@ export class Harbour {
   month = input.required<string>();
   message = input.required<string>();
   sub = input('');
+  /** Challenge weeks won in a row: pennants on Pip's boat. */
+  streak = input(0);
   pick = output<string>();
 
   private wanted = signal(remembered());
@@ -70,7 +72,7 @@ export class Harbour {
     const title = "Pip's harbour, a house for each month of the year.";
     if (hidden()) return title;
     const houses = this.months().map((s) => `${monthLabel(s.month)} ${WORDS[s.look]}`);
-    return `${title} Pip is by the house for ${monthLabel(this.month())}. ${houses.join(', ')}.`;
+    return `${title} Pip is by the house for ${monthLabel(this.month())}. ${houses.join(', ')}.${this.streak() ? ` The boat flies a pennant for each challenge week won in a row: ${this.streak()}.` : ''}`;
   });
 
   private sceneBox = viewChild.required<ElementRef<HTMLElement>>('scene');
@@ -114,6 +116,7 @@ export class Harbour {
       pip: secret ? 'calm' : state.pip,
       clock: this.stage.clock(),
       reach: secret ? 0.6 : reachOf(slots),
+      pennants: secret ? 0 : this.streak(),
     };
   });
 

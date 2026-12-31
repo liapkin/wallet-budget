@@ -169,6 +169,21 @@ describe('harbour', () => {
     }
   });
 
+  it('flies one more pennant for each week won in a row, up to what the boat can carry', () => {
+    const drawn = (pennants?: number) => {
+      const pixels = new Uint32Array(500 * 224);
+      const scene = new HarbourScene();
+      scene.resize('wide', 500, 224, 48, 2, pixels);
+      scene.show({ slots: months, selected: 0, weather: 'sun', pip: 'calm', clock: { season: 1, tod: 1 }, reach: 1, pennants });
+      scene.render();
+      return pixels;
+    };
+    const none = drawn();
+    const changed = (n: number) => drawn(n).filter((p, i) => p !== none[i]).length;
+    expect([0, 1, 3].map(changed)).toEqual([0, 7, 21]);
+    expect(changed(9)).toBe(changed(7));
+  });
+
   it('glides to another month in a short view and lets Pip leap there', () => {
     const scene = new HarbourScene();
     scene.resize('wide', 396, 115, 40, 11, new Uint32Array(396 * 115));

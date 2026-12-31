@@ -45,7 +45,7 @@ export function pipAt(b: Boat) {
   return { x: Math.round(at.x) - 13, y: Math.round(at.y) - 24, width: 26, height: 24 };
 }
 
-export function boat(frame: Frame, b: Boat): void {
+export function boat(frame: Frame, b: Boat, pennants = 0): void {
   const { f, air, t, tint } = frame;
   const x = Math.round(b.x);
   const y = b.y;
@@ -65,6 +65,14 @@ export function boat(frame: Frame, b: Boat): void {
   }
   f.r(x - 25, y - 3, 3, 3, rim);
   f.r(x + 23, y - 3, 3, 3, rim);
+
+  // pennants under the rim, as many as fit
+  for (let k = 0; k < Math.min(pennants, 7); k++) {
+    const px = x - 19 + k * 6;
+    const flag = colour(['#ffd278', '#ff8a5c', '#8fd6c4'][k % 3]!);
+    f.r(px, y, 3, 2, flag);
+    f.r(px + 1, y + 2, 1, 1, flag);
+  }
 
   // lantern on its pole, and its reflection
   const lamp = x + b.direction * 20;

@@ -116,6 +116,15 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 - Price rise: when all earlier payments are within 1% of their median and the latest is more than 2% above it, the item carries the old and new amounts.
 - Response: items sorted by next due day, then merchant, and their total. The payee is never returned.
 
+### Weekly challenge
+
+`shared/src/challenge.ts`, `config.challenge` (`group`, `since`: a Monday), `GET /api/challenge`. Started and stopped on a fun group's Analysis page, shown on Month while it runs.
+
+- Weeks run Monday to Sunday, local time. The target is one payment fewer than the median of the 8 weeks before, rounded down, at least 1; weeks before the group's first record are left out.
+- A finished week is won at the target or below. The running week is open until it passes the target.
+- Kept money: for each won week, the median spend of the 8 weeks before minus the week's own, not below 0.
+- Pip's boat flies one pennant for each week won in a row, up to 7; none with amounts hidden.
+
 ### Money owed
 
 `shared/src/owed.ts`, `config.owed`, `GET /api/owed`, screen Owed.

@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { breakdown, isSpend } from '../../../shared/src/analysis.ts';
 import { merchantOf } from '../../../shared/src/insights.ts';
 import { Api } from './api';
+import { Challenge } from './challenge';
 import { addMonths, axisEuro, chartColor, currencySymbol, currentMonth, dayLabel, fmt, groupColor, monthLabel, shortMonth } from './format';
 import { ChartView } from './ui/chart';
 import { isDark } from './ui/theme';
@@ -13,7 +14,7 @@ const LIST_CAP = 50;
 
 @Component({
   selector: 'app-analysis',
-  imports: [ChartView, Pip, RouterLink],
+  imports: [Challenge, ChartView, Pip, RouterLink],
   styles: `
     .dot { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; margin-right: var(--sp-2); }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-4); margin-bottom: var(--sp-4); }
@@ -43,6 +44,7 @@ const LIST_CAP = 50;
         <button [attr.aria-label]="year() ? 'Next year' : 'Next month'" (click)="go(1)">&rarr;</button>
       </div>
     </div>
+    <app-challenge [group]="group" />
     @if (data.error() || summary.error()) {
       <p class="err">Could not load analysis. <button type="button" (click)="data.reload(); summary.reload()">Retry</button></p>
     } @else if (!data.value() || !summary.value()) {

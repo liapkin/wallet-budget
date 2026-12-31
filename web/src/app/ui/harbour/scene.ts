@@ -20,6 +20,8 @@ export type Picture = {
   clock: Clock;
   /** The lighthouse's reach, 0..1. */
   reach: number;
+  /** Pennants on Pip's boat. */
+  pennants?: number;
 };
 
 export type Hit = { kind: 'house'; index: number } | { kind: 'lighthouse' } | { kind: 'boat' } | null;
@@ -193,7 +195,7 @@ export class HarbourScene {
     rocks(scene, layout.lighthouse);
     seaLife(scene, layout.width, layout.lighthouse);
     lots.forEach((lot, i) => nameSign(scene, lot, i, i === picture.selected));
-    boat(scene, this.boat);
+    boat(scene, this.boat, picture.pennants);
     birds(scene);
     falling(scene);
     if (picture.weather === 'storm' && this.t % 11 < 0.15) f.wash(WHITE, 0.22);

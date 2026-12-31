@@ -32,6 +32,7 @@ export type PlanValues = { core: Record<string, number>; fun: number; sinking: n
 export type Config = {
   autoplan?: { month: string; before: PlanValues | null }; // last month Autopilot was answered, and the plan it replaced
   owed?: Owed[];
+  challenge?: { group: string; since: string }; // since: the Monday it starts
   habits?: Habit[];
   yearlyBills?: YearlyBill[];
   weeklySummary?: boolean; // omitted = on

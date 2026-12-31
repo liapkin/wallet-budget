@@ -14,7 +14,7 @@ import { yearlyConfigError } from './yearly-config.ts';
 import { owedConfigError } from './owed-config.ts';
 import { autoplanConfigError } from './autoplan-config.ts';
 import { capsConfigError } from './caps-config.ts';
-import { IS_SPLIT, accountRows, cashCount, coreKeys, dismissNotice, forecastOutlook, linkedByMonth, monthCloseOutlook, monthGroupSpend, monthTyped, monthly, owedOutlook, noticesOutlook, paydayOutlook, pocketCents, suggest, suggestsLine, yearlyOutlook } from './outlook.ts';
+import { IS_SPLIT, accountRows, cashCount, challengeOutlook, coreKeys, dismissNotice, forecastOutlook, linkedByMonth, monthCloseOutlook, monthGroupSpend, monthTyped, monthly, owedOutlook, noticesOutlook, paydayOutlook, pocketCents, suggest, suggestsLine, yearlyOutlook } from './outlook.ts';
 import { athensDay, athensLocalToUtc, athensMonth } from '../../shared/src/month.ts';
 import { capsFor, cashLines, suggestSplit, type Linked } from '../../shared/src/budget.ts';
 import { pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
@@ -69,7 +69,7 @@ app.get('/api/config', (req, res) => {
   res.json(getConfig());
 });
 
-const OPTIONAL_CONFIG = new Set(['autoplan', 'owed', 'currency', 'habits', 'yearlyBills', 'weeklySummary', 'limitAlerts', 'billReminders', 'paydayAlert', 'cashButtons']);
+const OPTIONAL_CONFIG = new Set(['autoplan', 'owed', 'challenge', 'currency', 'habits', 'yearlyBills', 'weeklySummary', 'limitAlerts', 'billReminders', 'paydayAlert', 'cashButtons']);
 
 export function updateConfig(req: Request, res: Response) {
   const body = req.body;
@@ -89,6 +89,11 @@ export function updateConfig(req: Request, res: Response) {
   if (planError) bad(planError);
   const owedError = owedConfigError(body.owed);
   if (owedError) bad(owedError);
+  const { challenge } = body;
+  if (challenge !== undefined) {
+    if (!challenge || !body.wallet?.groups?.includes(challenge.group)) bad('challenge group must be a known group');
+    if (typeof challenge.since !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(challenge.since) || new Date(challenge.since).getUTCDay() !== 1) bad('challenge must start on a Monday');
+  }
   const dietError = dietConfigError(body.diet);
   if (dietError) bad(dietError);
   const habitsError = habitsConfigError(body.habits);
@@ -667,6 +672,10 @@ app.get('/api/year/:y', (req, res) => {
   const cell = (s: string) => (/[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
   const lines = ['group,amount,prev,delta', ...review.groups.map((g) => [cell(g.group), eur(g.cents), eur(g.prevCents), eur(g.deltaCents)].join(','))];
   res.type('text/csv').attachment(`year-${year}.csv`).send(lines.join('\n') + '\n');
+});
+
+app.get('/api/challenge', (req, res) => {
+  res.json(challengeOutlook());
 });
 
 app.get('/api/owed', (req, res) => {

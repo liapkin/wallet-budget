@@ -38,6 +38,7 @@ export const responses = (): Record<string, unknown> => ({
     totalCents: 3000,
   },
   '/api/owed': [],
+  '/api/challenge': null,
   '/api/forecast': { account: null, forecast: null },
   '/api/notices': [],
   '/api/cash': { hasAccount: false, walletCents: null, count: null, pocketCents: null, records: [] },

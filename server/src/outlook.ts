@@ -13,6 +13,7 @@ import { athensDay } from '../../shared/src/month.ts';
 import { paydayPlan, type PaydayPlan } from '../../shared/src/payday.ts';
 import { notices, type Notice } from '../../shared/src/notices.ts';
 import { daysBetween, endedKey, recurringBills, recurringTotal, type RecurringItem } from '../../shared/src/recurring.ts';
+import { challengeStatus, type ChallengeStatus } from '../../shared/src/challenge.ts';
 import { owedStatus, type OwedRow, type OwedStatus } from '../../shared/src/owed.ts';
 import type { Rec } from '../../shared/src/types.ts';
 import type { weeklyText } from '../../shared/src/weekly.ts';
@@ -84,6 +85,16 @@ export const monthly = (): { items: RecurringItem[]; totalCents: number } =>
   daily('monthly', (today) => {
     const items = activeBills(spendRows(13), today).map((b) => b.item);
     return { items, totalCents: recurringTotal(items) };
+  });
+
+export const challengeOutlook = (): (ChallengeStatus & { group: string; since: string }) | null =>
+  daily('challenge', (today) => {
+    const { challenge } = getConfig();
+    if (!challenge) return null;
+    const payments = baseRows()
+      .filter((r) => r.isDup === 0 && r.type === 'Expenses' && r.grp === challenge.group)
+      .map((r) => ({ day: athensDay(r.dateUtc), cents: -r.amountCents }));
+    return { ...challenge, ...challengeStatus(payments, challenge.since, today) };
   });
 
 export const owedOutlook = (): OwedStatus[] =>
