@@ -68,6 +68,7 @@
   ],
   "allocation": {
     "funPerMonth": 150,
+    "oneOffFrom": 100,
     "investing": "remainder: salary - core - fun - sinking",
     "bankSavings": 5000,
     "cashSavings": 0,

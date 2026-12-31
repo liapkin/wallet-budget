@@ -55,7 +55,7 @@ const normalizeConfig = (cfg: Config): Config => ({
     crypto: (cfg.investing.crypto ?? []).map((h) => ({ ...h, paid: h.paid ?? 0 })),
     etfs: (cfg.investing.etfs ?? []).map((h) => ({ ...h, paid: h.paid ?? 0 })),
   },
-  allocation: { ...cfg.allocation, hiddenAccounts: cfg.allocation.hiddenAccounts ?? [] },
+  allocation: { ...cfg.allocation, oneOffFrom: cfg.allocation.oneOffFrom ?? 10_000, hiddenAccounts: cfg.allocation.hiddenAccounts ?? [] },
   wallet: { ...cfg.wallet, incomeGroups: cfg.wallet.incomeGroups ?? ['Income'] },
 });
 

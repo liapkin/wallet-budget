@@ -12,6 +12,7 @@ export type HarbourData = {
   spend: Record<string, Record<string, { cents: number }>>;
   income: Record<string, number>;
   linked?: Record<string, Linked>;
+  big?: Record<string, Record<string, number>>;
 };
 
 const LOOK: Record<Level, Look> = { within: 'good', funOver: 'tight', heading: 'tight', none: 'tight', over: 'over', deficit: 'red' };
@@ -31,7 +32,7 @@ export function harbourMonths(cfg: Config, data: HarbourData, actuals: Record<st
     if (!running && (month < from || (!data.spend[month] && !data.income[month]))) return { month, look: 'empty' };
 
     const spend = Object.fromEntries(Object.entries(data.spend[month] ?? {}).map(([group, cell]) => [group, cell.cents]));
-    const status = monthStatus(cfg, spend, actuals[month] ?? {}, data.linked?.[month], data.income[month]);
+    const status = monthStatus(cfg, spend, actuals[month] ?? {}, data.linked?.[month], data.income[month], data.big?.[month]);
     const days = new Date(Date.UTC(Number(month.slice(0, 4)), i + 1, 0)).getUTCDate();
     const day = running ? Number(today.slice(8)) : days;
     const look = LOOK[monthVerdict(cfg, status, { day, total: days, current: running }).level];

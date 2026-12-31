@@ -166,6 +166,7 @@ export const spendingMore = signal(false);
           <span class="sub">of {{ fmt(v.budget) }} (core {{ fmt(v.alloc.core) }} + fun {{ fmt(v.alloc.fun) }}@if (v.st.extra) { + extra income {{ fmt(v.st.extra) }} })</span>
           <div class="facts">
             @if (v.st.unplanned) { <span class="sub">includes {{ fmt(v.st.unplanned) }} unplanned</span> }
+            @if (v.st.oneOff) { <span class="sub">plus {{ fmt(v.st.oneOff) }} one-off, from the sinking fund</span> }
             @if (v.verdict.total > v.spend) { <span class="sub">{{ fmt(v.verdict.total - v.spend) }} core costs still to come</span> }
             @if (current()) { <span class="sub">{{ daysLeft() }} days left</span> }
           </div>
@@ -613,7 +614,7 @@ export class Month {
     if (!cfg || !sum) return null;
     const cells = sum.spend[this.month()] ?? {};
     const groupSpend = Object.fromEntries(Object.entries(cells).map(([g, c]) => [g, c.cents]));
-    const st = monthStatus(cfg, groupSpend, this.actuals.value()?.[this.month()] ?? {}, sum.linked?.[this.month()], sum.income[this.month()]);
+    const st = monthStatus(cfg, groupSpend, this.actuals.value()?.[this.month()] ?? {}, sum.linked?.[this.month()], sum.income[this.month()], sum.big?.[this.month()]);
     const skip = new Set([...cfg.wallet.excludedGroups, 'Income']);
     const shown = Object.entries(groupSpend).filter(([g, c]) => !skip.has(g) && c > 0);
     // everything that left, as Pip counts it; unspent reservations are not spend, so they are not in here
@@ -771,12 +772,13 @@ export class Month {
     return (grp: string) => !planned.has(grp) || fun.includes(grp);
   });
 
-  protected calendarRows = computed(() =>
-    this.spendRows().map((r) => ({
+  protected calendarRows = computed(() => {
+    const from = this.cfg.value()?.allocation.oneOffFrom || Infinity;
+    return this.spendRows().map((r) => ({
       id: r.id, day: Number(athensDay(r.dateUtc).slice(8)), label: r.note || r.category, group: r.grp,
-      cents: r.amountCents, core: !!r.coreKey || !this.discretionary()(r.grp),
-    })),
-  );
+      cents: r.amountCents, core: !!r.coreKey || -r.amountCents >= from || !this.discretionary()(r.grp),
+    }));
+  });
 
   protected perDay = computed(() => {
     const perDay = new Array<number>(this.elapsed().total).fill(0);

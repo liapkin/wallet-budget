@@ -28,6 +28,17 @@ test('confirmed dup pair keeps the TRANSFER record, else the later one; "not" ch
   assert.deepEqual(state(), [[1, 0, null], [2, 0, null], [3, 0, null], [4, 0, null]]);
 });
 
+test('a merchant filed three times the same way teaches later records', () => {
+  const add = db.prepare(
+    "INSERT INTO records (id, source, ext_id, account, category, amount_cents, type, payment_type, note, date_utc) VALUES (?, 'api', ?, 'A', ?, -700, 'Expenses', 'CASH', 'Corner Pharmacy', ?)",
+  );
+  ['Fuel', 'Fuel', 'Fuel', 'x'].forEach((category, i) => add.run(20 + i, `l${i}`, category, `2026-05-0${i + 1}T10:00:00Z`));
+  runPipeline();
+  const groups = db.prepare('SELECT grp FROM records WHERE id>=20 ORDER BY id').all().map((r: any) => r.grp);
+  assert.deepEqual(groups, ['Fuel', 'Fuel', 'Fuel', 'Fuel']);
+  db.exec('DELETE FROM records WHERE id>=20');
+});
+
 test('pipeline updates only rows whose derived values changed', () => {
   db.exec('CREATE TEMP TABLE pipeline_updates (id INTEGER)');
   db.exec('CREATE TEMP TRIGGER count_pipeline_updates AFTER UPDATE OF is_dup, dup_of, grp, month ON records BEGIN INSERT INTO pipeline_updates VALUES (new.id); END');

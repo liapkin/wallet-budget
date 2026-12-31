@@ -119,6 +119,16 @@ const linkCfg = () => {
 };
 const spent = { Fun: 9000, Groceries: 3000, Sport: 1000 };
 
+test('one-off purchases leave fun and unplanned, but never core', () => {
+  const c = linkCfg();
+  const spend = { Fun: 50000, Car: 45000, Groceries: 12000, 'Cash withdrawal': 20000 };
+  const before = monthStatus(c, spend, {});
+  const s = monthStatus(c, spend, {}, {}, 0, { Fun: 40000, Car: 39500, Groceries: 12000, 'Cash withdrawal': 20000 });
+  assert.deepEqual([s.fun, s.unplanned, s.oneOff, s.core], [10000, 5500, 79500, before.core]);
+  assert.equal(s.leftOver, before.leftOver + 79500);
+  assert.equal(before.oneOff, 0);
+});
+
 test('a fun group feeding a shown core line counts only in core', () => {
   const c = linkCfg();
   c.allocation.funGroups = ['Fun', 'Sport'];

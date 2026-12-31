@@ -211,7 +211,7 @@ describe('month', () => {
     expect(day.getAttribute('aria-label')).toContain('€0.00');
     day.click();
     TestBed.tick();
-    expect(el.querySelector('app-spend-calendar .detail')!.textContent).toContain('Includes core lines.');
+    expect(el.querySelector('app-spend-calendar .detail')!.textContent).toContain('Includes core lines');
   });
 
   it('hides the due card when nothing is due or loading it failed', async () => {
@@ -251,6 +251,22 @@ describe('month', () => {
     });
     const fun = [...el.querySelectorAll('.kpi')].find((k) => k.querySelector('.label')!.textContent === 'Fun left')!;
     expect(fun.textContent).toContain('€90.00');
+    expect(el.querySelector('app-spend-calendar button[aria-label*=" 5 "]')!.getAttribute('aria-label')).toContain('€10.00');
+  });
+
+  it('keeps a one-off purchase out of fun money, the spend and the pace, and names it', async () => {
+    const c = config();
+    c.allocation.funGroups = ['Kiosk'];
+    c.allocation.funPerMonth = 10000;
+    c.allocation.oneOffFrom = 10000;
+    const el = await show({
+      '/api/config': c,
+      '/api/summary': { spend: { [month]: { Kiosk: { cents: 41000, count: 2 } } }, income: {}, big: { [month]: { Kiosk: 40000 } } },
+      '/api/records': [row(1, { grp: 'Kiosk', amountCents: -40000 }), row(2, { grp: 'Kiosk', amountCents: -1000 })],
+    });
+    const fun = [...el.querySelectorAll('.kpi')].find((k) => k.querySelector('.label')!.textContent === 'Fun left')!;
+    expect(fun.textContent).toContain('€90.00');
+    expect(el.textContent).toContain('plus €400.00 one-off, from the sinking fund');
     expect(el.querySelector('app-spend-calendar button[aria-label*=" 5 "]')!.getAttribute('aria-label')).toContain('€10.00');
   });
 

@@ -51,6 +51,7 @@ export type Config = {
   }[];
   allocation: {
     funPerMonth: number;
+    oneOffFrom?: number; // a single purchase from this many cents is paid from the sinking fund; 0 = off
     investing: string;
     bankSavings: number;
     investmentAccounts: string[];

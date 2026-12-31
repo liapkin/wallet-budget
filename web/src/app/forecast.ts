@@ -178,7 +178,7 @@ export class Forecast {
     const forecast = this.view();
     const r = afford({
       cents,
-      funLeftCents: allocation(cfg).fun - monthStatus(cfg, spent, this.actuals.value()![month] ?? {}, this.summary.value()!.linked?.[month]).fun,
+      funLeftCents: allocation(cfg).fun - monthStatus(cfg, spent, this.actuals.value()![month] ?? {}, this.summary.value()!.linked?.[month], 0, this.summary.value()!.big?.[month]).fun,
       forecast,
       sinkingPerMonthCents: cfg.allocation.goals.sinking.perMonth,
       investing: cfg.investing,

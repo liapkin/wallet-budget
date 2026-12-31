@@ -8,14 +8,31 @@ export function classify(rec: Rec, cfg: Config): string {
   return rec.pairedTransfer && !cfg.wallet.excludedGroups.includes(group) ? 'Transfer' : group;
 }
 
-function byRules(rec: Rec, cfg: Config): string {
+/** Whether a manual group or a keyword decides an expense, rather than its Wallet category. */
+export const hasRule = (rec: Rec, cfg: Config): boolean =>
+  !!rec.groupOverride || keywordHits(rec, cfg).some((k) => !cfg.wallet.incomeGroups.includes(k.group));
+
+// every record is compared with every keyword, so each keyword is prepared once
+const once = (fn: (s: string) => string) => {
+  const seen = new Map<string, string>();
+  return (s: string): string => {
+    let v = seen.get(s);
+    if (v === undefined) seen.set(s, (v = fn(s)));
+    return v;
+  };
+};
+const lower = once((s) => s.toLowerCase());
+const foldedKeyword = once((s) => foldWord(s.toLowerCase()));
+
+function keywordHits(rec: Rec, cfg: Config) {
   const note = rec.note.toLowerCase();
   const folded = foldText(note);
-  const hits = cfg.wallet.merchantKeywords.filter(({ keyword }) => {
-    const k = keyword.toLowerCase();
-    // an all-Greek keyword stays Greek: ΑΤΜ must not match "treatment"
-    return note.includes(k) || folded.includes(foldWord(k));
-  });
+  // an all-Greek keyword stays Greek: ΑΤΜ must not match "treatment"
+  return cfg.wallet.merchantKeywords.filter(({ keyword }) => note.includes(lower(keyword)) || folded.includes(foldedKeyword(keyword)));
+}
+
+function byRules(rec: Rec, cfg: Config): string {
+  const hits = keywordHits(rec, cfg);
   // non-spending keywords win over Income so own-account transfers are not counted as income
   const skip = hits.find((k) => cfg.wallet.excludedGroups.includes(k.group));
   if (skip) return skip.group;

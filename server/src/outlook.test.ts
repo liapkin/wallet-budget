@@ -123,7 +123,8 @@ test('suggest: keyword, history, nothing', async () => {
 
 test('weekly facts: over budget, bills of the next seven days', () => {
   setConfig({ ...getConfig(), yearlyBills: [yearlyBill(6), yearlyBill(7, 'Road tax')] });
-  add(0, 20_000, 'BIG NIGHT');
+  // below the one-off limit, so all of it is fun
+  for (const name of ['BIG NIGHT', 'BIGGER NIGHT', 'LATE NIGHT']) add(0, 9_900, name);
   const facts = weeklyFacts();
   assert.deepEqual([facts.budget, facts.billsDue], ['over', 1]);
 });

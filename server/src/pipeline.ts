@@ -2,6 +2,7 @@ import { db, getConfig, tx } from './db.ts';
 import { memo, stored } from './memo.ts';
 import { dedupe, pairKey } from '../../shared/src/dedupe.ts';
 import { classify } from '../../shared/src/classify.ts';
+import { learnGroups } from '../../shared/src/learn.ts';
 import { recordMonth } from '../../shared/src/month.ts';
 import { summarize, type Summary } from '../../shared/src/summary.ts';
 import type { Rec } from '../../shared/src/types.ts';
@@ -67,12 +68,13 @@ export function runPipeline(): void {
   }
   const notSame = new Set(decisions.filter((d) => d.decision === 'not').map((d) => pairKey(d.a, d.b)));
   const dups = new Map([...dedupe(recs.filter((r) => r.source !== inactive && !taken.has(r.id)), notSame), ...confirmed]);
+  const learned = learnGroups(recs.filter((r) => r.source !== inactive && !dups.has(r.id)), cfg);
   const upd = db.prepare('UPDATE records SET is_dup=?, dup_of=?, grp=?, month=? WHERE id=?');
   tx(() => {
     recs.forEach((r, i) => {
       const was = rows[i];
       const [isDup, dupOf] = [dups.has(r.id) ? 1 : 0, dups.get(r.id) ?? null];
-      const grp = !r.groupOverride && mirrors.has(r.id) ? 'Transfer' : classify(r, cfg);
+      const grp = !r.groupOverride && mirrors.has(r.id) ? 'Transfer' : (learned.get(r.id) ?? classify(r, cfg));
       const month = recordMonth(r, cfg);
       if (was.isDup !== isDup || was.dupOf !== dupOf || was.grp !== grp || was.month !== month) upd.run(isDup, dupOf, grp, month, r.id);
     });
@@ -99,11 +101,13 @@ export const incomeByMonth = (): Record<string, number> => stored('incomeByMonth
   return Object.fromEntries([...sums].sort((a, b) => sqlOrder(a[0], b[0])));
 });
 
-/** Single purchases of at least 100, by month and group: a new TV says nothing about a usual month. Linked core costs are not in here. */
+/** Single purchases of at least `allocation.oneOffFrom`, by month and group: a new TV says nothing about a usual month. Linked core costs are not in here. */
 export const bigBuys = (): Record<string, Record<string, number>> => stored('bigBuys', () => {
+  const from = getConfig().allocation.oneOffFrom;
+  if (!from) return {};
   const linked = new Set((db.prepare('SELECT record_id AS id FROM core_links').all() as { id: number }[]).map((r) => r.id));
   const rows = baseRows()
-    .filter((r) => r.isDup === 0 && r.type === 'Expenses' && r.amountCents <= -10000 && !linked.has(r.id))
+    .filter((r) => r.isDup === 0 && r.type === 'Expenses' && r.amountCents <= -from && !linked.has(r.id))
     .sort((a, b) => sqlOrder(a.month, b.month) || sqlOrder(a.grp, b.grp));
   const out: Record<string, Record<string, number>> = {};
   for (const r of rows) {

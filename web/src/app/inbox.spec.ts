@@ -10,11 +10,11 @@ describe('Inbox tabs', () => {
 
   it('uses short labels on phones', async () => {
     set(true);
-    expect(labels(await mount(Inbox))).toEqual(['Duplicates 0', 'Cash 0', 'Unclassified 0']);
+    expect(labels(await mount(Inbox))).toEqual(['Duplicates 0', 'Cash 0', 'To check 0']);
   });
 
   it('keeps the full labels on desktop', async () => {
-    expect(labels(await mount(Inbox))).toEqual(['Possible duplicates (0)', 'Cash (0)', 'Unclassified (0)']);
+    expect(labels(await mount(Inbox))).toEqual(['Possible duplicates (0)', 'Cash (0)', 'To check (0)']);
   });
 });
 

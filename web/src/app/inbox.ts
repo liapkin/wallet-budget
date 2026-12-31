@@ -21,7 +21,7 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
     <div class="seg" role="group" aria-label="Inbox">
       <button type="button" [class.on]="tab() === 'dups'" (click)="tab.set('dups')">{{ phone() ? 'Duplicates' : 'Possible duplicates' }} {{ count(dups.value()?.length ?? 0) }}</button>
       <button type="button" [class.on]="tab() === 'cash'" (click)="tab.set('cash')">Cash {{ count((cash.value()?.items?.length ?? 0) + (splits.value()?.items?.length ?? 0)) }}</button>
-      <button type="button" [class.on]="tab() === 'unc'" (click)="tab.set('unc')">Unclassified {{ count(unc.value()?.length ?? 0) }}</button>
+      <button type="button" [class.on]="tab() === 'unc'" (click)="tab.set('unc')">To check {{ count(unc.value()?.length ?? 0) }}</button>
     </div>
 
     @if (tab() === 'dups') {
@@ -118,7 +118,7 @@ const daysApart = (a: Row, b: Row) => Math.round(Math.abs(Date.parse(a.dateUtc) 
       } @else if (!unc.hasValue()) {
         <div class="skeleton" style="height: 10rem"></div>
       } @else if (!unc.value()!.length) {
-        <div class="empty" #clear><app-pip scene="all-clear" /><strong>All clear</strong><span>Every record has a group.</span></div>
+        <div class="empty" #clear><app-pip scene="all-clear" /><strong>All clear</strong><span>Every record has a clear group.</span></div>
       } @else {
         <div class="scroll tall">
           <table class="stack">

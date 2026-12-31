@@ -115,20 +115,24 @@ export function plannedGroups(cfg: Config): Set<string> {
 /** Months until a goal is met at its monthly cap; null when there is no cap. */
 export const goalEta = (gap: number, perMonth: number): number | null => (perMonth <= 0 ? null : gap <= 0 ? 0 : Math.ceil(gap / perMonth));
 
-/** `received`: income that arrived in the month. */
-export function monthStatus(cfg: Config, groupSpend: Cents, typed: Cents, linked: Linked = {}, received = 0) {
+/** `received`: income that arrived in the month. `big`: one-off purchases by group; the sinking fund pays those, so they are in neither fun nor unplanned. */
+export function monthStatus(cfg: Config, groupSpend: Cents, typed: Cents, linked: Linked = {}, received = 0, big: Cents = {}) {
   const lines = coreActuals(cfg, groupSpend, typed, linked);
   const spend = unlinked(cfg, groupSpend, linked);
   const sum = (gs: string[]) => gs.reduce((s, g) => s + (spend[g] ?? 0), 0);
   const skip = plannedGroups(cfg);
-  const fun = sum(funGroups(cfg, typed, linked));
-  const unplanned = sum(Object.keys(spend).filter((g) => !skip.has(g)));
+  const funs = funGroups(cfg, typed, linked);
+  const others = Object.keys(spend).filter((g) => !skip.has(g));
+  const bigIn = (gs: string[]) => gs.reduce((s, g) => s + (big[g] ?? 0), 0);
+  const fun = sum(funs) - bigIn(funs);
+  const unplanned = sum(others) - bigIn(others);
+  const oneOff = bigIn([...funs, ...others]);
   const core = lines.reduce((s, l) => s + (l.actual ?? 0), 0);
   // overtime and bonuses raise the month; less than the salary may only mean that part of it lands in another month
   const salary = cfg.income.netSalaryPerMonth;
   const extra = salary > 0 ? Math.max(0, received - salary) : 0;
   const income = salary + extra;
-  return { lines, core, fun, unplanned, extra, income, leftOver: income - core - fun - unplanned };
+  return { lines, core, fun, unplanned, oneOff, extra, income, leftOver: income - core - fun - unplanned };
 }
 
 export type Level = 'within' | 'funOver' | 'heading' | 'over' | 'deficit' | 'none';

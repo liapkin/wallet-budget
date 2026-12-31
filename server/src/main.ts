@@ -16,6 +16,7 @@ import { IS_SPLIT, accountRows, cashCount, coreKeys, dismissNotice, forecastOutl
 import { athensDay, athensLocalToUtc, athensMonth } from '../../shared/src/month.ts';
 import { capsFor, cashLines, suggestSplit, type Linked } from '../../shared/src/budget.ts';
 import { pairKey, possibleDuplicates, suggestGroup, yearReview } from '../../shared/src/insights.ts';
+import { unsure } from '../../shared/src/learn.ts';
 import { toCents } from '../../shared/src/money.ts';
 import { isPocket } from '../../shared/src/cash.ts';
 import { doubtful } from '../../shared/src/dedupe.ts';
@@ -579,7 +580,11 @@ app.get('/api/unclassified', (req, res) => {
   res.json(stored(`unclassified:${athensDay()}:${since.slice(0, 10)}`, () => {
     const rows = liveRows(since);
     const classified = rows.filter((r) => r.grp !== 'Other').map((r) => ({ note: r.note, group: r.grp }));
-    return rows.filter((r) => r.grp === 'Other').map((r) => ({ ...r, suggestion: suggestGroup(toRec(r), classified) }));
+    const mixed = new Set(unsure(rows.map((r) => ({ ...toRec(r), grp: r.grp })), getConfig(), monthsAgo(2)));
+    return rows.flatMap((r) =>
+      r.grp === 'Other' ? [{ ...r, suggestion: suggestGroup(toRec(r), classified) }]
+      // accepting the current group stores it as the answer
+      : mixed.has(r.id) && !r.coreKey ? [{ ...r, suggestion: { group: r.grp, confidence: 0 } }] : []);
   }));
 });
 

@@ -43,7 +43,7 @@ describe('spending calendar', () => {
     cells[1]!.click();
     f.detectChanges();
     expect(el.querySelector('.detail')!.textContent).toContain('Flight');
-    expect(el.querySelector('.detail')!.textContent).not.toContain('Includes core lines.');
+    expect(el.querySelector('.detail')!.textContent).not.toContain('Includes core');
     cells[1]!.click();
     f.detectChanges();
     expect(el.querySelector('.detail')).toBeNull();

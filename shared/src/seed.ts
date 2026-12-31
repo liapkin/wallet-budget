@@ -2,7 +2,7 @@ import type { Config } from './types.ts';
 import { toCents } from './money.ts';
 
 const MONEY = new Set([
-  'netSalaryPerMonth', 'plan', 'funPerMonth', 'target', 'perMonth', 'bankSavings', 'cashSavings',
+  'netSalaryPerMonth', 'plan', 'funPerMonth', 'oneOffFrom', 'target', 'perMonth', 'bankSavings', 'cashSavings',
   'annualIrregulars', 'paid', 'takeoutPerMonth', 'kioskPerMonth', 'tradingCostPerYear', 'propertyPrice', 'regularPrice', 'offerPrice',
 ]);
 

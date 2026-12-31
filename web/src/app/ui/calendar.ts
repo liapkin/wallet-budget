@@ -27,7 +27,7 @@ const monthName = utc({ month: 'long' });
     @if (detail(); as det) {
       <div class="detail">
         <h3>{{ det.title }}</h3>
-        @if (det.core) { <p class="muted">Includes core lines.</p> }
+        @if (det.core) { <p class="muted">Includes core lines or one-offs.</p> }
         @if (!det.rows.length) { <p class="muted">No spending recorded.</p> }
         <ul>
           @for (r of det.rows; track r.id) {

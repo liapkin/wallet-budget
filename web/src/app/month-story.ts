@@ -15,6 +15,7 @@ type RecapInput = {
   typed: Record<string, number>;
   linked?: Linked;
   received?: number;
+  big?: Record<string, number>;
   records: Row[];
   close: MonthClose | null;
   /** Athens day. */
@@ -22,10 +23,10 @@ type RecapInput = {
 };
 
 /** Slide figures for a complete month; a null or empty figure means its slide is skipped. */
-export function recapStats({ cfg, month, spend, typed, linked, received, records, close, today }: RecapInput) {
+export function recapStats({ cfg, month, spend, typed, linked, received, big, records, close, today }: RecapInput) {
   const cells = (m: string) => Object.fromEntries(Object.entries(spend[m] ?? {}).map(([g, c]) => [g, c.cents]));
   const cur = cells(month);
-  const st = monthStatus(cfg, cur, typed, linked, received);
+  const st = monthStatus(cfg, cur, typed, linked, received, big);
   // a complete month, so nothing is reserved or projected; the same verdict as the Month screen
   const { level, total, budget } = monthVerdict(cfg, st, { day: 0, total: 0, current: false });
   const hasData = !!Object.keys(cur).length || !!Object.keys(typed).length;
@@ -156,7 +157,7 @@ export class MonthStory {
     if (!this.data.hasValue()) return null;
     const [cfg, summary, actuals, records, close] = this.data.value();
     const month = this.month();
-    return recapStats({ cfg, month, spend: summary.spend, typed: actuals[month] ?? {}, linked: summary.linked?.[month], received: summary.income[month], records, close, today: athensDay() });
+    return recapStats({ cfg, month, spend: summary.spend, typed: actuals[month] ?? {}, linked: summary.linked?.[month], received: summary.income[month], big: summary.big?.[month], records, close, today: athensDay() });
   });
   protected allDone = computed(() => !!this.stats()?.transfers.every((t) => t.done || t.optional));
   protected slides = computed<Slide[]>(() => {
