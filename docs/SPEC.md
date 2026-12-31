@@ -85,7 +85,7 @@ Precedence, first match wins:
 3. Income record: the first merchant keyword match (an income group, Reimbursements, or a spending group such as a refund); else the Wallet category map, but only when it points to an excluded group; else `Income`.
 4. Expense record: the first merchant keyword match, ignoring keywords of income groups; else the Wallet category map; else `Other`.
 
-Keywords are case-insensitive substring matches on `note`. `wallet.incomeGroups` lists the groups that count as income; `Income` is always in it and is the fallback for unmatched income.
+Keywords are case-insensitive substring matches on `note`; a keyword with Latin letters also matches a note written with Greek lookalikes (Ε, Ο, Τ...), as banks mix them. `wallet.incomeGroups` lists the groups that count as income; `Income` is always in it and is the fallback for unmatched income.
 
 An Income record in a non-income group counts as negative spend in that group. If Reimbursements is in `allocation.funGroups`, paybacks reduce fun; a Wolt refund reduces Takeout. The income total (`/api/summary`) sums records in `incomeGroups` only, so transfers, top-ups and reimbursements are left out.
 

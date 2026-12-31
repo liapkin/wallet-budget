@@ -6,7 +6,9 @@ const DAY = 86_400_000;
 export const NOISE = new Set(['card', 'pos', 'terminal', 'tid', 'visa', 'mastercard', 'payment']);
 // banks mix Greek capitals that look Latin (Μ, Ν, Υ, Χ...) into Latin words; lowercased they render as odd glyphs, so fold them back
 const LOOKALIKE: Record<string, string> = { α: 'a', β: 'b', ε: 'e', ζ: 'z', η: 'h', ι: 'i', κ: 'k', μ: 'm', ν: 'n', ο: 'o', ρ: 'p', τ: 't', υ: 'y', χ: 'x' };
-export const foldWord = (w: string): string => (/[a-z]/.test(w) ? w.replace(/[α-ω]/g, (c) => LOOKALIKE[c] ?? c) : w);
+/** Lowercase with every lookalike folded, for comparing two texts that are both folded. */
+export const foldText = (s: string): string => s.toLowerCase().replace(/[α-ω]/g, (c) => LOOKALIKE[c] ?? c);
+export const foldWord = (w: string): string => (/[a-z]/.test(w) ? foldText(w) : w);
 export const pairKey = (a: number, b: number): string => `${Math.min(a, b)}-${Math.max(a, b)}`;
 
 const nameWords = (note: string): string[] =>

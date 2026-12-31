@@ -1,3 +1,4 @@
+import { foldText, foldWord } from './dedupe.ts';
 import type { Config, Rec } from './types.ts';
 
 export function classify(rec: Rec, cfg: Config): string {
@@ -9,7 +10,12 @@ export function classify(rec: Rec, cfg: Config): string {
 
 function byRules(rec: Rec, cfg: Config): string {
   const note = rec.note.toLowerCase();
-  const hits = cfg.wallet.merchantKeywords.filter((k) => note.includes(k.keyword.toLowerCase()));
+  const folded = foldText(note);
+  const hits = cfg.wallet.merchantKeywords.filter(({ keyword }) => {
+    const k = keyword.toLowerCase();
+    // an all-Greek keyword stays Greek: ΑΤΜ must not match "treatment"
+    return note.includes(k) || folded.includes(foldWord(k));
+  });
   // non-spending keywords win over Income so own-account transfers are not counted as income
   const skip = hits.find((k) => cfg.wallet.excludedGroups.includes(k.group));
   if (skip) return skip.group;

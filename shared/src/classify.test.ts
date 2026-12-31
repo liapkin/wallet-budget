@@ -20,6 +20,15 @@ const rec = (o: Partial<Rec>): Rec => ({
   id: 1, source: 'import', account: 'a', category: 'Fuel', amountCents: -100, type: 'Expenses', paymentType: 'CASH', note: '', dateUtc: '2026-01-01T00:00:00Z', groupOverride: null, ...o,
 });
 
+test('keywords match notes a bank wrote with Greek lookalike letters', () => {
+  // EFOOD and ATM with Greek capitals
+  assert.equal(classify(rec({ note: '\u0395F\u039f\u039fD' }), cfg), 'Takeout');
+  assert.equal(classify(rec({ note: '\u0391\u03a4\u039c 12' }), cfg), 'Cash withdrawal');
+  const greek = { wallet: { ...cfg.wallet, merchantKeywords: [{ keyword: '\u0391\u03a4\u039c', group: 'Cash withdrawal' }] } } as Config;
+  assert.equal(classify(rec({ note: '\u0391\u03a4\u039c 12' }), greek), 'Cash withdrawal');
+  assert.equal(classify(rec({ note: 'Treatment' }), greek), 'Fuel');
+});
+
 test('precedence', () => {
   assert.equal(classify(rec({ groupOverride: 'Car', type: 'Income', note: 'efood' }), cfg), 'Car');
   assert.equal(classify(rec({ type: 'Income', note: 'efood' }), cfg), 'Takeout');
