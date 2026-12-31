@@ -119,6 +119,19 @@ const linkCfg = () => {
 };
 const spent = { Fun: 9000, Groceries: 3000, Sport: 1000 };
 
+test('a fun group feeding a shown core line counts only in core', () => {
+  const c = linkCfg();
+  c.allocation.funGroups = ['Fun', 'Sport'];
+  const s = monthStatus(c, spent, {});
+  assert.equal(s.fun, 9000);
+  assert.equal(s.lines.find((l) => l.key === 'gym')!.actual, 1000);
+  // a non-standing line is hidden until something is entered; until then its spend stays in fun
+  c.coreExpenses.find((l) => l.key === 'gym')!.standing = false;
+  assert.equal(monthStatus(c, spent, {}).fun, 10000);
+  assert.equal(monthStatus(c, spent, { gym: 500 }).fun, 9000);
+  assert.equal(monthStatus(c, spent, {}, { gym: { Fun: 2000 } }).fun, 7000);
+});
+
 test('linked: a fun record moves to core and clears the assumed plan', () => {
   const c = linkCfg();
   const before = monthStatus(c, spent, {});

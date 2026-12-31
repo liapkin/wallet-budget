@@ -254,6 +254,21 @@ describe('month', () => {
     expect(el.querySelector('app-spend-calendar button[aria-label*=" 5 "]')!.getAttribute('aria-label')).toContain('€10.00');
   });
 
+  it('leaves a fun group that feeds a core line out of fun money and the pace', async () => {
+    const c = config();
+    c.coreExpenses = [{ key: 'snacks', label: 'Snacks', plan: 5000, source: 'wallet:Kiosk' }];
+    c.allocation.funGroups = ['Kiosk', 'Takeout'];
+    c.allocation.funPerMonth = 10000;
+    const el = await show({
+      '/api/config': c,
+      '/api/summary': { spend: { [month]: { Kiosk: { cents: 4000, count: 1 }, Takeout: { cents: 1000, count: 1 } } }, income: {} },
+      '/api/records': [row(1, { grp: 'Kiosk', amountCents: -4000 }), row(2, { grp: 'Takeout', amountCents: -1000 })],
+    });
+    const fun = [...el.querySelectorAll('.kpi')].find((k) => k.querySelector('.label')!.textContent === 'Fun left')!;
+    expect(fun.textContent).toContain('€90.00');
+    expect(el.querySelector('app-spend-calendar button[aria-label*=" 5 "]')!.getAttribute('aria-label')).toContain('€10.00');
+  });
+
   // rent 500 typed, food 300 record-fed, fun 200; day 15 of the running month
   const judged = async (spend: Record<string, number>) => {
     const c = config();

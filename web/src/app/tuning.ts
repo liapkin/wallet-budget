@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, output, resource } from '@angular/core';
-import { allocation, coreActuals, monthStatus } from '../../../shared/src/budget.ts';
+import { allocation, coreActuals, funGroups, monthStatus } from '../../../shared/src/budget.ts';
 import { athensDay } from '../../../shared/src/month.ts';
 import { median } from '../../../shared/src/recurring.ts';
 import { suggestPlan } from '../../../shared/src/tuning.ts';
@@ -55,7 +55,7 @@ export class Tuning {
         const groups = Object.fromEntries(Object.entries(spend[m]!).map(([g, c]) => [g, c.cents]));
         const own = typed[m] ?? {};
         const links = linked?.[m];
-        return { groups, core: coreActuals(cfg, groups, own, links), fun: monthStatus(cfg, groups, own, links).fun, big: cfg.allocation.funGroups.reduce((s, g) => s + (big?.[m]?.[g] ?? 0), 0) };
+        return { groups, core: coreActuals(cfg, groups, own, links), fun: monthStatus(cfg, groups, own, links).fun, big: funGroups(cfg, own, links).reduce((s, g) => s + (big?.[m]?.[g] ?? 0), 0) };
       });
     const row = (key: string, name: string, plan: number, actuals: number[], set: (c: Config, cents: number) => void): Suggestion[] => {
       const next = suggestPlan(plan, actuals);

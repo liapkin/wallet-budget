@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output, resource } from '@angular/core';
 import { isSpend } from '../../../shared/src/analysis.ts';
-import { monthStatus, monthVerdict, plannedGroups, type Level, type Linked } from '../../../shared/src/budget.ts';
+import { funGroups, monthStatus, monthVerdict, plannedGroups, type Level, type Linked } from '../../../shared/src/budget.ts';
 import { athensDay } from '../../../shared/src/month.ts';
 import type { Summary } from '../../../shared/src/summary.ts';
 import type { Config } from '../../../shared/src/types.ts';
@@ -47,8 +47,9 @@ export function recapStats({ cfg, month, spend, typed, linked, received, records
     : [];
 
   const planned = plannedGroups(cfg);
+  const fun = funGroups(cfg, typed, linked);
   const top = records
-    .filter((r) => r.amountCents < 0 && !r.coreKey && isSpend(r, cfg) && (!planned.has(r.grp) || cfg.allocation.funGroups.includes(r.grp)))
+    .filter((r) => r.amountCents < 0 && !r.coreKey && isSpend(r, cfg) && (!planned.has(r.grp) || fun.includes(r.grp)))
     .sort((a, b) => a.amountCents - b.amountCents)[0];
   const largest = top ? { label: top.note || top.category, cents: -top.amountCents, day: Number(athensDay(top.dateUtc).slice(8)) } : null;
 

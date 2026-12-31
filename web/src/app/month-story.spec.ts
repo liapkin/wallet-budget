@@ -92,6 +92,13 @@ describe('recapStats', () => {
     expect(s.largest!.cents).toBe(300);
   });
 
+  it('leaves a fun group that feeds a core line out of the largest purchase', () => {
+    const c = cfg();
+    c.coreExpenses = [{ key: 'snacks', label: 'Snacks', plan: 5000, source: 'wallet:Kiosk' }];
+    const records = [row(1, { grp: 'Kiosk', amountCents: -5000 }), row(2, { grp: 'Takeout', amountCents: -300 })] as Row[];
+    expect(stats({ cfg: c, records }).largest!.cents).toBe(300);
+  });
+
   it('lists transfers only for the month that just ended', () => {
     expect(stats({ close }).transfers).toEqual([{ key: 'emergency', label: 'Emergency fund', cents: 2000, optional: false, done: true }]);
     expect(stats({ close, today: '2027-01-02' }).transfers).toEqual([]);

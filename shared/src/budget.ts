@@ -62,10 +62,19 @@ function unlinked(cfg: Config, groupSpend: Cents, linked: Linked): Cents {
   return left;
 }
 
+// a non-standing line shows only in months where something is entered or linked
+const shownLines = (cfg: Config, typed: Cents, linked: Linked) =>
+  cfg.coreExpenses.filter((l) => l.standing !== false || typed[l.key] !== undefined || linked[l.key] !== undefined);
+
+/** Fun groups without those feeding a shown core line, whose spend already counts in core. */
+export function funGroups(cfg: Config, typed: Cents = {}, linked: Linked = {}): string[] {
+  const fed = new Set(shownLines(cfg, typed, linked).flatMap((l) => walletGroups(l.source) ?? []));
+  return cfg.allocation.funGroups.filter((g) => !fed.has(g));
+}
+
 export function coreActuals(cfg: Config, groupSpend: Cents, typed: Cents, linked: Linked = {}) {
   const spend = unlinked(cfg, groupSpend, linked);
-  return cfg.coreExpenses
-    .filter((l) => l.standing !== false || typed[l.key] !== undefined || linked[l.key] !== undefined)
+  return shownLines(cfg, typed, linked)
     .map((l) => {
       const groups = walletGroups(l.source);
       const t = typed[l.key] as number | undefined;
@@ -108,12 +117,11 @@ export const goalEta = (gap: number, perMonth: number): number | null => (perMon
 
 /** `received`: income that arrived in the month. */
 export function monthStatus(cfg: Config, groupSpend: Cents, typed: Cents, linked: Linked = {}, received = 0) {
-  const a = cfg.allocation;
   const lines = coreActuals(cfg, groupSpend, typed, linked);
   const spend = unlinked(cfg, groupSpend, linked);
   const sum = (gs: string[]) => gs.reduce((s, g) => s + (spend[g] ?? 0), 0);
   const skip = plannedGroups(cfg);
-  const fun = sum(a.funGroups);
+  const fun = sum(funGroups(cfg, typed, linked));
   const unplanned = sum(Object.keys(spend).filter((g) => !skip.has(g)));
   const core = lines.reduce((s, l) => s + (l.actual ?? 0), 0);
   // overtime and bonuses raise the month; less than the salary may only mean that part of it lands in another month

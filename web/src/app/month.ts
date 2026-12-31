@@ -3,7 +3,7 @@ import { Component, computed, DestroyRef, effect, inject, signal, untracked } fr
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import { map } from 'rxjs';
-import { allocation, capsFor, goalEta, monthStatus, monthVerdict, plannedGroups, savings } from '../../../shared/src/budget.ts';
+import { allocation, capsFor, funGroups, goalEta, monthStatus, monthVerdict, plannedGroups, savings } from '../../../shared/src/budget.ts';
 import { currencySymbol, fmt } from './format.ts';
 import { breakdown, isSpend, projectMonthEnd, trendToDay } from '../../../shared/src/analysis.ts';
 import { athensDay, athensMonth } from '../../../shared/src/month.ts';
@@ -767,7 +767,8 @@ export class Month {
   private discretionary = computed(() => {
     const cfg = this.cfg.value();
     const planned = cfg ? plannedGroups(cfg) : new Set<string>();
-    return (grp: string) => !planned.has(grp) || cfg!.allocation.funGroups.includes(grp);
+    const fun = cfg ? funGroups(cfg, this.actuals.value()?.[this.month()], this.summary.value()?.linked?.[this.month()]) : [];
+    return (grp: string) => !planned.has(grp) || fun.includes(grp);
   });
 
   protected calendarRows = computed(() =>
