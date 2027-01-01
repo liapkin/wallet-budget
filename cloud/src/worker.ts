@@ -17,6 +17,7 @@ import { routeKey, UsageMeter } from './meter.ts';
 import { nextReminderAt } from '../../shared/src/habits.ts';
 import { nextWeeklyAt } from '../../shared/src/weekly.ts';
 import type { Config } from '../../shared/src/types.ts';
+import { transcribe, type Ai } from './voice.ts';
 import { athensDay } from '../../shared/src/month.ts';
 import { dailyFacts, limitFacts, weeklyFacts } from '../../server/src/outlook.ts';
 import { canRunSync, nextAlarmAt, sendDaily, sendLimits, sendQuestions, sendReminders, sendWeekly, SYNC_INTERVAL_MS } from './schedule.ts';
@@ -39,6 +40,7 @@ interface Env extends AccessSettings {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   CF_VERSION_METADATA?: { id: string };
+  AI?: Ai;
 }
 
 const runtimeEnv = (env: Env): Record<string, string | undefined> => ({
@@ -47,6 +49,7 @@ const runtimeEnv = (env: Env): Record<string, string | undefined> => ({
   WALLET_API_TOKEN: env.WALLET_API_TOKEN,
   COINMARKETCAP_API_KEY: env.COINMARKETCAP_API_KEY,
   VAPID_PUBLIC_KEY: env.VAPID_PUBLIC_KEY,
+  VOICE: env.AI && '1',
 });
 
 const accessRequired = (): Response => new Response(JSON.stringify({ error: 'Access required', code: 'ACCESS_REQUIRED' }), {
@@ -280,6 +283,9 @@ export default {
       const origin = request.headers.get('origin');
       if (origin !== url.origin) return forbidden();
     }
+
+    // here, not in the object: the sound never gets near the database; the demo has no voice
+    if (url.pathname === '/api/transcribe' && request.method === 'POST' && env.AI && objectName(request.headers) === 'owner') return transcribe(request, env.AI);
 
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/__cloud/')) {
       const id = env.BUDGET.idFromName(url.pathname.startsWith('/__cloud/') ? 'owner' : objectName(request.headers));

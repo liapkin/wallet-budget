@@ -200,6 +200,12 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 
 `suggest` in `server/src/outlook.ts`, served by `GET /api/suggest?note=`: the group from a merchant keyword, else the group of similar past records at confidence 0.5 or more; the Wallet category most often used for the same merchant in the last 24 months.
 
+### Voice
+
+Hosted only, in the add form. `web/src/app/ui/mic.ts` records up to 30 seconds and turns it into 16 kHz mono WAV on the device; silence is not sent. `cloud/src/voice.ts` (`POST /api/transcribe`, owner only, not in the demo) passes it to Whisper (`@cf/openai/whisper-large-v3-turbo`) on Workers AI and returns the text. The app stores and logs neither the sound nor the text. A language other than Greek or English is asked again as Greek.
+
+`parseSpoken` in `shared/src/quick-entry.ts` finds up to 10 costs in the text, number words included, in English and Greek. Each fills the add form in turn ("1 of 3"), on the `Cash` account; nothing is saved without Add. When no amount is heard, the text goes into the note.
+
 ### Weekly summary
 
 `shared/src/weekly.ts`, `cloud/src/schedule.ts`. Hosted only; local mode sends nothing.

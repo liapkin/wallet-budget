@@ -19,6 +19,8 @@
       { "name": "BUDGET", "class_name": "BudgetObject" }
     ]
   },
+  // speech to text for the add form; the free allowance resets daily
+  "ai": { "binding": "AI" },
   // keeps saved read results from outliving the code that computed them
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "migrations": [
@@ -33,6 +35,7 @@
     "preview": {
       "name": "budget-tracker-preview",
       "workers_dev": true,
+      "ai": { "binding": "AI" },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "durable_objects": {
         "bindings": [

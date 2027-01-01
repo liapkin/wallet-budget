@@ -6,12 +6,13 @@ import { map } from 'rxjs';
 import { currencySymbol, fmt, parseMoney, val } from './format.ts';
 import { Api, type Row } from './api';
 import { athensDay } from '../../../shared/src/month.ts';
-import type { parseEntry } from '../../../shared/src/quick-entry.ts';
+import { parseSpoken, type parseEntry } from '../../../shared/src/quick-entry.ts';
 import { athensNow, currentMonth, dayLabel, groupColor, groupDot, HOLLOW } from './format';
 import { storageKey } from './ui/demo';
 import { Combo, type ComboOption } from './ui/combo';
 import { DateTime } from './ui/date-time';
 import { Icon } from './ui/icons';
+import { Mic } from './ui/mic';
 import { MoneyInput } from './ui/money-input';
 import { MonthPicker } from './ui/month-picker';
 import { Pip } from './ui/pip';
@@ -27,7 +28,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
 
 @Component({
   selector: 'app-records',
-  imports: [Combo, DateTime, Icon, MoneyInput, MonthPicker, Pip, PlaceScene],
+  imports: [Combo, DateTime, Icon, Mic, MoneyInput, MonthPicker, Pip, PlaceScene],
   template: `
     <div class="top">
     <div class="page-head">
@@ -138,7 +139,13 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
 
     <dialog #dlg (click)="onBackdrop($event)" (close)="closedAdd()">
       <form (submit)="add($event)">
-        <h2>{{ review() ? 'Review' : addLabel() }}</h2>
+        <div class="dhead">
+          <h2>{{ review() ? 'Review' : addLabel() }}@if (said() > 1) { <small class="muted">{{ said() - queue().length }} of {{ said() }}</small> }</h2>
+          @if (refresh.voice() && !review()) { <app-mic (heard)="onHeard($event)" /> }
+        </div>
+        @if (heard() && !review()) {
+          <p class="hint heard">Heard: “{{ heard() }}”@if (byCard()) { <br />Card payments come in by themselves. Adding one here counts it twice. }</p>
+        }
         <div class="seg" [hidden]="!!review()" role="group" aria-label="Type">
           <button type="button" [class.on]="type() === 'Expenses'" (click)="type.set('Expenses')">Expense</button>
           <button type="button" [class.on]="type() === 'Income'" (click)="type.set('Income')">Income</button>
@@ -190,6 +197,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
             <button class="primary" [disabled]="busy()">Add to Wallet</button>
           } @else {
             <button type="button" (click)="dlg.close()">Cancel</button>
+            @if (queue().length) { <button type="button" (click)="next()">Skip</button> }
             <button class="primary" [disabled]="busy() || !getAmountValue()">{{ toWallet() ? 'Review' : addLabel() }}</button>
           }
         </div>
@@ -218,7 +226,10 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
     .act button { margin-left: var(--sp-1); }
     dialog { overflow: auto; max-height: calc(100dvh - 2rem); }
     dialog .actions { position: sticky; bottom: calc(-1 * var(--sp-5)); margin-bottom: calc(-1 * var(--sp-5)); padding: var(--sp-3) 0 var(--sp-5); background: var(--surface); }
-    dialog h2 { margin-bottom: var(--sp-3); }
+    .dhead { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+    dialog h2 { margin: 0; }
+    dialog h2 small { margin-left: var(--sp-2); }
+    .heard { margin: 0 0 var(--sp-3); overflow-wrap: anywhere; }
     .dform { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-4); }
     .dform .affix input { width: 100%; text-align: left; }
     .dform .affix { display: flex; }
@@ -306,6 +317,7 @@ export class Records {
   protected color = groupColor;
   protected hollow = (g: string) => HOLLOW.has(g);
   protected day = dayLabel;
+  private mic = viewChild(Mic);
   protected dialogEl = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
 
   protected month = signal(currentMonth());
@@ -331,6 +343,11 @@ export class Records {
   protected draft = signal<{ cents: number; date: string; time: string; note: string } | null>(null);
   protected review = computed(() => this.toWallet() ? this.draft() : null);
   protected amountTouched = signal(false);
+  /** What the microphone heard, how many costs were in it, and the ones still to be checked. */
+  protected heard = signal('');
+  protected said = signal(0);
+  protected queue = signal<Prefill[]>([]);
+  protected byCard = computed(() => /(^|[^\p{L}])(card|κάρτα|καρτα)(?!\p{L})/iu.test(this.heard()));
   private timer?: ReturnType<typeof setTimeout>;
   private guess = signal<{ group: string | null; category: string | null } | null>(null);
   private askedNote = '';
@@ -509,7 +526,34 @@ export class Records {
     return true;
   }
 
+  protected onHeard(text: string) {
+    const entries = parseSpoken(text, athensDay());
+    this.heard.set(text);
+    this.said.set(entries.length);
+    this.queue.set(entries);
+    if (entries.length) return this.next();
+    const note = this.dialogEl().nativeElement.querySelector<HTMLInputElement>('input[name="note"]')!;
+    note.value = text;
+    void this.suggest(text);
+  }
+
+  /** The next cost that was said, in the same form: each one is looked at before it is saved. */
+  protected next() {
+    const [entry, ...rest] = this.queue();
+    this.queue.set(rest);
+    // cash, since cards arrive from the bank
+    this.fill(entry, this.meta.value()?.accounts.includes('Cash') ? 'Cash' : undefined);
+  }
+
   protected openAdd(entry?: Prefill, account?: string) {
+    this.heard.set('');
+    this.said.set(0);
+    this.queue.set([]);
+    this.fill(entry, account);
+    this.dialogEl().nativeElement.showModal();
+  }
+
+  private fill(entry?: Prefill, account?: string) {
     this.askedNote = '';
     this.guessSeq++;
     this.guess.set(null);
@@ -535,7 +579,6 @@ export class Records {
       if (entry.when || entry.day !== athensDay()) this.when.set(entry.when ?? `${entry.day}T12:00`);
       void this.suggest(entry.note);
     }
-    this.dialogEl().nativeElement.showModal();
   }
 
   protected setToWallet(e: Event) {
@@ -551,6 +594,8 @@ export class Records {
   /** The screen the add form was opened from, when that is not Records: closing the form goes back there. */
   private elsewhere = !!inject(Router).currentNavigation()?.previousNavigation && this.route.snapshot.queryParamMap.get('add') === '1';
   protected closedAdd() {
+    this.queue.set([]);
+    this.mic()?.cancel();
     if (!this.elsewhere) return;
     this.elsewhere = false;
     this.location.back();
@@ -586,6 +631,7 @@ export class Records {
     if (!done) return;
     if (groupFailed) this.toast.show('Record added, but the group was not set', 'err');
     navigator.vibrate?.(10);
+    if (this.queue().length) return this.next();
     this.dialogEl().nativeElement.close();
   }
 

@@ -40,6 +40,8 @@ export type Meta = {
   groups: string[]; excludedGroups: string[]; accounts: string[]; months: string[]; demo?: boolean; lastSync?: string | null; completeFrom?: string | null;
   /** Hosted only: the server has a separate demo database to switch to. */
   demoSwitch?: boolean;
+  /** Hosted only: speech can be turned into text. */
+  voice?: boolean;
   currency?: Currency; currencyLocked?: boolean;
 };
 export type CashSplit = Row & { paired: boolean; parts: { key: string; label: string; cents: number }[] };
@@ -167,6 +169,7 @@ export class Api {
     })));
   }
 
+  transcribe = (sound: Blob) => firstValueFrom(this.http.post<{ text: string }>('/api/transcribe', sound, { headers: { 'content-type': 'audio/wav' } }));
   summary = () => this.view<{ spend: Summary; income: Record<string, number>; big?: Record<string, Record<string, number>>; linked?: Record<string, Linked> }>('/api/summary');
   recurring = () => this.view<RecurringData>('/api/recurring');
   highlights = (year: number) => this.view<YearHighlights>(`/api/year/${year}/highlights`, { maxAge: 60_000 });

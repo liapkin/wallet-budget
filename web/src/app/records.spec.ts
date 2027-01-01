@@ -129,6 +129,42 @@ describe('Records quick entry and group guess', () => {
     expect(field('note').value).toBe('');
   });
 
+  it('walks through every cost that was said, on the cash account, saving only on Add', async () => {
+    api['meta'] = async () => ({ groups: [], excludedGroups: [], accounts: ['Cash'], months: [], voice: true });
+    TestBed.inject(Refresh).voice.set(true);
+    const { component, el, settle, field, submit } = await open();
+    expect(el.querySelector('dialog app-mic')).toBeTruthy();
+    component.openAdd();
+    component.onHeard('Laiki 25, coffee 3, kiosk 5 by card');
+    await settle();
+    expect(api['addRecord']).not.toHaveBeenCalled();
+    expect([field('note').value, field('amount').value]).toEqual(['Laiki', '25.00']);
+    expect(el.querySelector('dialog h2')!.textContent).toContain('1 of 3');
+    expect(el.querySelector('.heard')!.textContent).toContain('counts it twice');
+    await submit();
+    expect(api['addRecord'].mock.calls[0][0]).toMatchObject({ amount: '25', note: 'Laiki', account: 'Cash', type: 'Expenses' });
+    expect([field('note').value, field('amount').value]).toEqual(['coffee', '3.00']);
+    expect(el.querySelector('dialog')!.open).toBe(true);
+    component.next(); // Skip
+    await settle();
+    expect(field('note').value).toBe('kiosk');
+    await submit();
+    expect(api['addRecord']).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('dialog')!.open).toBe(false);
+  });
+
+  it('puts words without an amount in the note, and hides the microphone without the service', async () => {
+    const { component, el, settle, field } = await open();
+    expect(el.querySelector('app-mic')).toBeNull();
+    component.openAdd();
+    component.onHeard('hello there');
+    await settle();
+    expect([field('note').value, field('amount').value]).toEqual(['hello there', '']);
+    component.openAdd();
+    await settle();
+    expect(el.querySelector('.heard')).toBeNull();
+  });
+
   it('shows the time again when the form is opened twice in one minute', async () => {
     const { component, el, settle } = await open();
     const time = () => el.querySelector<HTMLInputElement>('dialog app-date-time input')!.value;

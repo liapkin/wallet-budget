@@ -21,6 +21,7 @@ const PATHS = {
   x: 'M3 3h2v1h-2zM11 3h2v1h-2zM4 4h2v1h-2zM10 4h2v1h-2zM5 5h2v1h-2zM9 5h2v1h-2zM6 6h4v1h-4zM7 7h2v1h-2zM6 8h4v1h-4zM5 9h2v1h-2zM9 9h2v1h-2zM4 10h2v1h-2zM10 10h2v1h-2zM3 11h2v1h-2zM11 11h2v1h-2zM2 12h2v1h-2zM12 12h2v1h-2z',
   chevronLeft: 'M10 2h2v1h-2zM9 3h2v1h-2zM8 4h2v1h-2zM7 5h2v1h-2zM6 6h2v1h-2zM5 7h2v2h-2zM6 9h2v1h-2zM7 10h2v1h-2zM8 11h2v1h-2zM9 12h2v1h-2zM10 13h2v1h-2z',
   chevronRight: 'M4 2h2v1h-2zM5 3h2v1h-2zM6 4h2v1h-2zM7 5h2v1h-2zM8 6h2v1h-2zM9 7h2v2h-2zM8 9h2v1h-2zM7 10h2v1h-2zM6 11h2v1h-2zM5 12h2v1h-2zM4 13h2v1h-2z',
+  mic: 'M6 1h4v8h-4zM3 7h1v3h-1zM12 7h1v3h-1zM4 10h1v1h-1zM11 10h1v1h-1zM5 11h6v1h-6zM7 12h2v2h-2zM5 14h6v1h-6z',
   plus: 'M7 3h2v4h-2zM2 7h12v2h-12zM7 9h2v4h-2z',
   trash: 'M6 2h4v1h-4zM2 3h12v1h-12zM3 4h1v8h-1zM12 4h1v8h-1zM6 6h1v6h-1zM9 6h1v6h-1zM3 12h10v1h-10z',
   check: 'M12 4h2v1h-2zM11 5h2v1h-2zM10 6h2v1h-2zM9 7h2v1h-2zM2 8h2v1h-2zM8 8h2v1h-2zM3 9h2v1h-2zM7 9h2v1h-2zM4 10h4v1h-4zM5 11h2v1h-2z',

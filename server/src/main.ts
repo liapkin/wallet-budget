@@ -121,7 +121,7 @@ export const getMeta = () => {
     stored(`meta:${c}`, () => [...new Set(baseRows().map((r) => r[c]))].sort(order));
   const cfg = getConfig();
   const { groups, excludedGroups } = cfg.wallet;
-  return { demo: isDemo(), currency: cfg.currency, currencyLocked: isDemo() || currencyLocked(), groups, excludedGroups, accounts: col('account', sqlOrder), months: col('month', (a, b) => sqlOrder(b, a)), lastSync: lastSync(), completeFrom: cfg.wallet.completeFrom ?? null, ...(runtimeEnv().HOSTED === '1' && { demoSwitch: true }) };
+  return { demo: isDemo(), currency: cfg.currency, currencyLocked: isDemo() || currencyLocked(), groups, excludedGroups, accounts: col('account', sqlOrder), months: col('month', (a, b) => sqlOrder(b, a)), lastSync: lastSync(), completeFrom: cfg.wallet.completeFrom ?? null, ...(runtimeEnv().HOSTED === '1' && { demoSwitch: true }), ...(runtimeEnv().VOICE === '1' && { voice: true }) };
 };
 
 app.get('/api/meta', (req, res) => {
