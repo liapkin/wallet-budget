@@ -84,7 +84,7 @@ const said: [string, ...[string, number, string?][]][] = [
   ['coffee 3 euros 2 breads 5 euros', ['coffee', 300], ['2 breads', 500]],
   ['2 coffees 5', ['2 coffees', 500]],
   ['one hundred and twenty five euros cleaner', ['cleaner', 12500]],
-  ['εκατόν είκοσι ευρώ γυμναστήριο', ['γυμναστήριο', 12000]],
+  ['εκατόν τριάντα ευρώ παπούτσια', ['παπούτσια', 13000]],
   ['Rent €1,200.', ['Rent', 120000]],
   ['Coffee €3.50.', ['Coffee', 350]],
   ['Σουβλάκι, 12,50 ευρώ.', ['Σουβλάκι', 1250]],
