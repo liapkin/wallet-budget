@@ -18,6 +18,7 @@ import { yearHighlights, type YearHighlights } from '../../shared/src/highlights
 import { owedStatus, type OwedRow, type OwedStatus } from '../../shared/src/owed.ts';
 import type { Rec } from '../../shared/src/types.ts';
 import type { weeklyText } from '../../shared/src/weekly.ts';
+import { soundsLike } from '../../shared/src/sounds.ts';
 import { clampedDay, nextYearly, suggestYearly, yearlySetAside } from '../../shared/src/yearly.ts';
 
 export type WeeklyFacts = Parameters<typeof weeklyText>[0];
@@ -272,7 +273,8 @@ export const dismissNotice = (key: string): void => {
   db.prepare('INSERT OR REPLACE INTO notice_dismissed (key, day) VALUES (?, ?)').run(key, athensDay());
 };
 
-export function suggest(note: string): { group: string | null; category: string | null } {
+/** `name`: how past records spell a note that only sounds like them. */
+export function suggest(note: string): { group: string | null; category: string | null; name?: string } {
   if (!note) return { group: null, category: null };
   const past = records(24).filter((r) => r.type === 'Expenses' && r.grp !== 'Other');
   const rec: Rec = {
@@ -280,13 +282,17 @@ export function suggest(note: string): { group: string | null; category: string 
   };
   const keyword = classify(rec, getConfig());
   const similar = suggestGroup(rec, past.map((r) => ({ note: r.note, group: r.grp })));
-  const group = keyword !== 'Other' ? keyword : similar && similar.confidence >= 0.5 ? similar.group : null;
+  const known = similar && similar.confidence >= 0.5 ? similar.group : null;
+  const excluded = getConfig().wallet.excludedGroups;
+  const alike = known ? null : soundsLike(note, past.filter((r) => r.note && !excluded.includes(r.grp)));
+  const group = keyword !== 'Other' ? keyword : known ?? alike?.match.grp ?? null;
+  const name = alike?.whole ? alike.match.note : undefined;
 
-  const merchant = merchantOf(note);
+  const merchant = merchantOf(alike?.match.note ?? note);
   const counts = new Map<string, number>();
   for (const r of past) if (merchant && r.category && merchantOf(r.note) === merchant) counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
   const category = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-  return { group, category };
+  return { group, category, ...(name && { name }) };
 }
 
 export const highlightsOutlook = (year: number): YearHighlights =>

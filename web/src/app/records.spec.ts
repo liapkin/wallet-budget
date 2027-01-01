@@ -153,6 +153,17 @@ describe('Records quick entry and group guess', () => {
     expect(el.querySelector('dialog')!.open).toBe(false);
   });
 
+  it('takes the spelling of past records for a cost that was said, not for a typed one', async () => {
+    api['suggest'].mockImplementation(async () => ({ group: 'Takeout', category: null, name: 'Iron Temple' }));
+    const { component, settle, field, typeNote } = await open();
+    component.openAdd();
+    await typeNote('iron temble');
+    expect(field('note').value).toBe('iron temble');
+    component.onHeard({ text: 'iron temble 15' });
+    await settle();
+    expect([field('note').value, field('amount').value, component.addGroup()]).toEqual(['Iron Temple', '15.00', 'Takeout']);
+  });
+
   it('puts words without an amount in the note, and hides the microphone without the service', async () => {
     const { component, el, settle, field } = await open();
     expect(el.querySelector('app-mic')).toBeNull();

@@ -353,7 +353,7 @@ export class Records {
   protected queue = signal<Prefill[]>([]);
   protected byCard = computed(() => /(^|[^\p{L}])(card|κάρτα|καρτα)(?!\p{L})/iu.test(this.heard()?.text ?? ''));
   private timer?: ReturnType<typeof setTimeout>;
-  private guess = signal<{ group: string | null; category: string | null } | null>(null);
+  private guess = signal<{ group: string | null; category: string | null; name?: string } | null>(null);
   private askedNote = '';
   private guessSeq = 0;
   /** null until the user picks; '' is a deliberate Auto. */
@@ -472,7 +472,12 @@ export class Records {
     if (!note) return;
     // only a guess: without one the fields simply stay on Auto
     const guess = await this.api.suggest(note).catch(() => null);
-    if (seq === this.guessSeq) this.guess.set(guess);
+    if (seq !== this.guessSeq) return;
+    this.guess.set(guess);
+    // said, not typed: the spelling is the model's, so the one from past records is better
+    const field = this.dialogEl().nativeElement.querySelector<HTMLInputElement>('input[name="note"]');
+    if (!this.heard() || !guess?.name || field?.value.trim() !== note) return;
+    field.value = this.askedNote = guess.name;
   }
 
   protected walletDel = (r: Row) => !!r.createdInApp && this.refresh.demo() === false;

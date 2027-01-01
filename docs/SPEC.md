@@ -198,7 +198,7 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 
 `shared/src/quick-entry.ts` parses one typed line such as `coffee 3,50 yesterday`: a note, an amount (`.` or `,` decimals, optional € or $ next to it), and an optional date. Dates: today, yesterday, the day before yesterday, a weekday name (the latest one up to today), `d/m` (latest past date) or `d/m/yyyy`. Without a note or a valid amount, nothing is parsed.
 
-`suggest` in `server/src/outlook.ts`, served by `GET /api/suggest?note=`: the group from a merchant keyword, else the group of similar past records at confidence 0.5 or more; the Wallet category most often used for the same merchant in the last 24 months.
+`suggest` in `server/src/outlook.ts`, served by `GET /api/suggest?note=`: the group from a merchant keyword, else the group of similar past records at confidence 0.5 or more, else of a past record whose name sounds the same (`shared/src/sounds.ts`: Greek and Latin letters alike, one letter off in six); never used for bank records. A cost that was said also takes over that record's spelling; the Wallet category most often used for the same merchant in the last 24 months.
 
 ### Voice
 

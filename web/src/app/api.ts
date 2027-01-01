@@ -182,7 +182,7 @@ export class Api {
   countCash = (cents: number) => this.write(this.http.put<Cash & { gapCents: number | null }>('/api/cash/count', { cents }));
   dismissNotice = (key: string) => this.write(this.http.post<void>('/api/notices/dismiss', { key }));
   suggest = (note: string) =>
-    firstValueFrom(this.http.get<{ group: string | null; category: string | null }>('/api/suggest', { params: { note } }));
+    firstValueFrom(this.http.get<{ group: string | null; category: string | null; name?: string }>('/api/suggest', { params: { note } }));
   meta = () => this.view<Meta>('/api/meta', { maxAge: 60_000 });
   records = (params: Record<string, string>) => this.view<Row[]>('/api/records', { params });
   addRecord = (r: NewRecord) => this.write(this.http.post<Row>('/api/records', r));

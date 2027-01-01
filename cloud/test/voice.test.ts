@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_AUDIO, transcribe, type Ai } from '../src/voice.ts';
+import { parseSpoken } from '../../shared/src/quick-entry.ts';
 import { readWrangler } from './wrangler-config.ts';
 
 const post = (body: BodyInit, type = 'audio/wav') => new Request('https://app.test/api/transcribe', { method: 'POST', body, headers: { 'content-type': type } });
@@ -23,6 +24,7 @@ test('asks in both languages, each with a hint in that language only', async () 
   assert.deepEqual(asked.map((a) => [a.language, a.audio]), [['en', 'AQID'], ['el', 'AQID']]);
   assert.doesNotMatch(asked[0]!.initial_prompt!, /\p{Script=Greek}/u);
   assert.doesNotMatch(asked[1]!.initial_prompt!, /[a-z]/i);
+  for (const a of asked) assert.deepEqual(parseSpoken(a.initial_prompt!, '2026-01-05'), [], 'a repeated hint must not look like a cost');
 });
 
 test('keeps the reading it is surer of and offers the other', async () => {

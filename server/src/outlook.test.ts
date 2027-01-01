@@ -119,6 +119,11 @@ test('suggest: keyword, history, nothing', async () => {
   assert.deepEqual(await get('espresso bar'), { group: 'Coffee', category: 'Cafe' });
   assert.deepEqual(await get('unknown place'), { group: null, category: null });
   assert.deepEqual(await get(''), { group: null, category: null });
+  // one letter off, or heard in Greek letters
+  add(5, 500, 'Iron Temple', { grp: 'Kiosk', category: 'Bakery' });
+  assert.deepEqual(await get('iron temble'), { group: 'Kiosk', category: 'Bakery', name: 'Iron Temple' });
+  add(5, 500, 'Vodafone', { grp: 'Kiosk', category: 'Bakery' });
+  assert.deepEqual(await get('βόνταφον'), { group: 'Kiosk', category: 'Bakery', name: 'Vodafone' });
 });
 
 test('weekly facts: over budget, bills of the next seven days', () => {

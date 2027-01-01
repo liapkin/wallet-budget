@@ -8,8 +8,9 @@ type Heard = { text?: string; segments?: { start?: number; end?: number; avg_log
 
 /** 30 seconds of 16 kHz mono 16-bit sound, with room to spare. */
 export const MAX_AUDIO = 1_100_000;
-// what to expect, each in its own language: a hint in one language pulls speech in the other towards it
-const HINTS = { en: 'Coffee 3.50, groceries 25 euros, fuel 50.', el: 'Καφές 3,50, σούπερ μάρκετ 25 ευρώ, βενζίνη 50.' };
+// what to expect, each in its own language: a hint in one language pulls speech in the other towards it.
+// No amounts: for unclear sound the model can repeat its hint, and that must not look like a cost.
+const HINTS = { en: 'Coffee, groceries, fuel, kiosk, souvlaki, euros.', el: 'Καφές, σούπερ μάρκετ, βενζίνη, περίπτερο, λαϊκή, ευρώ.' };
 
 /** How sure the model is of its words, by the length of each part. */
 function sureness({ segments = [] }: Heard): number {
