@@ -169,7 +169,7 @@ export class Api {
     })));
   }
 
-  transcribe = (sound: Blob) => firstValueFrom(this.http.post<{ text: string }>('/api/transcribe', sound, { headers: { 'content-type': 'audio/wav' } }));
+  transcribe = (sound: Blob) => firstValueFrom(this.http.post<{ text: string; other?: string }>('/api/transcribe', sound, { headers: { 'content-type': 'audio/wav' } }));
   summary = () => this.view<{ spend: Summary; income: Record<string, number>; big?: Record<string, Record<string, number>>; linked?: Record<string, Linked> }>('/api/summary');
   recurring = () => this.view<RecurringData>('/api/recurring');
   highlights = (year: number) => this.view<YearHighlights>(`/api/year/${year}/highlights`, { maxAge: 60_000 });

@@ -42,7 +42,8 @@ export function wav(samples: Float32Array): Blob | null {
   `,
 })
 export class Mic {
-  readonly heard = output<string>();
+  /** `other`: the same words as understood in the other language. */
+  readonly heard = output<{ text: string; other?: string }>();
   protected state = signal<'off' | 'on' | 'busy'>('off');
   private api = inject(Api);
   private toast = inject(Toast);
@@ -97,9 +98,9 @@ export class Mic {
     try {
       const sound = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await recording.arrayBuffer());
       const file = wav(sound.getChannelData(0));
-      const text = file && (await this.api.transcribe(file)).text;
+      const heard = file && (await this.api.transcribe(file));
       if (this.recorder !== recorder) return; // closed meanwhile
-      if (text) this.heard.emit(text);
+      if (heard?.text) this.heard.emit(heard);
       else this.toast.show('Nothing heard. Try again closer to the phone.', 'err');
     } catch (e) {
       if (this.recorder === recorder) this.toast.show((e as any)?.error?.error ?? 'Could not understand the recording', 'err');

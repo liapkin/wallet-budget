@@ -143,8 +143,9 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
           <h2>{{ review() ? 'Review' : addLabel() }}@if (said() > 1) { <small class="muted">{{ said() - queue().length }} of {{ said() }}</small> }</h2>
           @if (refresh.voice() && !review()) { <app-mic (heard)="onHeard($event)" /> }
         </div>
-        @if (heard() && !review()) {
-          <p class="hint heard">Heard: “{{ heard() }}”@if (byCard()) { <br />Card payments come in by themselves. Adding one here counts it twice. }</p>
+        @if (heard(); as h) {
+          <p class="hint heard" [hidden]="!!review()">Heard: “{{ h.text }}”@if (byCard()) { <br />Card payments come in by themselves. Adding one here counts it twice. }</p>
+          @if (h.other && !review() && !savedOne()) { <button type="button" class="link heard" (click)="onHeard({ text: h.other, other: h.text })">Or was it: “{{ h.other }}”</button> }
         }
         <div class="seg" [hidden]="!!review()" role="group" aria-label="Type">
           <button type="button" [class.on]="type() === 'Expenses'" (click)="type.set('Expenses')">Expense</button>
@@ -230,6 +231,7 @@ const errMsg = (e: any) => e?.error?.error ?? (e instanceof Error ? e.message : 
     dialog h2 { margin: 0; }
     dialog h2 small { margin-left: var(--sp-2); }
     .heard { margin: 0 0 var(--sp-3); overflow-wrap: anywhere; }
+    .link.heard { min-height: 44px; text-align: left; white-space: normal; }
     .dform { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-4); }
     .dform .affix input { width: 100%; text-align: left; }
     .dform .affix { display: flex; }
@@ -344,10 +346,12 @@ export class Records {
   protected review = computed(() => this.toWallet() ? this.draft() : null);
   protected amountTouched = signal(false);
   /** What the microphone heard, how many costs were in it, and the ones still to be checked. */
-  protected heard = signal('');
+  protected heard = signal<{ text: string; other?: string } | null>(null);
+  /** One of them is saved or skipped, so starting over would add it again. */
+  protected savedOne = computed(() => this.said() > 1 && this.queue().length < this.said() - 1);
   protected said = signal(0);
   protected queue = signal<Prefill[]>([]);
-  protected byCard = computed(() => /(^|[^\p{L}])(card|κάρτα|καρτα)(?!\p{L})/iu.test(this.heard()));
+  protected byCard = computed(() => /(^|[^\p{L}])(card|κάρτα|καρτα)(?!\p{L})/iu.test(this.heard()?.text ?? ''));
   private timer?: ReturnType<typeof setTimeout>;
   private guess = signal<{ group: string | null; category: string | null } | null>(null);
   private askedNote = '';
@@ -526,12 +530,14 @@ export class Records {
     return true;
   }
 
-  protected onHeard(text: string) {
+  protected onHeard(heard: { text: string; other?: string }) {
+    const { text } = heard;
     const entries = parseSpoken(text, athensDay());
-    this.heard.set(text);
+    this.heard.set(heard);
     this.said.set(entries.length);
     this.queue.set(entries);
     if (entries.length) return this.next();
+    this.fill();
     const note = this.dialogEl().nativeElement.querySelector<HTMLInputElement>('input[name="note"]')!;
     note.value = text;
     void this.suggest(text);
@@ -546,7 +552,7 @@ export class Records {
   }
 
   protected openAdd(entry?: Prefill, account?: string) {
-    this.heard.set('');
+    this.heard.set(null);
     this.said.set(0);
     this.queue.set([]);
     this.fill(entry, account);

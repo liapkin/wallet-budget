@@ -202,7 +202,7 @@ A record belongs to the month of its date in Europe/Athens. Exception: an income
 
 ### Voice
 
-Hosted only, in the add form. `web/src/app/ui/mic.ts` records up to 30 seconds and turns it into 16 kHz mono WAV on the device; silence is not sent. `cloud/src/voice.ts` (`POST /api/transcribe`, owner only, not in the demo) passes it to Whisper (`@cf/openai/whisper-large-v3-turbo`) on Workers AI and returns the text. The app stores and logs neither the sound nor the text. A language other than Greek or English is asked again as Greek.
+Hosted only, in the add form. `web/src/app/ui/mic.ts` records up to 30 seconds and turns it into 16 kHz mono WAV on the device; silence is not sent. `cloud/src/voice.ts` (`POST /api/transcribe`, owner only, not in the demo) passes it to Whisper (`@cf/openai/whisper-large-v3-turbo`) on Workers AI and returns the text. The app stores and logs neither the sound nor the text. It is asked in English and in Greek; a reading with a cost in it wins, then the one the model is surer of, and the form offers the other.
 
 `parseSpoken` in `shared/src/quick-entry.ts` finds up to 10 costs in the text, number words included, in English and Greek. Each fills the add form in turn ("1 of 3"), on the `Cash` account; nothing is saved without Add. When no amount is heard, the text goes into the note.
 

@@ -34,7 +34,7 @@ describe('microphone', () => {
     TestBed.configureTestingModule({ providers: [{ provide: Api, useValue: { transcribe } }, { provide: Toast, useValue: toast }] });
     const fixture = TestBed.createComponent(Mic);
     const heard: string[] = [];
-    fixture.componentInstance.heard.subscribe((t) => heard.push(t));
+    fixture.componentInstance.heard.subscribe((t) => heard.push(t.text));
     TestBed.tick();
     const tap = async () => { fixture.nativeElement.querySelector('button').click(); await settle(); };
     return { fixture, heard, tap };

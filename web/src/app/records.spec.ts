@@ -135,7 +135,7 @@ describe('Records quick entry and group guess', () => {
     const { component, el, settle, field, submit } = await open();
     expect(el.querySelector('dialog app-mic')).toBeTruthy();
     component.openAdd();
-    component.onHeard('Laiki 25, coffee 3, kiosk 5 by card');
+    component.onHeard({ text: 'Laiki 25, coffee 3, kiosk 5 by card' });
     await settle();
     expect(api['addRecord']).not.toHaveBeenCalled();
     expect([field('note').value, field('amount').value]).toEqual(['Laiki', '25.00']);
@@ -157,9 +157,13 @@ describe('Records quick entry and group guess', () => {
     const { component, el, settle, field } = await open();
     expect(el.querySelector('app-mic')).toBeNull();
     component.openAdd();
-    component.onHeard('hello there');
+    component.onHeard({ text: 'hello there', other: 'barbell 15' });
     await settle();
     expect([field('note').value, field('amount').value]).toEqual(['hello there', '']);
+    el.querySelector<HTMLButtonElement>('button.heard')!.click();
+    await settle();
+    expect([field('note').value, field('amount').value]).toEqual(['barbell', '15.00']);
+    expect(el.querySelector('button.heard')!.textContent).toContain('hello there');
     component.openAdd();
     await settle();
     expect(el.querySelector('.heard')).toBeNull();
