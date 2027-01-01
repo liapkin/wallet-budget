@@ -138,7 +138,8 @@ export class DateTime {
   protected dayName = (d: string) => dateLabel(d);
 
   constructor() {
-    closeOnOutside(this.el, () => !!this.pop(), () => this.close(), inject(DestroyRef));
+    // not on scroll: the panel moves with its form, and focusing a day below the edge scrolls that form
+    closeOnOutside(this.el, () => !!this.pop(), () => this.close(), inject(DestroyRef), { scroll: false });
     // Keyboard navigation moves `focus`; follow it after the grid has re-rendered.
     afterRenderEffect(() => {
       if (this.pop() === 'cal') this.el.nativeElement.querySelector(`[data-d="${this.focus()}"]`)?.focus();
